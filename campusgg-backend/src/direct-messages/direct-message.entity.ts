@@ -54,6 +54,13 @@ export class DirectMessage {
   @Column({ type: 'varchar', length: 2000 })
   content!: string;
 
+  // Preserve the invitation history even after the lobby is deleted.
+  @Column({ name: 'invite_lobby_id', type: 'uuid', nullable: true })
+  inviteLobbyId!: string | null;
+
+  @Column({ name: 'invite_accepted_at', type: 'timestamptz', nullable: true })
+  inviteAcceptedAt!: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
