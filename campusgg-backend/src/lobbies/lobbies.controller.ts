@@ -172,6 +172,18 @@ export class LobbiesController {
   // Remove the authenticated user from an existing lobby
   // ============================================================
 
+  @Post(':id/invitations/:messageId/accept')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async acceptInvitation(
+    @Param('id', ParseUUIDPipe) lobbyId: string,
+    @Param('messageId', ParseUUIDPipe) messageId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    await this.lobbiesService.joinLobby(lobbyId, this.getAuthenticatedUserId(request), messageId);
+    return { message: 'Successfully joined lobby' };
+  }
+
   @Post(':id/leave')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)

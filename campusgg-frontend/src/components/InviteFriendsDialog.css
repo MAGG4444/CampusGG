@@ -1,0 +1,15 @@
+.invite-friends-dialog { width: min(440px, calc(100% - 32px)); max-height: 85vh; border: 1px solid var(--border); border-radius: 14px; padding: 20px; background: var(--surface, #161b22); color: var(--text, #f5f5f5); }
+.invite-friends-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.invite-friends-dialog form { display: grid; gap: 14px; }
+.invite-friends-dialog h2, .invite-friends-dialog p { margin: 0; }
+.invite-friends-dialog input[type=search] { width: 100%; padding: 10px; color: inherit; background: transparent; border: 1px solid var(--border, #777); border-radius: 8px; }
+.invite-friends-list { max-height: 42vh; overflow: auto; }
+.invite-friend-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 4px; border-bottom: 1px solid var(--border, #777); cursor: pointer; }
+.invite-friend-row small { display: block; color: var(--muted); }
+.invite-friends-dialog footer { display: flex; justify-content: flex-end; gap: 10px; }
+.invite-friends-dialog button, .chat-lobby-invitation button { border: 1px solid var(--border, #777); border-radius: 8px; padding: 8px 12px; color: inherit; background: transparent; font: inherit; cursor: pointer; }
+.invite-friends-dialog button[type=submit], .chat-lobby-invitation button:not(:disabled) { background: #2563eb; color: white; border-color: #2563eb; }
+.invite-friends-dialog button:disabled, .chat-lobby-invitation button:disabled { opacity: .6; cursor: not-allowed; }
+.lobby-invite-button:not(:disabled) { color: inherit; cursor: pointer; }
+.chat-lobby-invitation { display: grid; gap: 8px; min-width: 160px; }
+.chat-lobby-invitation p { margin: 0; overflow-wrap: anywhere; }

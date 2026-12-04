@@ -6,6 +6,7 @@ import ConnectionSidebar from './ConnectionSidebar.jsx'
 import Navbar from './Navbar.jsx'
 import VersionLabel from './VersionLabel.jsx'
 import ChatProvider from '../context/ChatProvider.jsx'
+import LobbyInvitationNotifications from './LobbyInvitationNotifications.jsx'
 import ForumChannelsProvider from '../context/ForumChannelsProvider.jsx'
 
 function Layout() {
@@ -49,6 +50,7 @@ function Layout() {
     <ForumChannelsProvider><ChatProvider key={user?.id ?? 'guest'}><div className={`app-shell${pathname === '/chat' ? ' app-shell-chat' : ''}`}>
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <Navbar headerRef={headerRef} />
+      <LobbyInvitationNotifications key={user?.id ?? 'guest'} />
       <div className={`app-workspace ${
         showConnectionSidebar && isSidebarOpen
           ? 'app-workspace-sidebar-open'
