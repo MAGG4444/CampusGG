@@ -7,6 +7,7 @@ import { useAuth } from '../context/useAuth.js'
 import { useJoinedLobbies } from '../context/useJoinedLobbies.js'
 import { myContentReturnTo } from '../utils/myContentNavigation.js'
 import LobbyChat from '../components/LobbyChat.jsx'
+import InviteFriendsDialog from '../components/InviteFriendsDialog.jsx'
 import ConfirmationModal from '../components/ConfirmationModal.jsx'
 import CurrentLobbyDialog from '../components/CurrentLobbyDialog.jsx'
 import { attemptLobbyJoin } from '../utils/currentLobby.js'
@@ -40,6 +41,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
   const [missing, setMissing] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const [inviteOpen, setInviteOpen] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
   const [confirmationError, setConfirmationError] = useState('')
   const [conflictLobby, setConflictLobby] = useState(null)
@@ -260,7 +262,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
     <section className="lobby-members" aria-labelledby="lobby-members-title" ref={memberSectionRef}>
       <div className="lobby-members-heading">
         <h2 id="lobby-members-title">Members {token && <span>({participants.length})</span>}</h2>
-        <button type="button" className="lobby-invite-button" disabled><UserPlus size={15} aria-hidden="true" /> Invite Friends</button>
+        {isJoined && <button type="button" className="lobby-invite-button" disabled={isFull} onClick={() => setInviteOpen(true)}><UserPlus size={15} aria-hidden="true" /> Invite Friends</button>}
       </div>
       {!token ? <p className="lobby-muted">Sign in to view lobby members.</p> : participants.length === 0 ? <p className="lobby-muted">No members found.</p> :
         <div className="lobby-avatar-row">{visibleMembers.map((member) => <button
@@ -290,6 +292,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
       confirmLabel={confirmation === 'delete' ? 'Delete Lobby' : !isHost ? 'Leave Lobby' : participants.length > 1 ? 'Transfer & Leave' : 'Leave & Delete'}
       destructive={confirmation === 'delete' || (isHost && participants.length <= 1)} busy={isSubmitting} error={confirmationError}
       onCancel={() => setConfirmation(null)} onConfirm={confirmation === 'delete' ? handleDelete : handleLeave} />}
+    {inviteOpen && isJoined && <InviteFriendsDialog key={lobbyId} lobbyId={lobbyId} lobbyName={lobby.lobbyName} token={token} participants={participants} onClose={() => setInviteOpen(false)} />}
     {conflictLobby && <CurrentLobbyDialog lobby={conflictLobby} onCancel={() => setConflictLobby(null)}
       onView={(id) => { setConflictLobby(null); navigate(`/lobby/${id}`) }} />}
   </div>

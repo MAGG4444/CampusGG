@@ -6,6 +6,7 @@ import ConnectionSidebar from './ConnectionSidebar.jsx'
 import Navbar from './Navbar.jsx'
 import VersionLabel from './VersionLabel.jsx'
 import ChatProvider from '../context/ChatProvider.jsx'
+import LobbyInvitationNotifications from './LobbyInvitationNotifications.jsx'
 import ForumChannelsProvider from '../context/ForumChannelsProvider.jsx'
 
 const mainNavPages = new Set(['/lobby', '/forum', '/chat'])
@@ -77,6 +78,7 @@ function Layout() {
         </mask>
       </defs></svg>
       <Navbar headerRef={headerRef} />
+      <LobbyInvitationNotifications key={user?.id ?? 'guest'} />
       <div className={`app-workspace ${
         showConnectionSidebar && isSidebarOpen
           ? 'app-workspace-sidebar-open'

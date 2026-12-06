@@ -13,13 +13,13 @@ const { DirectMessagesController } = require('../dist/direct-messages/direct-mes
 const { Connection } = require('../dist/connections/connection.entity');
 const { ConnectionsService } = require('../dist/connections/connections.service');
 const { ConnectionsController } = require('../dist/connections/connections.controller');
-const { AddPlayerFeedback1792368016000 } = require('../dist/database/migrations/add-player-feedback');
+const { AddPlayerFeedback1792368017000 } = require('../dist/database/migrations/1792368017000-add-player-feedback');
 
 test('friend feedback and permanent pair-scoped history removal', async t => {
   const url = process.env.DATABASE_URL;
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname));
   const schema = 'test_friends_' + randomUUID().replaceAll('-', '');
-  const db = new DataSource({ type: 'postgres', url, schema, entities: [User, Connection, DirectMessage], migrations: [AddPlayerFeedback1792368016000] });
+  const db = new DataSource({ type: 'postgres', url, schema, entities: [User, Connection, DirectMessage], migrations: [AddPlayerFeedback1792368017000] });
   await db.initialize();
   let app;
   t.after(async () => {

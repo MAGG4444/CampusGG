@@ -10,7 +10,7 @@ export async function listConversations(token, options = {}) {
   return data.items.map(item => {
     if (!item.user?.id || item.id !== item.user.id || typeof item.user.username !== 'string' || !Number.isInteger(item.unreadCount) || item.unreadCount < 0) throw new Error('Invalid conversation')
     const last = message(item.lastMessage)
-    return { id: item.id, username: item.user.displayName || item.user.username, handle: item.user.username, details: { bio: item.user.bio }, lastMessage: last.text, timestamp: last.timestamp, unreadCount: item.unreadCount, messages: [] }
+    return { id: item.id, username: item.user.displayName || item.user.username, handle: item.user.username, details: { bio: item.user.bio }, lastMessage: last.text, timestamp: last.timestamp, unreadCount: item.unreadCount, unreadInvitationIds: Array.isArray(item.unreadInvitationIds) ? item.unreadInvitationIds : [], messages: [] }
   })
 }
 export async function getHistory(token, id, { before, ...options } = {}) {

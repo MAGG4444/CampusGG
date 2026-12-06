@@ -1,6 +1,8 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddPlayerFeedback1792368016000 implements MigrationInterface {
+export class AddPlayerFeedback1792368017000 implements MigrationInterface {
+  name = 'AddPlayerFeedback1792368017000';
+
   async up(runner: QueryRunner): Promise<void> {
     const schema = runner.connection.driver.escape(
       (runner.connection.options as { schema?: string }).schema ?? 'public',

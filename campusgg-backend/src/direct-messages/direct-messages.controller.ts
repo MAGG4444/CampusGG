@@ -34,6 +34,10 @@ export class SendDirectMessageDto {
   @MaxLength(2000)
   content!: string;
 }
+export class SendLobbyInvitationDto {
+  @IsUUID()
+  lobbyId!: string;
+}
 export class HistoryQueryDto {
   @IsOptional()
   @Type(() => Number)
@@ -92,6 +96,17 @@ export class DirectMessagesController {
       target,
       dto.content,
     );
+    this.events?.publish(request.user!.id, target);
+    return result;
+  }
+
+  @Post(':userId/invite')
+  async invite(
+    @Req() request: AuthenticatedRequest,
+    @Param('userId', ParseUUIDPipe) target: string,
+    @Body() dto: SendLobbyInvitationDto,
+  ) {
+    const result = await this.service.invite(request.user!.id, target, dto.lobbyId.toLowerCase());
     this.events?.publish(request.user!.id, target);
     return result;
   }

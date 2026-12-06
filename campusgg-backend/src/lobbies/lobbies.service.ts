@@ -29,6 +29,10 @@ import { SearchLobbiesDto } from './dto/search-lobbies.dto';
 import { Lobby, LobbyVisibility } from './lobby.entity';
 import { LobbyMember, LobbyMemberRole } from './lobby-member.entity';
 import { User } from '../users/user.entity';
+import { DirectMessage } from '../direct-messages/direct-message.entity';
+import { Connection } from '../connections/connection.entity';
+import { connectionPairKey } from '../connections/connections.service';
+import { invitationExpired } from './lobby-invitation';
 
 @Injectable()
 export class LobbiesService {
@@ -329,7 +333,7 @@ export class LobbiesService {
   // Add a user to an existing public lobby
   // ============================================================
 
-  async joinLobby(lobbyId: string, userId: string): Promise<void> {
+  async joinLobby(lobbyId: string, userId: string, invitationId?: string): Promise<void> {
     // Verify that the user exists
     const user = await this.usersService.findOne(userId);
 
@@ -350,8 +354,28 @@ export class LobbiesService {
         throw new NotFoundException('Lobby not found');
       }
 
-      // Only allow joining public lobbies for now
-      if (lobby.visibility !== LobbyVisibility.PUBLIC) {
+      // Only server-created, recipient-bound invitations unlock private lobbies.
+      let invitation: DirectMessage | null = null;
+      if (invitationId) {
+        if (!user.eduVerified) throw new ForbiddenException('A verified account is required.');
+        invitation = await manager.findOne(DirectMessage, {
+          where: { id: invitationId, recipientId: userId, inviteLobbyId: lobbyId },
+        });
+        if (!invitation) throw new ForbiddenException('Invalid lobby invitation.');
+        if (invitation.inviteAcceptedAt)
+          throw new ConflictException('This invitation has already been accepted.');
+        if (invitationExpired(invitation.createdAt))
+          throw new ConflictException('This invitation has expired.');
+        const friendship = await manager.findOne(Connection, {
+          where: { pairKey: connectionPairKey(invitation.senderId, userId), status: 'accepted' },
+          lock: { mode: 'pessimistic_read' },
+        });
+        const inviter = await manager.findOne(LobbyMember, {
+          where: { lobby: { id: lobbyId }, user: { id: invitation.senderId } },
+        });
+        if (!friendship || !inviter || inviter.joinedAt.getTime() > invitation.createdAt.getTime())
+          throw new ForbiddenException('The invitation is no longer valid.');
+      } else if (lobby.visibility !== LobbyVisibility.PUBLIC) {
         throw new ForbiddenException('This lobby requires an invitation');
       }
 
@@ -388,8 +412,13 @@ export class LobbiesService {
         role: LobbyMemberRole.MEMBER,
       });
 
-      // Save membership to PostgreSQL
+      // Consume the invitation atomically with membership creation.
+      if (invitation && invitationExpired(invitation.createdAt))
+        throw new ConflictException('This invitation has expired.');
       await manager.save(LobbyMember, membership);
+      if (invitation) {
+        await manager.update(DirectMessage, invitation.id, { inviteAcceptedAt: new Date() });
+      }
     });
   }
 
