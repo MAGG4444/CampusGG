@@ -50,6 +50,7 @@ export async function request(path, options) {
     )
 
     error.status = response.status
+    error.data = data
     throw error
   }
 

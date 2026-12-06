@@ -18,13 +18,14 @@ function fixture(options: { age?: number; invalid?: boolean; used?: boolean; ful
   const createdAt = new Date(Date.now() - (options.age ?? 1000));
   const invitation = { id: messageId, senderId: sender, recipientId: receiver, inviteLobbyId: lobbyId, createdAt, inviteAcceptedAt: options.used ? new Date() : null };
   const findOne = jest.fn().mockImplementation((entity: unknown, query: { where: { user?: { id: string } } }) => {
+    if (entity === User) return user;
     if (entity === Lobby) return lobby;
     if (entity === DirectMessage) return options.invalid ? null : invitation;
     if (entity === Connection) return options.unfriend ? null : { status: 'accepted' };
-    if (entity === LobbyMember) return query.where.user?.id === sender ? (options.inviterLeft ? null : { joinedAt: new Date(createdAt.getTime() - 1000) }) : (options.member ? { id: 'existing' } : null);
+    if (entity === LobbyMember) return query.where.user?.id === sender ? (options.inviterLeft ? null : { joinedAt: new Date(createdAt.getTime() - 1000) }) : (options.member ? { id: 'existing', lobby: { id: 'other' }, role: 'member' } : null);
     return null;
   });
-  const manager = { findOne, findOneOrFail: jest.fn().mockResolvedValue(user), count: jest.fn().mockResolvedValue(options.full ? 2 : 1), create: jest.fn().mockReturnValue({}), save: jest.fn().mockResolvedValue({}), update: jest.fn().mockResolvedValue({ affected: 1 }) };
+  const manager = { findOne, remove: jest.fn(), count: jest.fn().mockResolvedValue(options.full ? 2 : 1), create: jest.fn().mockReturnValue({}), save: jest.fn().mockResolvedValue({}), update: jest.fn().mockResolvedValue({ affected: 1 }) };
   const repo = { manager: { transaction: (work: (m: EntityManager) => Promise<void>) => work(manager as unknown as EntityManager) } };
   const users = { findOne: jest.fn().mockResolvedValue(user) };
   return { service: new LobbiesService(repo as unknown as Repository<Lobby>, users as unknown as UsersService), manager };
@@ -38,6 +39,27 @@ describe('Lobby invitation acceptance', () => {
     expect(manager.save).toHaveBeenCalledTimes(1);
     expect(manager.update).toHaveBeenCalledWith(DirectMessage, messageId, { inviteAcceptedAt: expect.any(Date) });
   });
+  it('requires confirmation for the actual source lobby and departure consequence', async () => {
+    const { service, manager } = fixture({ member: true });
+    for (const confirmation of [undefined, { currentLobbyId: 'old', consequence: 'leave' as const }, { currentLobbyId: 'other', consequence: 'close' as const }]) {
+      await expect(service.joinLobby(lobbyId, receiver, messageId, confirmation)).rejects.toMatchObject({
+        response: { confirmation: { currentLobbyId: 'other', consequence: 'leave' } },
+      });
+    }
+    expect(manager.remove).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
+    await service.joinLobby(lobbyId, receiver, messageId, { currentLobbyId: 'other', consequence: 'leave' });
+    expect(manager.remove).toHaveBeenCalledTimes(1);
+    expect(manager.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a fresh direct join if the confirmed source membership has ended', async () => {
+    const { service, manager } = fixture();
+    await expect(service.joinLobby(lobbyId, receiver, messageId, { currentLobbyId: 'old', consequence: 'close' }))
+      .rejects.toThrow('previous lobby membership ended');
+    expect(manager.save).not.toHaveBeenCalled();
+  });
+
   const invalidCases = [
     [{ age: 3600000 }, ConflictException],
     [{ used: true }, ConflictException],

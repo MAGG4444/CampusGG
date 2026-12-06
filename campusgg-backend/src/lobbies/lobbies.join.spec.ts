@@ -36,6 +36,7 @@ describe('LobbiesService - Join Lobby', () => {
     const memberCount = options.memberCount ?? 1;
 
     const findOne = jest.fn().mockImplementation((entity: unknown) => {
+      if (entity === User) return Promise.resolve(testUser);
       if (entity === Lobby) {
         return Promise.resolve(lobby);
       }
@@ -57,7 +58,6 @@ describe('LobbiesService - Join Lobby', () => {
 
     const manager = {
       findOne,
-      findOneOrFail: jest.fn().mockResolvedValue(testUser),
       count,
       create,
       save,
@@ -95,7 +95,7 @@ describe('LobbiesService - Join Lobby', () => {
 
     await service.joinLobby(lobbyId, userId);
 
-    expect(findOne).toHaveBeenNthCalledWith(1, Lobby, {
+    expect(findOne).toHaveBeenCalledWith(Lobby, {
       where: { id: lobbyId },
       lock: { mode: 'pessimistic_write' },
     });
