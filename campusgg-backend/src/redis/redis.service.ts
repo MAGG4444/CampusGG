@@ -111,11 +111,102 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return client.set(key, value);
   }
 
+  /** Atomic fixed-window limiter; a rejected request does not extend the window. */
+  async consumeAuthRateLimit(
+    key: string,
+    limit: number,
+    seconds: number,
+  ): Promise<{ allowed: boolean; retryAfter: number }> {
+    const result = await this.getClient().eval(
+      `local count = tonumber(redis.call('GET', KEYS[1]) or '0')
+       if count < tonumber(ARGV[1]) then
+         count = redis.call('INCR', KEYS[1])
+         if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
+         return {1, 0}
+       end
+       local ttl = redis.call('TTL', KEYS[1])
+       if ttl < 0 then redis.call('EXPIRE', KEYS[1], ARGV[2]); ttl = tonumber(ARGV[2]) end
+       return {0, ttl}`,
+      { keys: [key], arguments: [String(limit), String(seconds)] },
+    );
+    if (
+      !Array.isArray(result) ||
+      result.length !== 2 ||
+      (result[0] !== 0 && result[0] !== 1) ||
+      typeof result[1] !== 'number'
+    ) {
+      throw new Error('Invalid rate limiter result');
+    }
+    return { allowed: result[0] === 1, retryAfter: Math.max(1, result[1]) };
+  }
+
+  async evalScript(
+    script: string,
+    keys: string[],
+    args: string[],
+  ): Promise<unknown> {
+    return this.getClient().eval(script, { keys, arguments: args });
+  }
+
   async get(key: string) {
     return this.getClient().get(key);
   }
 
   async delete(key: string) {
     return this.getClient().del(key);
+  }
+
+  /**
+   * Whether Redis is connected and ready for commands.
+   * Optional cache consumers use this to skip work when Redis is disabled.
+   */
+  isAvailable(): boolean {
+    return this.client?.isReady === true;
+  }
+
+  /**
+   * Best-effort cache reads. Redis is optional in this project, so callers
+   * that can fall back to a live data source should use these helpers
+   * instead of the strict get/set/delete methods above.
+   */
+  async tryGet(key: string): Promise<string | null> {
+    if (!this.isAvailable()) return null;
+
+    try {
+      return await this.get(key);
+    } catch (error) {
+      this.logger.warn(
+        `Redis read failed for ${key}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+
+  async trySet(
+    key: string,
+    value: string,
+    expirationSeconds?: number,
+  ): Promise<void> {
+    if (!this.isAvailable()) return;
+
+    try {
+      await this.set(key, value, expirationSeconds);
+    } catch (error) {
+      this.logger.warn(
+        `Redis write failed for ${key}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  async tryDelete(key: string): Promise<void> {
+    if (!this.isAvailable()) return;
+
+    try {
+      await this.delete(key);
+    } catch (error) {
+      this.logger.warn(
+        `Redis delete failed for ${key}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }

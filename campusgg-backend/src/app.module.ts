@@ -5,12 +5,16 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { LobbiesModule } from './lobbies/lobbies.module';
+import { RecommendationsModule } from './recommendations/recommendations.module';
 
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { RedisModule } from './redis/redis.module';
 import { DatabaseController } from './database/database.controller';
 import { ForumModule } from './forum/forum.module';
+import { SteamModule } from './steam/steam.module';
+import { ConnectionsModule } from './connections/connections.module';
+import { DirectMessagesModule } from './direct-messages/direct-messages.module';
 
 @Module({
   imports: [
@@ -34,7 +38,11 @@ import { ForumModule } from './forum/forum.module';
     AuthModule,
     RedisModule,
     LobbiesModule,
+    RecommendationsModule,
     ForumModule,
+    SteamModule,
+    ConnectionsModule,
+    DirectMessagesModule,
   ],
 
   controllers: [AppController, DatabaseController],

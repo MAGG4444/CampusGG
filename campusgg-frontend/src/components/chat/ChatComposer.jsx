@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import { Send } from 'lucide-react'
 
-function ChatComposer({ value, onChange, onSend, recipientName }) {
+function ChatComposer({ value, onChange, onSend, recipientName, sending = false }) {
   const textareaRef = useRef(null)
-  const canSend = value.trim().length > 0
+  const textareaId = useId()
+  const canSend = !sending && value.trim().length > 0 && value.length <= 2000
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current
@@ -13,17 +14,17 @@ function ChatComposer({ value, onChange, onSend, recipientName }) {
     textarea.style.height = `${Math.min(textarea.scrollHeight, 112)}px`
   }, [value])
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
 
     if (!canSend) return
 
-    const messageSent = onSend(value)
+    const messageSent = await onSend(value)
     if (messageSent) textareaRef.current?.focus()
   }
 
   function handleKeyDown(event) {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing) {
       event.preventDefault()
       event.currentTarget.form?.requestSubmit()
     }
@@ -31,11 +32,12 @@ function ChatComposer({ value, onChange, onSend, recipientName }) {
 
   return (
     <form className="chat-composer" aria-label={`Message ${recipientName}`} onSubmit={handleSubmit}>
-      <label className="sr-only" htmlFor="chat-message-draft">Message {recipientName}</label>
+      <label className="sr-only" htmlFor={textareaId}>Message {recipientName}</label>
       <textarea
-        id="chat-message-draft"
+        id={textareaId}
         ref={textareaRef}
         rows={1}
+        maxLength={2000}
         placeholder={`Message ${recipientName}`}
         value={value}
         onChange={(event) => onChange(event.target.value)}

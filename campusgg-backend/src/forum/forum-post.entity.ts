@@ -1,6 +1,6 @@
-
 import {
   Entity,
+  Index,
   PrimaryGeneratedColumn,
   Column,
   ManyToOne,
@@ -14,6 +14,7 @@ import { User } from '../users/user.entity';
 import { ForumPostLike } from './forum-post-like.entity';
 
 @Entity('forum_posts')
+@Index('IDX_forum_posts_rank_date', ['createdAt', 'id'])
 export class ForumPost {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -44,11 +45,9 @@ export class ForumPost {
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt!: Date;
 
-
   @OneToMany(() => ForumPostLike, (like) => like.post)
   likes!: ForumPostLike[];
 
   // Populated by our query; not stored as a column.
   likeCount?: number;
- 
 }

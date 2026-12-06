@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deleteDraft, draftDefaults, getDraft, listDrafts, saveDraft } from '../src/utils/draftStorage.js'
+import { participantLimitOptions, participantLimitPayload } from '../src/utils/lobbyCapacity.js'
 
 function memoryStorage() {
   const data = new Map()
@@ -12,6 +13,16 @@ function memoryStorage() {
     removeItem: (key) => data.delete(key),
   }
 }
+
+test('new and historical lobby capacity drafts restore and preserve submission values', () => {
+  const storage = memoryStorage()
+  assert.deepEqual(participantLimitOptions.map(option => option.value), [2, 5, 10, 'unlimited'])
+  for (const value of [2, 5, 10, 'unlimited', 20, 50, 100]) {
+    const draft = saveDraft('alice', 'lobby', { ...draftDefaults.lobby, participantLimit: value }, null, storage)
+    assert.equal(getDraft('alice', draft.id, 'lobby', storage).formData.participantLimit, value)
+    assert.deepEqual(participantLimitPayload(value), value === 'unlimited' ? {} : { participantLimit: value })
+  }
+})
 
 test('multiple drafts of both types survive a fresh read and updates preserve identity', () => {
   const storage = memoryStorage()
@@ -83,6 +94,26 @@ test('unknown fields and credentials are not persisted or restored', () => {
   assert.equal('password' in restored.formData, false)
 })
 
+test('legacy post subtitles are preserved as content and removed on the next save', () => {
+  const storage = memoryStorage()
+  const draft = saveDraft('alice', 'post', {
+    ...draftDefaults.post,
+    content: 'Original body',
+  }, null, storage)
+  const key = storage.key(0)
+  storage.setItem(key, JSON.stringify({
+    ...draft,
+    formData: { ...draft.formData, subtitle: 'Legacy summary' },
+  }))
+
+  const restored = getDraft('alice', draft.id, 'post', storage)
+  assert.equal(restored.formData.content, 'Legacy summary\n\nOriginal body')
+  assert.equal('subtitle' in restored.formData, false)
+
+  saveDraft('alice', 'post', restored.formData, draft.id, storage)
+  assert.equal(storage.getItem(key).includes('subtitle'), false)
+})
+
 test('drafts sort by updated time and cannot be opened in the wrong editor', () => {
   const storage = memoryStorage()
   const first = saveDraft('alice', 'lobby', draftDefaults.lobby, null, storage)
@@ -119,4 +150,19 @@ test('a stale autosave cannot overwrite a different type or a corrupted/replaced
     assert.throws(() => saveDraft('alice', 'post', post.formData, post.id, storage))
     assert.equal(storage.getItem(key), raw)
   }
+})
+
+test('post drafts retain channel slugs and restore legacy drafts without one', () => {
+  const storage = memoryStorage()
+  const draft = saveDraft('alice', 'post', { ...draftDefaults.post, title: 'A title', content: 'Saved text', channelSlug: 'valorant' }, null, storage)
+  assert.equal(getDraft('alice', draft.id, 'post', storage).formData.channelSlug, 'valorant')
+  const key = storage.key(0)
+  const legacy = JSON.parse(storage.getItem(key))
+  delete legacy.formData.channelSlug
+  legacy.formData.game = 'Unknown old game'
+  storage.setItem(key, JSON.stringify(legacy))
+  const restored = getDraft('alice', draft.id, 'post', storage).formData
+  assert.equal(restored.channelSlug, '')
+  assert.equal(restored.game, 'Unknown old game')
+  assert.equal(restored.content, 'Saved text')
 })

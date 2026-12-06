@@ -1,10 +1,4 @@
-
-import {
-  IsString,
-  IsOptional,
-  MinLength,
-  MaxLength,
-} from 'class-validator';
+import { IsString, IsOptional, MinLength, MaxLength } from 'class-validator';
 
 export class CreateForumPostDto {
   @IsString()
@@ -21,4 +15,9 @@ export class CreateForumPostDto {
   @IsString()
   @MaxLength(50)
   game?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  channelSlug?: string;
 }
