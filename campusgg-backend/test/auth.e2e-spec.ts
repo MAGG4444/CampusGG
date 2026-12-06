@@ -229,6 +229,29 @@ describe('Auth integration (e2e)', () => {
     expect(repository.all()).toHaveLength(0);
   });
 
+  it('accepts .edu addresses from five different campuses', async () => {
+    const campuses = [
+      { email: 'student@purdue.edu', username: 'boilermaker' },
+      { email: 'student@iu.edu', username: 'hoosier' },
+      { email: 'student@mit.edu', username: 'engineer' },
+      { email: 'student@stanford.edu', username: 'cardinal' },
+      { email: 'student@umich.edu', username: 'wolverine' },
+    ];
+
+    for (const campus of campuses) {
+      const response = await register(campus);
+      expect(response.status).toBe(201);
+      const body = bodyAs<RegisterResponseBody>(response);
+      expect(body.email).toBe(campus.email);
+      expect(body.eduVerified).toBe(false);
+    }
+
+    expect(repository.all()).toHaveLength(campuses.length);
+    expect(mailService.sendVerificationEmail).toHaveBeenCalledTimes(
+      campuses.length,
+    );
+  });
+
   it('rejects a duplicate email address', async () => {
     await repository.save(
       repository.create({
