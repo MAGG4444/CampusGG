@@ -34,6 +34,9 @@ test('post detail renders compact discussion, permissions and navigation', async
   try {
     let source = (await server.transformRequest('/src/pages/PostDetail.jsx')).code
     const replace = (from, to) => { source = source.replace(JSON.stringify(from), JSON.stringify(to)) }
+    replace('/src/utils/friendsPress.js', new URL('../src/utils/friendsPress.js', import.meta.url).href)
+    replace('/src/utils/forumFeedReturn.js', new URL('../src/utils/forumFeedReturn.js', import.meta.url).href)
+    replace('/src/components/DelayedPlaceholder.js', new URL('../src/components/DelayedPlaceholder.js', import.meta.url).href)
     replace('/node_modules/react/index.js', import.meta.resolve('react'))
     replace('/node_modules/react/jsx-dev-runtime.js', import.meta.resolve('react/jsx-dev-runtime'))
     replace('/node_modules/lucide-react/dist/esm/lucide-react.mjs', import.meta.resolve('lucide-react'))

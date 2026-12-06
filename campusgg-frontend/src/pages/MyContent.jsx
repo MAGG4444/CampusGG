@@ -13,7 +13,7 @@ import './MyContent.css'
 const PAGE_SIZE = 10
 const TABS = [['posts', 'My Posts'], ['lobbies', 'My Lobbies'], ['drafts', 'My Drafts']]
 
-function ContentList({ tab, page, token, signOut, changePage, refresh, returnTo, onSettled }) {
+function ContentList({ tab, page, token, changePage, refresh, returnTo, onSettled }) {
   const [result, setResult] = useState({ loading: true, error: '', data: null })
 
   useEffect(() => {
@@ -23,18 +23,14 @@ function ContentList({ tab, page, token, signOut, changePage, refresh, returnTo,
       if (controller.signal.aborted) return
       setResult({ loading: false, error: '', data })
     }).catch(error => {
-      // Unmounted/account-switched requests cannot update state or sign out a new account.
+      // Unmounted/account-switched requests cannot update state.
       if (controller.signal.aborted) return
-      if (error.status === 401) {
-        signOut()
-        return
-      }
       setResult({ loading: false, error: error.message || 'Unable to load your content.', data: null })
     }).finally(() => {
       if (!controller.signal.aborted) onSettled()
     })
     return () => controller.abort()
-  }, [tab, page, token, signOut, onSettled])
+  }, [tab, page, token, onSettled])
 
   if (result.loading) return <p role="status">Loading your {tab}…</p>
   if (result.error) return (
@@ -80,7 +76,7 @@ function ContentList({ tab, page, token, signOut, changePage, refresh, returnTo,
   )
 }
 
-function MyContentPage({ user, token, signOut }) {
+function MyContentPage({ user, token }) {
   const location = useLocation()
   const [, setParams] = useSearchParams()
   const { tab, page } = myContentLocation(location.search)
@@ -137,7 +133,7 @@ function MyContentPage({ user, token, signOut }) {
         <section id="my-content-panel" role="tabpanel" aria-labelledby={`my-content-tab-${tab}`} tabIndex={0}>
           {tab === 'drafts' ? <DraftList key={user.id} userId={user.id} refreshRef={draftList} /> : (
             <ContentList key={requestKey}
-              tab={tab} page={page} token={token} signOut={signOut} changePage={changePage}
+              tab={tab} page={page} token={token} changePage={changePage}
               refresh={refresh} returnTo={returnTo} onSettled={onSettled} />
           )}
         </section>
@@ -148,7 +144,7 @@ function MyContentPage({ user, token, signOut }) {
 
 export default function MyContent() {
   const location = useLocation()
-  const { user, token, isAuthenticated, signOut } = useAuth()
+  const { user, token, isAuthenticated } = useAuth()
   if (!isAuthenticated || !token) return <Navigate to="/signin" replace />
-  return <MyContentPage key={`${user.id}:${token}:${location.key}`} user={user} token={token} signOut={signOut} />
+  return <MyContentPage key={`${user.id}:${token}:${location.key}`} user={user} token={token} />
 }

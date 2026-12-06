@@ -29,11 +29,12 @@ export function getSuggestedUsers(token, { game, limit, signal } = {}, fetchImpl
   })
 }
 
-export function quickJoin(token, { game } = {}, fetchImpl) {
+export function quickJoin(token, { game, signal } = {}, fetchImpl) {
   if (!token) throw new Error('Please sign in to find a squad.')
   return request('/recommendations/quick-join', {
     method: 'POST',
     token,
+    signal,
     fetchImpl,
     body: JSON.stringify(game ? { game } : {}),
   })

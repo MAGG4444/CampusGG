@@ -7,6 +7,7 @@ export interface RecentPlayer {
   displayName: string;
   bio: string;
   game: string | null;
+  profileGames: string[];
   experienceLevel: string | null;
   relationship: Relationship;
   sharedLobby: string;
@@ -31,6 +32,8 @@ export function recentPlayersSql(schema: string): string {
   )
   SELECT u.id, u.username, COALESCE(NULLIF(u.display_name, ''), u.username) AS name,
     COALESCE(NULLIF(u.display_name, ''), u.username) AS "displayName", COALESCE(u.bio, '') AS bio,
+    ARRAY(SELECT profile->>'game' FROM jsonb_array_elements(u.gaming_profiles) WITH ORDINALITY
+      AS saved(profile, position) ORDER BY position) AS "profileGames",
     u.gaming_profiles->0->>'game' AS game, u.gaming_profiles->0->>'experienceLevel' AS "experienceLevel",
     CASE WHEN c.status = 'accepted' THEN 'friend'
       WHEN c.status = 'pending' AND c.requester_id = $1::uuid THEN 'outgoing'

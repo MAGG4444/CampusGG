@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import DelayedPlaceholder from './DelayedPlaceholder.js'
 import { ArrowUp, MessagesSquare } from 'lucide-react'
 import { loadLobbyMessages, loadLobbyReadState, markLobbyMessageRead, sendLobbyMessage } from '../api/lobbyChat.js'
-import { isGroupedMessage, isNearBottom, newMessageIds, shouldSendOnKey, uniqueMessages } from '../utils/lobbyChatView.js'
+import { observeUnreadDivider, isGroupedMessage, isNearBottom, newMessageIds, shouldSendOnKey, uniqueMessages } from '../utils/lobbyChatView.js'
 
 export default function LobbyChat({ lobbyId, token, isMember, userId }) {
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
   const [refreshError, setRefreshError] = useState('')
-  const [sendError, setSendError] = useState('')
+  const [failedMessages, setFailedMessages] = useState([])
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [unreadIds, setUnreadIds] = useState([])
@@ -15,10 +16,12 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
   const [jumped, setJumped] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const historyRef = useRef(null)
+  const dividerRef = useRef(null)
+  const positioned = useRef(false)
   const reloadRef = useRef(null)
   const textareaRef = useRef(null)
   const composingRef = useRef(false)
-  const sendingRef = useRef(false)
+  const pendingMessages = useRef([])
   const nearBottomRef = useRef(true)
   const initializedRef = useRef(false)
   const knownIdsRef = useRef(new Set())
@@ -66,7 +69,7 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
           if (!markingRef.current) {
             unreadRef.current = readState.unreadMessageIds
             setUnreadIds(readState.unreadMessageIds)
-            setBoundaryId((current) => current || readState.unreadMessageIds[0] || null)
+            if (!initializedRef.current) setBoundaryId(readState.unreadMessageIds[0] || null)
           }
           receiveMessages(uniqueMessages(result), hadUnread); setRefreshError('')
         }
@@ -92,7 +95,12 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
 
   useLayoutEffect(() => {
     const history = historyRef.current
-    if (history && scrollAfterRenderRef.current) {
+    if (history && dividerRef.current && !positioned.current) {
+      positioned.current = true
+      history.scrollTop += dividerRef.current.getBoundingClientRect().top - history.getBoundingClientRect().top
+      scrollAfterRenderRef.current = false
+      nearBottomRef.current = isNearBottom(history)
+    } else if (history && scrollAfterRenderRef.current) {
       history.scrollTop = history.scrollHeight
       scrollAfterRenderRef.current = false
       nearBottomRef.current = true
@@ -103,8 +111,15 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
     const textarea = textareaRef.current
     if (!textarea) return
     textarea.style.height = 'auto'
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 112)}px`
+    textarea.style.height = `${Math.min(textarea.scrollHeight + textarea.offsetHeight - textarea.clientHeight, 112)}px`
   }, [draft])
+
+  useEffect(() => observeUnreadDivider(historyRef.current, dividerRef.current, () => {
+    if (!unreadRef.current.length) return
+    reviewingRef.current = true
+    setReviewing(true)
+    setJumped(true)
+  }), [boundaryId, loading])
 
   function handleScroll() {
     const near = isNearBottom(historyRef.current)
@@ -118,12 +133,13 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
 
   function jumpToUnread() {
     const history = historyRef.current
-    const first = history?.querySelector('[data-unread-first="true"]')
+    const id = unreadRef.current[0]
+    const first = id && history?.querySelector(`[data-message-id="${CSS.escape(id)}"]`)
     if (!history || !first) return
     reviewingRef.current = true
     setReviewing(true)
     setJumped(true)
-    history.scrollTo({ top: first.offsetTop - history.offsetTop, behavior: 'auto' })
+    history.scrollTo({ top: first.offsetTop, behavior: 'auto' })
   }
 
   useEffect(() => {
@@ -145,7 +161,7 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
         const index = unreadRef.current.indexOf(lastViewed)
         unreadRef.current = unreadRef.current.slice(index + 1)
         setUnreadIds(unreadRef.current)
-        if (!unreadRef.current.length) { setBoundaryId(null); setJumped(false); reviewingRef.current = false; setReviewing(false); viewedRef.current.clear() }
+        if (!unreadRef.current.length) { setJumped(false); reviewingRef.current = false; setReviewing(false); viewedRef.current.clear() }
         setRefreshError('')
       } catch (error) { if (active) setRefreshError(error.message || 'Unable to save read position.') }
       finally { markingRef.current = false }
@@ -161,23 +177,40 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
     return () => { active = false; observer.disconnect() }
   }, [messages, unreadIds, reviewing, lobbyId, token])
 
-  async function handleSend(event) {
-    event.preventDefault()
-    const content = draft.trim()
-    if (!isMember || !content || sendingRef.current || composingRef.current) return
-    sendingRef.current = true
+  async function sendPendingMessages() {
+    const queue = pendingMessages.current
     setSending(true)
-    setSendError('')
-    try {
-      const message = await sendLobbyMessage(lobbyId, token, content)
-      sentVersionRef.current += 1
-      knownIdsRef.current.add(message.id)
-      if (!reviewingRef.current && nearBottomRef.current) scrollAfterRenderRef.current = true
-      setMessages((current) => current.some((item) => item.id === message.id) ? [...current] : [...current, message])
-      setDraft('')
-      reloadRef.current?.()
-    } catch (err) { setSendError(err.message || 'Unable to send message. Please try again.') }
-    finally { sendingRef.current = false; setSending(false) }
+    while (queue.length) {
+      const content = queue[0]
+      try {
+        const message = await sendLobbyMessage(lobbyId, token, content)
+        sentVersionRef.current += 1
+        knownIdsRef.current.add(message.id)
+        if (!reviewingRef.current && nearBottomRef.current) scrollAfterRenderRef.current = true
+        setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message])
+      } catch (err) {
+        setFailedMessages(current => [...current, { content, error: err.message || 'Unable to send message.' }])
+      }
+      queue.shift()
+    }
+    setSending(false)
+    reloadRef.current?.()
+  }
+
+  function enqueueMessage(content) {
+    const queue = pendingMessages.current
+    if (!isMember || !content || queue.includes(content)) return false
+    queue.push(content)
+    setFailedMessages(current => current.length ? current.filter(item => item.content !== content) : current)
+    if (queue.length === 1) void sendPendingMessages()
+    return true
+  }
+
+  function handleSend(event) {
+    event.preventDefault()
+    if (composingRef.current) return
+    if (enqueueMessage(draft.trim())) setDraft('')
+    textareaRef.current?.focus({ preventScroll: true })
   }
 
   return <section className="lobby-chat" aria-labelledby="lobby-chat-title">
@@ -190,13 +223,13 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
         onPointerDown={() => { scrollIntentRef.current = Date.now() }}
         onKeyDown={(event) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) scrollIntentRef.current = Date.now() }}
         tabIndex={0} role="log" aria-label="Lobby messages" aria-live="polite">
-        {loading ? <p role="status">Loading messages...</p> : messages.length === 0 ? <p>No messages yet.</p> : messages.map((message, index) => {
+        {loading ? <DelayedPlaceholder><p role="status">Loading messages...</p></DelayedPlaceholder> : messages.length === 0 ? <p>No messages yet.</p> : messages.map((message, index) => {
           const grouped = isGroupedMessage(messages[index - 1], message)
           const name = message.sender.displayName || message.sender.username
           const fullTime = new Date(message.createdAt).toLocaleString()
           const shortTime = new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
           return <div key={message.id} className={`lobby-chat-message-row ${message.sender.id === userId ? 'lobby-chat-message-row-own' : ''}`} data-message-id={message.id} data-unread-first={message.id === boundaryId ? 'true' : undefined}>
-            {message.id === boundaryId && <div className="lobby-chat-unread-separator">New messages</div>}
+            {message.id === boundaryId && <div className="lobby-chat-unread-separator" ref={dividerRef}>New messages below</div>}
             <article className={`lobby-chat-message ${message.sender.id === userId ? 'lobby-chat-message-own' : ''} ${grouped && message.id !== boundaryId ? 'lobby-chat-message-grouped' : ''}`}>
             {grouped ? <span className="sr-only">{name}, {fullTime}</span> : <><strong>{name}</strong><time dateTime={message.createdAt} title={fullTime}>{shortTime}</time></>}
             <p>{message.content}</p>
@@ -208,14 +241,17 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
       </button>}
       </div>
       {refreshError && <p className="lobby-chat-error" role="alert">{refreshError}</p>}
-      {sendError && <p className="lobby-chat-error" role="alert">{sendError}</p>}
+      {failedMessages.map(({ content, error }) => <p key={content} className="lobby-chat-error" role="alert">
+        {error} <q>{content}</q>{' '}
+        <button type="button" onClick={() => { enqueueMessage(content); textareaRef.current?.focus({ preventScroll: true }) }}>Retry</button>
+      </p>)}
       <form className="lobby-chat-composer" onSubmit={handleSend}><label className="sr-only" htmlFor="lobby-chat-message">Lobby message</label>
-        <textarea ref={textareaRef} id="lobby-chat-message" placeholder="Write a message" rows={1} maxLength={2000} value={draft} disabled={sending}
+        <textarea ref={textareaRef} id="lobby-chat-message" placeholder="Write a message" rows={1} maxLength={2000} value={draft}
           onChange={(event) => setDraft(event.target.value)} onCompositionStart={() => { composingRef.current = true }}
           onCompositionEnd={() => { composingRef.current = false }} onKeyDown={(event) => {
             if (shouldSendOnKey(event.nativeEvent) && !composingRef.current) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
           }} />
-        <button type="submit" disabled={sending || !draft.trim()}>{sending ? 'Sending...' : 'Send'}</button></form>
+        <button type="submit" disabled={!draft.trim()}>{sending && !draft.trim() ? 'Sending...' : 'Send'}</button></form>
     </>}
   </section>
 }

@@ -11,10 +11,13 @@ function mergeMessages(previous, current) {
   for (const item of current) unique.set(item.id, item)
   return [...unique.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
 }
-function SessionChat({ children, token, userId }) {
+function SessionChat({ children, token, userId, onOpenSidebar }) {
   const presence = useFriendPresence(token)
   const [chatConversations, setConversations] = useState([])
   const [selectedConversationId, setSelectedId] = useState(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [friendshipRevision, setFriendshipRevision] = useState(0)
+  const [feedbackRevision, setFeedbackRevision] = useState(0)
   const [newFriend, setNewFriend] = useState(null)
   const [history, setHistory] = useState({ id: null, items: [], nextBefore: null, loaded: false })
   const [drafts, setDrafts] = useState({})
@@ -23,17 +26,32 @@ function SessionChat({ children, token, userId }) {
   const [sending, setSending] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [typingPeer, setTypingPeer] = useState(null)
+  const typingSocket = useRef(null)
+  const latestIncoming = useRef(null)
+  const typingExpiry = useRef(null)
+  const lastTyping = useRef(0)
   const active = useRef(true)
   const selected = useRef(null)
   const sendLock = useRef(false)
   const olderLock = useRef(false)
+  const openingUnreadCount = useRef(0)
   const readPending = useRef(new Set())
   const refresh = useCallback(() => setRevision(value => value + 1), [])
   useEffect(() => {
     if (!token) return undefined
     // Push notifications accelerate REST refreshes. Existing polling remains
     // active when the socket is disconnected or the proxy is unavailable.
-    try { return subscribeDirectMessages(token, refresh) }
+    try {
+      const stop = subscribeDirectMessages(token, refresh, () => setFriendshipRevision(value => value + 1), undefined, undefined, event => {
+        if (event.sender !== selected.current) return
+        clearTimeout(typingExpiry.current)
+        setTypingPeer(event.typing ? event.sender : null)
+        if (event.typing) typingExpiry.current = setTimeout(() => setTypingPeer(null), 3000)
+      })
+      typingSocket.current = stop
+      return () => { clearTimeout(typingExpiry.current); typingSocket.current = null; stop() }
+    }
     catch { return undefined }
   }, [token, refresh])
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
@@ -63,8 +81,20 @@ function SessionChat({ children, token, userId }) {
     let timer
     async function poll() {
       try {
-        const page = await getHistory(token, id, { signal: controller.signal })
+        let page = await getHistory(token, id, { signal: controller.signal })
+        // The saved boundary can precede the newest page.
+        while (page.nextBefore && openingUnreadCount.current > page.items.filter(item => item.recipientId === userId && !item.readAt).length) {
+          const older = await getHistory(token, id, { before: page.nextBefore, signal: controller.signal })
+          page = { items: [...older.items, ...page.items], nextBefore: older.nextBefore }
+        }
         if (controller.signal.aborted || selected.current !== id) return
+        const newest = page.items.findLast(item => item.senderId === id)?.id
+        if (newest && latestIncoming.current && newest !== latestIncoming.current) {
+          clearTimeout(typingExpiry.current)
+          setTypingPeer(null)
+        }
+        latestIncoming.current = newest || 'empty'
+        openingUnreadCount.current = 0
         setHistory(previous => {
           const same = previous.id === id && previous.loaded
           return { id, loaded: true, items: mergeMessages(same ? previous.items : [], page.items), nextBefore: same && previous.items.length > 50 ? previous.nextBefore : page.nextBefore }
@@ -83,19 +113,39 @@ function SessionChat({ children, token, userId }) {
     }
     void poll()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [token, selectedConversationId, revision, refresh])
+  }, [token, selectedConversationId, revision, refresh, userId])
 
   function selectConversation(id) {
+    if (selected.current) typingSocket.current?.typing(selected.current, false)
+    clearTimeout(typingExpiry.current); setTypingPeer(null); lastTyping.current = 0
+    setDetailsOpen(false)
+    latestIncoming.current = null
+    openingUnreadCount.current = chatConversations.find(item => item.id === id)?.unreadCount ?? 0
     selected.current = id
     setSelectedId(id); setNewFriend(null); setHistoryError('')
     setHistory(previous => previous.id === id ? previous : { id, items: [], nextBefore: null, loaded: false })
   }
+  function friendRemoved(id) {
+    if (selected.current === id) selectConversation(null)
+    setConversations(previous => previous.filter(person => person.id !== id))
+    setDrafts(previous => { const next = { ...previous }; delete next[id]; return next })
+    setFriendshipRevision(value => value + 1)
+    refresh()
+  }
   function openConversation(person) {
+    onOpenSidebar?.()
     selectConversation(person.id)
     setNewFriend({ id: person.id, username: person.name || person.displayName || person.username, handle: person.username, details: { bio: person.bio }, messages: [], unreadCount: 0 })
   }
   const messageDraft = drafts[selectedConversationId] || ''
-  function setMessageDraft(value) { if (selectedConversationId) setDrafts(previous => ({ ...previous, [selectedConversationId]: value })) }
+  function setMessageDraft(value) {
+    if (!selectedConversationId) return
+    setDrafts(previous => ({ ...previous, [selectedConversationId]: value }))
+    if (!value || Date.now() - lastTyping.current >= 900) {
+      typingSocket.current?.typing(selectedConversationId, Boolean(value))
+      lastTyping.current = value ? Date.now() : 0
+    }
+  }
   async function sendMessage(value) {
     const id = selected.current
     const content = value.trim()
@@ -103,6 +153,7 @@ function SessionChat({ children, token, userId }) {
     sendLock.current = true; setSending(true); setHistoryError('')
     try {
       const result = await postMessage(token, id, content)
+      typingSocket.current?.typing(id, false)
       if (!active.current) return false
       if (selected.current === id) setHistory(previous => ({ ...previous, id, items: mergeMessages(previous.id === id ? previous.items : [], [result]) }))
       setDrafts(previous => previous[id] === value ? { ...previous, [id]: '' } : previous)
@@ -138,11 +189,11 @@ function SessionChat({ children, token, userId }) {
   }
   const summary = chatConversations.find(item => item.id === selectedConversationId) || (newFriend?.id === selectedConversationId ? newFriend : null)
   const items = history.id === selectedConversationId ? history.items : []
-  const selectedConversation = summary && { ...summary, online: presence.get(summary.id), messages: items, unreadMessageIds: items.filter(item => item.recipientId === userId && !item.readAt).map(item => item.id) }
-  return <ChatContext.Provider value={{ chatConversations: chatConversations.map(item => ({ ...item, online: presence.get(item.id) })), presence, selectedConversationId, selectedConversation, messageDraft, setMessageDraft, selectConversation, openConversation, sendMessage, markRead, userId, error, historyError, sending, loadingOlder, loadOlder, hasOlder: history.id === selectedConversationId && Boolean(history.nextBefore), refresh }}>{children}</ChatContext.Provider>
+  const selectedConversation = summary && { ...summary, typing: typingPeer === summary.id, historyLoaded: history.loaded, online: presence.get(summary.id), messages: items, unreadMessageIds: items.filter(item => item.recipientId === userId && !item.readAt).map(item => item.id) }
+  return <ChatContext.Provider value={{ friendshipRevision, friendRemoved, feedbackRevision, refreshFeedback: () => setFeedbackRevision(value => value + 1), detailsOpen, setDetailsOpen, chatConversations: chatConversations.map(item => ({ ...item, online: presence.get(item.id) })), presence, selectedConversationId, selectedConversation, messageDraft, setMessageDraft, selectConversation, openConversation, sendMessage, markRead, userId, error, historyError, sending, loadingOlder, loadOlder, hasOlder: history.id === selectedConversationId && Boolean(history.nextBefore), refresh }}>{children}</ChatContext.Provider>
 }
-export default function ChatProvider({ children }) {
+export default function ChatProvider({ children, onOpenSidebar }) {
   const { token, isAuthenticated, user } = useAuth()
   const session = isAuthenticated && token ? token : null
-  return <SessionChat key={session || 'anonymous'} token={session} userId={user?.id}>{children}</SessionChat>
+  return <SessionChat key={session || 'anonymous'} onOpenSidebar={onOpenSidebar} token={session} userId={user?.id}>{children}</SessionChat>
 }

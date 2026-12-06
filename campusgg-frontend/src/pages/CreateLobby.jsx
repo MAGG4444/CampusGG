@@ -1,3 +1,4 @@
+import { apiFetch } from '../api/request.js'
 import { draftEditorReturnTo } from '../utils/myContentNavigation.js'
 import { useState } from 'react'
 import { ArrowLeft, FilePenLine } from 'lucide-react'
@@ -15,7 +16,6 @@ import {
   rolesForGame,
 } from '../utils/profile.js'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 
 const tagOptions = [
   'All Categories',
@@ -263,12 +263,9 @@ function CreateLobby() {
       }
 
       // The backend identifies the host from the JWT.
-      const response = await fetch(`${API_URL}/lobbies`, {
+      const response = await apiFetch('/lobbies', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        token,
         body: JSON.stringify(lobbyData),
       })
 

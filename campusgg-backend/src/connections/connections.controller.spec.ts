@@ -47,10 +47,10 @@ describe('ConnectionsController', () => {
       user: { id: 'viewer' },
     } as AuthenticatedRequest;
 
-    controller.friends(req);
-    controller.incoming(req);
-    controller.outgoing(req);
-    controller.search(req, { q: 'player' });
+    await controller.friends(req);
+    await controller.incoming(req);
+    await controller.outgoing(req);
+    await controller.search(req, { q: 'player' });
 
     expect(methods.list.mock.calls).toEqual([
       ['viewer', 'friend'],
@@ -68,7 +68,7 @@ describe('ConnectionsController', () => {
       'cancel',
       'remove',
     ] as const) {
-      controller[action](req, 'target');
+      await controller[action](req, 'target');
 
       expect(methods[action]).toHaveBeenCalledWith('viewer', 'target');
     }

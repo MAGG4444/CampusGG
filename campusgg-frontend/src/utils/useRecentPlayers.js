@@ -1,3 +1,4 @@
+import { onPageReturn } from './onPageReturn.js'
 import { useCallback, useEffect, useState } from 'react'
 import { getRecentPlayers } from '../api/recentPlayers.js'
 
@@ -8,20 +9,16 @@ export function useRecentPlayers(token, enabled) {
   useEffect(() => {
     if (!token || !enabled) return undefined
     const controller = new AbortController()
-    const fetchHistory = () => {
-      getRecentPlayers(token, { signal: controller.signal })
-        .then(items => { if (!controller.signal.aborted) setSnapshot({ token, revision, status: 'ready', items }) })
-        .catch(() => { if (!controller.signal.aborted) setSnapshot({ token, revision, status: 'error', items: [] }) })
-    }
-    fetchHistory()
+    getRecentPlayers(token, { signal: controller.signal })
+      .then(items => { if (!controller.signal.aborted) setSnapshot({ token, status: 'ready', items }) })
+      .catch(() => { if (!controller.signal.aborted) setSnapshot({ token, status: 'error', items: [] }) })
     return () => controller.abort()
   }, [token, enabled, revision])
   useEffect(() => {
     if (!enabled || !token || typeof window === 'undefined') return undefined
-    window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
+    return onPageReturn(refresh)
   }, [enabled, token, refresh])
-  if (!token) return { status: 'signin', items: [], refresh }
-  return enabled && snapshot?.token === token && snapshot.revision === revision
-    ? { ...snapshot, refresh } : { status: 'loading', items: [], refresh }
+  if (!token) return { status: 'signin', items: [] }
+  return enabled && snapshot?.token === token
+    ? snapshot : { status: 'loading', items: [] }
 }

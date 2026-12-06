@@ -17,7 +17,9 @@ test('history follows outgoing and nearby incoming messages without interrupting
     const { default: Conversation } = await server.ssrLoadModule('/src/components/ConnectionConversation.jsx')
     const messages = [{ id: '1', senderId: 'friend', text: 'Hello', timestamp: 'Now' }]
     const props = { conversation: { id: 'friend', username: 'Friend', messages }, currentUserId: 'me', draft: '', setDraft() {}, sendMessage() {}, onBack() {} }
-    await act(async () => { renderer = TestRenderer.create(React.createElement(Conversation, props), { createNodeMock: element => element.props.className === 'chat-history' ? history : null }) })
+    await act(async () => { renderer = TestRenderer.create(React.createElement(Conversation, { ...props, conversation: { ...props.conversation, messages: [], historyLoaded: false } }), { createNodeMock: element => element.props.className === 'chat-history' ? history : null }) })
+    assert.doesNotMatch(JSON.stringify(renderer.toJSON()), /No messages yet/)
+    await act(async () => renderer.update(React.createElement(Conversation, props)))
     assert.equal(history.scrollTop, 1000)
     history.scrollTop = 200
     await act(async () => renderer.root.findByProps({ role: 'log' }).props.onScroll({ currentTarget: history }))
@@ -61,7 +63,7 @@ test('grouped bubbles show only the last timestamp and retain the unread divider
     assert.equal(renderer.root.findAllByProps({ className: 'chat-unread-divider' }).length, 1)
     assert.equal(renderer.root.findAllByProps({ 'data-message-id': '3' }).length, 1)
     await act(async () => renderer.update(React.createElement(Conversation, { conversation: { ...conversation, unreadMessageIds: [] }, currentUserId: 'me', draft: '', setDraft() {}, sendMessage() {}, onBack() {} })))
-    assert.equal(renderer.root.findAllByProps({ className: 'chat-unread-divider' }).length, 0)
+    assert.equal(renderer.root.findAllByProps({ className: 'chat-unread-divider' }).length, 1)
   } finally {
     if (renderer) await act(async () => renderer.unmount())
     await server.close()

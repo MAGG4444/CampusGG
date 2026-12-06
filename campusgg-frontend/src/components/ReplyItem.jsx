@@ -1,10 +1,13 @@
-﻿import { useEffect, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, MessageCircle, MoreHorizontal, ThumbsUp } from 'lucide-react'
 import { useId, useLayoutEffect } from 'react'
+import { useBatchReveal } from '../hooks/useBatchReveal.js'
 import { createPortal } from 'react-dom'
 
 const INITIAL_VISIBLE_REPLIES = 3
 const MORE_REPLIES = 5
+const REPLY_STAGGER_MS = 50
+const REPLY_FADE_MS = 200
 
 function formatTime(value) {
   const date = new Date(value)
@@ -13,7 +16,7 @@ function formatTime(value) {
   return `${date.getFullYear() === new Date().getFullYear() ? '' : `${date.getFullYear()}/`}${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function ReplyEntry({ reply, targetName, subreply, onReply, onEdit, onDelete, onReport, currentUserId, liked, likeReady, onLike, activeComposer, renderComposer, expansionControl, editDraft, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }) {
+function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, onDelete, onReport, currentUserId, liked, likeReady, onLike, activeComposer, renderComposer, expansionControl, editDraft, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }) {
   const [menu, setMenu] = useState(false)
   const editing = Boolean(editDraft)
   const text = editDraft?.text ?? reply.content
@@ -61,7 +64,7 @@ function ReplyEntry({ reply, targetName, subreply, onReply, onEdit, onDelete, on
     try { await action() } catch (err) { setError(err.message || 'Unable to update reply.') } finally { pending.current = false; setBusy(false) }
   }
   const context = event => { if (!reply.deletedAt && !editing && subreply && !window.getSelection()?.toString()) { event.preventDefault(); setMenu(true) } }
-  return <article className={subreply ? 'subreply' : 'main-reply'} onContextMenu={context}>
+  return <article style={subreply ? { '--exit-delay': exitDelay + 'ms' } : undefined} data-reveal-id={subreply ? reply.id : undefined} className={subreply ? 'subreply' : 'main-reply'} onContextMenu={context}>
     <div className="reply-meta"><span>{reply.author}{subreply && targetName && <> replied to {targetName}</>}</span>
       {!reply.deletedAt && !subreply && <button className="reply-like" type="button" aria-label={liked ? 'Unlike reply' : 'Like reply'} aria-pressed={liked} disabled={busy || !likeReady} onClick={() => perform(() => onLike(reply))}><ThumbsUp size={16} aria-hidden="true" /> {Number(reply.likeCount) || 0}</button>}
     </div>
@@ -85,17 +88,11 @@ function ReplyEntry({ reply, targetName, subreply, onReply, onEdit, onDelete, on
 function ReplyItem({ reply, replies, onReply, onEdit, onDelete, onReport, currentUserId, liked, likeReady, onLike, replyTarget, renderComposer, newReplyId, editDrafts = {}, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }) {
   const [visibleCount, setVisibleCount] = useState(0)
   const [dismissedReplyId, setDismissedReplyId] = useState(null)
+  const childrenRef = useBatchReveal({ replayOnRemount: true })
   const childrenId = useId()
   const threadRef = useRef(null)
   const expansionRef = useRef(null)
-  const restorePosition = useRef(false)
-  useLayoutEffect(() => {
-    if (!restorePosition.current) return
-    restorePosition.current = false
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    threadRef.current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' })
-    expansionRef.current?.focus({ preventScroll: true })
-  }, [visibleCount, dismissedReplyId])
+  const [closing, setClosing] = useState(false)
   const byId = new Map(replies.map(item => [item.id, item]))
   const descendants = replies.filter(item => {
     const seen = new Set([item.id])
@@ -109,23 +106,61 @@ function ReplyItem({ reply, replies, onReply, onEdit, onDelete, onReport, curren
   }).sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || a.id.localeCompare(b.id))
   const newReplyIndex = newReplyId && newReplyId !== dismissedReplyId ? descendants.findIndex(item => item.id === newReplyId) : -1
   const shownCount = Math.min(descendants.length, Math.max(visibleCount, newReplyIndex + 1))
-  const isExpanded = shownCount > 0
-  function collapse() {
-    restorePosition.current = true
+  const isExpanded = shownCount > 0 && !closing
+  const exitDuration = REPLY_FADE_MS + Math.max(0, shownCount - 1) * REPLY_STAGGER_MS
+
+  const finishCollapse = useCallback(() => {
     setVisibleCount(0)
     setDismissedReplyId(newReplyId)
+    setClosing(false)
+  }, [newReplyId])
+
+  function collapse() {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const toggle = expansionRef.current
+    const bounds = toggle?.getBoundingClientRect?.()
+    toggle?.focus({ preventScroll: true })
+    // Bring the persistent control into view before the replies give up their height.
+    if (!bounds || bounds.top < (document.querySelector?.('.reply-heading')?.getBoundingClientRect().bottom ?? 0) || bounds.bottom > window.innerHeight) {
+      threadRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+    }
+    if (reduced || !childrenRef.current) finishCollapse()
+    else setClosing(true)
   }
+
+  function toggleReplies() {
+    if (closing) setClosing(false)
+    else if (isExpanded) collapse()
+    else setVisibleCount(Math.min(INITIAL_VISIBLE_REPLIES, descendants.length))
+  }
+
+  useEffect(() => {
+    if (!closing) return
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    preference.addEventListener('change', finishCollapse)
+    // A hidden tab or interrupted layout can suppress transitionend.
+    const timer = setTimeout(finishCollapse, exitDuration + 200)
+    return () => {
+      clearTimeout(timer)
+      preference.removeEventListener('change', finishCollapse)
+    }
+  }, [closing, exitDuration, finishCollapse])
   const common = { onReply, onEdit, onDelete, onReport, currentUserId, renderComposer, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }
-  const expansionControl = descendants.length > 0 && <button ref={expansionRef} className="reply-collapse-button" type="button" aria-label={isExpanded ? 'Collapse replies' : undefined} aria-expanded={isExpanded} aria-controls={childrenId} onClick={() => { if (isExpanded) collapse(); else setVisibleCount(Math.min(INITIAL_VISIBLE_REPLIES, descendants.length)) }}>{isExpanded ? <ChevronUp size={16} aria-hidden="true" /> : <><span>Show all {descendants.length} replies</span><ChevronDown size={16} aria-hidden="true" /></>}</button>
+  const expansionControl = descendants.length > 0 && <button ref={expansionRef} className="reply-collapse-button" type="button" aria-label={closing ? 'Expand replies' : isExpanded ? 'Collapse replies' : undefined} aria-expanded={isExpanded} aria-controls={childrenId} onClick={toggleReplies}>{isExpanded ? <ChevronUp size={16} aria-hidden="true" /> : <>{!closing && <span>Show all {descendants.length} replies</span>}<ChevronDown size={16} aria-hidden="true" /></>}</button>
   return <div className="reply-thread" ref={threadRef}>
     <ReplyEntry {...common} editDraft={editDrafts[reply.id]} reply={reply} liked={liked} likeReady={likeReady} onLike={onLike} activeComposer={replyTarget?.id === reply.id} expansionControl={expansionControl} />
-    {descendants.length > 0 && <div className="reply-children" id={childrenId} hidden={!isExpanded}>{isExpanded && <>
-      {descendants.slice(0, shownCount).map(item => <ReplyEntry {...common} key={item.id} editDraft={editDrafts[item.id]} reply={item} subreply targetName={byId.get(item.parentReplyId)?.deletedAt ? 'deleted reply' : byId.get(item.parentReplyId)?.author} activeComposer={replyTarget?.id === item.id} />)}
+    {descendants.length > 0 && <div className="reply-children-frame" data-closing={closing}
+      style={{ '--exit-duration': exitDuration + 'ms' }}
+      onTransitionEnd={event => {
+        if (closing && event.target === event.currentTarget && event.propertyName === 'grid-template-rows') finishCollapse()
+      }}>
+      <div className="reply-children" ref={childrenRef} id={childrenId} hidden={!shownCount} inert={closing}>{shownCount > 0 && <>
+      {descendants.slice(0, shownCount).map((item, index) => <ReplyEntry exitDelay={(shownCount - 1 - index) * REPLY_STAGGER_MS} {...common} key={item.id} editDraft={editDrafts[item.id]} reply={item} subreply targetName={byId.get(item.parentReplyId)?.deletedAt ? 'deleted reply' : byId.get(item.parentReplyId)?.author} activeComposer={replyTarget?.id === item.id} />)}
       <div className="reply-pagination">
         {shownCount < descendants.length && <button type="button" className="reply-collapse-button" aria-controls={childrenId} aria-expanded="true" onClick={() => setVisibleCount(Math.min(shownCount + MORE_REPLIES, descendants.length))}><span>Show 5 more replies</span><ChevronDown size={16} aria-hidden="true" /></button>}
         <button type="button" className="reply-collapse-button" aria-label="Collapse replies" aria-controls={childrenId} aria-expanded="true" onClick={collapse}><ChevronUp size={16} aria-hidden="true" /></button>
       </div>
-    </>}</div>}
+    </>}</div></div>}
   </div>
 }
 export default ReplyItem

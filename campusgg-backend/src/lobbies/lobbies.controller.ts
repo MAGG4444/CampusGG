@@ -20,6 +20,7 @@ import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 
 import { CreateLobbyDto } from './dto/create-lobby.dto';
+import { SwitchLobbyDto } from './dto/switch-lobby.dto';
 import { SearchLobbiesDto } from './dto/search-lobbies.dto';
 import { LobbiesService } from './lobbies.service';
 import { LobbyChatService } from './lobby-chat.service';
@@ -181,6 +182,19 @@ export class LobbiesController {
     @Req() request: AuthenticatedRequest,
   ) {
     await this.lobbiesService.joinLobby(lobbyId, this.getAuthenticatedUserId(request), messageId);
+    return { message: 'Successfully joined lobby' };
+  }
+
+  @Post(':id/invitations/:messageId/switch')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async switchByInvitation(
+    @Param('id', ParseUUIDPipe) lobbyId: string,
+    @Param('messageId', ParseUUIDPipe) messageId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() confirmation: SwitchLobbyDto,
+  ) {
+    await this.lobbiesService.joinLobby(lobbyId, this.getAuthenticatedUserId(request), messageId, confirmation);
     return { message: 'Successfully joined lobby' };
   }
 

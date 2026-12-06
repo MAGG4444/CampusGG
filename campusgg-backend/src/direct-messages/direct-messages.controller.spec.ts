@@ -12,7 +12,7 @@ describe('DirectMessagesController', () => {
       Reflect.getMetadata(GUARDS_METADATA, DirectMessagesController),
     ).toContain(JwtAuthGuard);
   });
-  it('uses the JWT identity rather than accepting a sender from the client', () => {
+  it('uses the JWT identity rather than accepting a sender from the client', async () => {
     const service = {
       list: jest.fn(),
       history: jest.fn(),
@@ -23,10 +23,10 @@ describe('DirectMessagesController', () => {
       service as unknown as DirectMessagesService,
     );
     const req = { user: { id: 'viewer' } } as AuthenticatedRequest;
-    controller.list(req);
-    controller.history(req, 'friend', { limit: 20, before: 'cursor' });
-    controller.send(req, 'friend', { content: 'Hi' });
-    controller.read(req, 'friend', { messageIds: ['message'] });
+    await controller.list(req);
+    await controller.history(req, 'friend', { limit: 20, before: 'cursor' });
+    await controller.send(req, 'friend', { content: 'Hi' });
+    await controller.read(req, 'friend', { messageIds: ['message'] });
     expect(service.list).toHaveBeenCalledWith('viewer');
     expect(service.history).toHaveBeenCalledWith(
       'viewer',

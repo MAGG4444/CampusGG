@@ -1,3 +1,4 @@
+import { useBatchReveal } from '../hooks/useBatchReveal.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useInfiniteForumFeed } from '../hooks/useInfiniteForumFeed.js'
 import ForumPost from './ForumPost.jsx'
@@ -6,6 +7,7 @@ import { getPostFollowStatuses } from '../api/forum.js'
 import { consumeForumRestore } from '../utils/forumFeedReturn.js'
 
 export default function InfinitePostList({ url, token, scope, restore, feedState, followingFeed = false, emptyMessage = 'No posts found.', showRefresh = true }) {
+  const revealList = useBatchReveal()
   const feed = useInfiniteForumFeed(url, token, scope)
   const { token: accountToken } = useAuth()
   const [followed, setFollowed] = useState({})
@@ -41,7 +43,7 @@ export default function InfinitePostList({ url, token, scope, restore, feedState
   }, [loading, error, hasMore, more])
   return <div className="forum-feed-list">
     {followError && <p role="alert">{followError} <button type="button" onClick={() => setFollowRetry((v) => v + 1)}>Retry</button></p>}
-    {feed.posts.length > 0 && <>{showRefresh && <div className="forum-feed-refresh"><button type="button" onClick={feed.refresh} disabled={feed.loading}>Refresh feed</button></div>}<div className="forum-discussions" role="rowgroup">{feed.posts.map((post) => <ForumPost key={post.id} {...post} feedState={feedState} feedUrl={url} feedScope={scope} followed={accountToken ? followed[post.id] : undefined} onFollowChange={(id, value) => { followVersions.current.set(id, (followVersions.current.get(id) || 0) + 1); setFollowed((current) => ({ ...current, [id]: value })); if (followingFeed && !value) feed.removePost(id) }} />)}</div></>}
+    {feed.posts.length > 0 && <>{showRefresh && <div className="forum-feed-refresh"><button type="button" onClick={feed.refresh} disabled={feed.loading}>Refresh feed</button></div>}<div ref={revealList} className="forum-discussions" role="rowgroup">{feed.posts.map((post) => <ForumPost key={post.id} {...post} feedState={feedState} feedUrl={url} feedScope={scope} followed={accountToken ? followed[post.id] : undefined} onFollowChange={(id, value) => { followVersions.current.set(id, (followVersions.current.get(id) || 0) + 1); setFollowed((current) => ({ ...current, [id]: value })); if (followingFeed && !value) feed.removePost(id) }} />)}</div></>}
     {feed.loading && <div className="forum-feed-progress" role="status">{feed.page ? 'Loading more posts...' : 'Loading posts...'}</div>}
     {feed.error && <div className="forum-feed-progress" role="alert"><span>{feed.page ? 'Unable to load more posts.' : 'Unable to load posts.'} {typeof feed.error === 'string' ? feed.error : ''}</span><button type="button" onClick={feed.retry}>Try again</button></div>}
     {!feed.loading && !feed.error && feed.page > 0 && feed.posts.length === 0 && <div className="forum-feed-progress">{emptyMessage}</div>}

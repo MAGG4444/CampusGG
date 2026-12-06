@@ -7,7 +7,7 @@ function ChatAvatar({ name, avatar, online, size = 'medium' }) {
     .toUpperCase()
 
   return (
-    <span className={`chat-avatar chat-avatar-${size}`} aria-hidden="true">
+    <span className={`chat-avatar chat-avatar-${size}`} role={typeof online === 'boolean' ? 'img' : undefined} aria-hidden={typeof online !== 'boolean'} aria-label={online === true ? 'Online' : online === false ? 'Offline' : undefined}>
       {avatar ? <img src={avatar} alt="" /> : initials}
       {typeof online === 'boolean' && <span className={online ? 'chat-presence chat-presence-online' : 'chat-presence'} />}
     </span>

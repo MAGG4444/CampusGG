@@ -21,7 +21,6 @@ import type {
 
 const USER_ID = 'user-1';
 const STEAM_ID = '76561198000000000';
-const OTHER_STEAM_ID = '76561198000000001';
 const CACHE_KEY = `steam:stats:${USER_ID}`;
 const FRONTEND_URL = 'http://localhost:5173';
 
@@ -73,7 +72,10 @@ describe('SteamService', () => {
   let steamApiService: { getOwnedGames: jest.Mock };
   let redisService: {
     tryGet: jest.Mock;
-    trySet: jest.Mock;
+    trySet: jest.Mock<
+      ReturnType<RedisService['trySet']>,
+      Parameters<RedisService['trySet']>
+    >;
     tryDelete: jest.Mock;
   };
   let service: SteamService;
@@ -99,7 +101,12 @@ describe('SteamService', () => {
     steamApiService = { getOwnedGames: jest.fn() };
     redisService = {
       tryGet: jest.fn().mockResolvedValue(null),
-      trySet: jest.fn().mockResolvedValue(undefined),
+      trySet: jest
+        .fn<
+          ReturnType<RedisService['trySet']>,
+          Parameters<RedisService['trySet']>
+        >()
+        .mockResolvedValue(undefined),
       tryDelete: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -143,7 +150,7 @@ describe('SteamService', () => {
         USER_ID,
         expect.objectContaining({
           steamId: STEAM_ID,
-          steamLinkedAt: expect.any(Date),
+          steamLinkedAt: expect.any(Date) as unknown,
           steamSyncedAt: null,
           steamCs2PlaytimeMinutes: null,
           steamDota2PlaytimeMinutes: null,
@@ -292,10 +299,7 @@ describe('SteamService', () => {
       };
       redisService.tryGet.mockResolvedValue(JSON.stringify(cached));
 
-      const result = await service.getStats(
-        USER_ID,
-        query({ top: 2 }),
-      );
+      const result = await service.getStats(USER_ID, query({ top: 2 }));
 
       expect(result).toMatchObject({
         status: 'OK',
@@ -317,10 +321,7 @@ describe('SteamService', () => {
       usersRepository.findOne.mockResolvedValue(linkedUser());
       steamApiService.getOwnedGames.mockResolvedValue(snapshot());
 
-      const result = await service.getStats(
-        USER_ID,
-        query({ refresh: true }),
-      );
+      const result = await service.getStats(USER_ID, query({ refresh: true }));
 
       expect(redisService.tryGet).not.toHaveBeenCalled();
       expect(steamApiService.getOwnedGames).toHaveBeenCalledWith(STEAM_ID);
@@ -331,18 +332,18 @@ describe('SteamService', () => {
       );
 
       const persisted = JSON.parse(
-        redisService.trySet.mock.calls[0][1] as string,
+        redisService.trySet.mock.calls[0][1],
       ) as CachedSteamStats;
       expect(persisted).toMatchObject({
         status: 'OK',
         gameCount: 2,
-        cs2: expect.objectContaining({ appId: 730 }),
-        dota2: expect.objectContaining({ appId: 570 }),
-        fetchedAt: expect.any(String),
+        cs2: expect.objectContaining({ appId: 730 }) as unknown,
+        dota2: expect.objectContaining({ appId: 570 }) as unknown,
+        fetchedAt: expect.any(String) as unknown,
       });
 
       expect(usersRepository.update).toHaveBeenCalledWith(USER_ID, {
-        steamSyncedAt: expect.any(Date),
+        steamSyncedAt: expect.any(Date) as unknown,
         steamCs2PlaytimeMinutes: 7260,
         steamDota2PlaytimeMinutes: 120,
       });
@@ -399,7 +400,7 @@ describe('SteamService', () => {
         profileUrl: `https://steamcommunity.com/profiles/${STEAM_ID}`,
         linkedAt: '2026-01-02T03:04:05.000Z',
         cached: false,
-        message: expect.stringContaining('temporarily unavailable'),
+        message: expect.stringContaining('temporarily unavailable') as unknown,
       });
       expect(redisService.trySet).not.toHaveBeenCalled();
       expect(usersRepository.update).not.toHaveBeenCalled();

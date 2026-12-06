@@ -22,7 +22,7 @@ describe('Direct message notifications', () => {
       events,
     );
     await controller.send(req, 'friend', { content: 'Hi' });
-    expect(listener).toHaveBeenCalledWith(['viewer', 'friend']);
+    expect(listener).toHaveBeenCalledWith(['viewer', 'friend'], 'direct-messages:changed');
     await controller.read(req, 'friend', { messageIds: ['message'] });
     expect(listener).toHaveBeenCalledTimes(1);
     await controller.read(req, 'friend', { messageIds: ['message'] });

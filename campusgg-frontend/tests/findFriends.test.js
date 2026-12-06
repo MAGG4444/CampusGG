@@ -12,21 +12,69 @@ test('player cards use supplied relationship state and dispatch explicit actions
   let renderer
   try {
     const { default: FindFriends } = await server.ssrLoadModule('/src/components/FindFriends.jsx')
-    const calls = []
-    const person = { id: 'test-user', name: 'Test Player', username: 'testplayer', game: 'Chess', suggested: true, relationship: 'none' }
-    const render = player => React.createElement(MemoryRouter, null, React.createElement(FindFriends, { people: [player], status: 'ready', onBack() {}, onAction: (item, action) => calls.push([item.id, action]) }))
-    await act(async () => { renderer = TestRenderer.create(render(person)) })
-    const card = () => renderer.root.findByProps({ className: 'find-friends-row find-player-card' })
-    assert.equal(card().findByProps({ className: 'find-card-status' }).children[0], 'Not connected')
-    await act(async () => card().findAllByType('button').find(button => button.children.includes('Add Friend')).props.onClick())
-    assert.deepEqual(calls, [['test-user', 'request']])
-    await act(async () => renderer.update(render({ ...person, relationship: 'outgoing' })))
-    assert.equal(card().findByProps({ className: 'find-card-status' }).children[0], 'Pending')
-    await act(async () => card().findAllByType('button').find(button => button.children.includes('Cancel Request')).props.onClick())
-    assert.deepEqual(calls[1], ['test-user', 'cancel'])
-    await act(async () => card().findByProps({ className: 'find-friends-person' }).props.onClick())
-    assert.match(JSON.stringify(renderer.toJSON()), /Test Player/)
-    assert.match(JSON.stringify(renderer.toJSON()), /Request pending/)
+    const player = (id, relationship = 'none') => ({ id, name: id, username: id, relationship })
+    const excluded = [player('self'), player('friend', 'friend'), player('incoming', 'incoming'), player('outgoing', 'outgoing')]
+    let fail = false
+    let calls = 0
+    let finishAccept
+    let declined = false
+    const render = (count, sent = false) => {
+      const eligible = Array.from({ length: count }, (_, i) => player(String(i), sent && i === 6 ? 'outgoing' : 'none'))
+      const all = [...excluded, ...eligible]
+      return React.createElement(MemoryRouter, null, React.createElement(FindFriends, {
+        viewerId: 'self', people: all, games: ['CS2'], recentPeople: all.map(person => ({
+          ...person, profileGames: ['CS2'], sharedLobby: 'Campus lobby', sharedGame: person.id === '0' ? 'Overwatch 2' : null,
+          sharedSessions: 1, lastSharedAt: '2026-12-03T12:00:00Z',
+        })), status: 'ready', recentStatus: 'ready',
+        searchStatus: 'ready', searchPeople: eligible, playerQuery: 'qa', onPlayerQuery() {},
+        incoming: [player('incoming', 'incoming')],
+        onAccept: () => new Promise(resolve => { finishAccept = resolve }),
+        onDecline: () => { declined = true },
+        onRequest: async () => { calls++; if (fail) throw new Error('Request failed'); return true },
+      }))
+    }
+    const sections = () => renderer.root.findAllByProps({ className: 'find-player-section' })
+    const cards = section => section.findAllByType('li')
+    const more = section => section.findAllByType('button').find(button => button.children.includes('Show More'))
+    await act(async () => { renderer = TestRenderer.create(render(0)) })
+    for (const size of [0, 6, 7, 13]) {
+      await act(async () => renderer.update(render(size)))
+      for (const section of sections()) {
+        assert.equal(cards(section).length, Math.min(6, size))
+        assert.equal(Boolean(more(section)), size > 6)
+      }
+    }
+    const [withGame, withoutGame] = cards(sections()[1])
+    const metadata = card => card.findAllByProps({ className: 'find-card-meta' }).map(row => row.children.join(''))
+    const history = '1 shared lobby \u00b7 ' + new Date('2026-12-03T12:00:00Z').toLocaleDateString()
+    assert.deepEqual(withGame.findByType('small').children, ['@0'])
+    assert.deepEqual(metadata(withGame), ['Overwatch 2', history])
+    assert.deepEqual(metadata(withoutGame), [history])
+    await act(async () => more(sections()[0]).props.onClick())
+    assert.deepEqual(sections().map(section => cards(section).length), [12, 6, 6])
+    await act(async () => more(sections()[1]).props.onClick())
+    await act(async () => more(sections()[2]).props.onClick())
+    await act(async () => more(sections()[2]).props.onClick())
+    assert.deepEqual(sections().map(section => cards(section).length), [12, 12, 13])
+    const action = section => cards(section)[6].findByProps({ className: 'add-friend' })
+    fail = true
+    await act(async () => action(sections()[1]).props.onClick())
+    assert.equal(action(sections()[1]).children[0], 'Add Friend')
+    assert.equal(cards(sections()[1])[6].findByProps({ role: 'alert' }).children[0], 'Request failed')
+    fail = false
+    await act(async () => action(sections()[1]).props.onClick())
+    await act(async () => renderer.update(render(13, true)))
+    assert.equal(calls, 2)
+    for (const section of sections()) assert.equal(action(section).children[0], 'Request Sent')
+    assert.deepEqual(sections().map(section => cards(section).length), [12, 12, 13])
+    await act(async () => renderer.root.findByProps({ 'aria-label': 'Search CampusGG Players' }).props.onChange({ target: { value: 'new' } }))
+    assert.deepEqual(sections().map(section => cards(section).length), [6, 12, 13])
+    act(() => renderer.root.findByProps({ 'aria-label': 'Received Requests, 1 pending' }).props.onClick())
+    const requestButton = label => renderer.root.findAllByType('button').find(button => button.children.includes(label))
+    act(() => { void requestButton('Accept').props.onClick(); void requestButton('Decline').props.onClick() })
+    assert.ok(requestButton('Decline').props.disabled)
+    assert.equal(declined, false)
+    await act(async () => finishAccept())
   } finally {
     if (renderer) await act(async () => renderer.unmount())
     await server.close()

@@ -23,14 +23,14 @@ const router = createBrowserRouter(createRoutesFromElements(
   <Route element={<Layout />}>
     <Route path="/" element={<Home />} />
     <Route path="/lobby" element={<Lobby />} />
-    <Route path="/lobby/:lobbyId" element={<LobbyDetail />} />
+    <Route id="lobby-detail" path="/lobby/:lobbyId" element={<LobbyDetail />} />
     <Route path="/matchmaking" element={<Navigate to="/lobby" replace />} />
     <Route path="/create-lobby" element={<CreateLobby />} />
     <Route path="/forum" element={<Forum />} />
     <Route path="/forum/popular" element={<Navigate to="/forum" replace />} />
     <Route path="/forum/explore" element={<Navigate to="/forum" replace />} />
     <Route path="/forum/channel/:slug" element={<Forum />} />
-    <Route path="/forum/:postId" element={<PostDetail />} />
+    <Route id="post-detail" path="/forum/:postId" element={<PostDetail />} />
     <Route path="/forum/channel/:slug/create-post" element={<CreatePost />} />
     <Route path="/create-post" element={<CreatePost />} />
     <Route path="/chat" element={<Chat />} />
@@ -43,10 +43,17 @@ const router = createBrowserRouter(createRoutesFromElements(
   </Route>
 ))
 
+function returnToSignIn() {
+  const { pathname, search, hash } = router.state.location
+  if (pathname !== '/signin') {
+    void router.navigate('/signin', { replace: true, state: { from: { pathname, search, hash } } })
+  }
+}
+
 function App() {
   return (
     <NotificationProvider>
-      <AuthProvider>
+      <AuthProvider onExpired={returnToSignIn}>
         <JoinedLobbiesProvider>
           <RouterProvider router={router} />
         </JoinedLobbiesProvider>
