@@ -1,5 +1,5 @@
 import './App.css'
-import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import NotificationProvider from './components/notifications/NotificationProvider.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
@@ -24,9 +24,14 @@ const router = createBrowserRouter(createRoutesFromElements(
     <Route path="/" element={<Home />} />
     <Route path="/lobby" element={<Lobby />} />
     <Route path="/lobby/:lobbyId" element={<LobbyDetail />} />
+    <Route path="/matchmaking" element={<Navigate to="/lobby" replace />} />
     <Route path="/create-lobby" element={<CreateLobby />} />
     <Route path="/forum" element={<Forum />} />
+    <Route path="/forum/popular" element={<Navigate to="/forum" replace />} />
+    <Route path="/forum/explore" element={<Navigate to="/forum" replace />} />
+    <Route path="/forum/channel/:slug" element={<Forum />} />
     <Route path="/forum/:postId" element={<PostDetail />} />
+    <Route path="/forum/channel/:slug/create-post" element={<CreatePost />} />
     <Route path="/create-post" element={<CreatePost />} />
     <Route path="/chat" element={<Chat />} />
     <Route path="/profile" element={<Profile />} />

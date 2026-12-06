@@ -4,6 +4,7 @@ import {
   MyContentQueryDto,
 } from '../common/dto/my-content.dto';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -11,13 +12,27 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Raw, Repository } from 'typeorm';
 
 import { UsersService } from '../users/users.service';
+import {
+  canonicalGameName,
+  canonicalRole,
+  gameMatchKeys,
+} from '../common/games.config';
+import {
+  LOBBY_STALE_HOURS,
+  MAX_RECOMMENDATION_CANDIDATES,
+} from '../recommendations/recommendation.config';
 import { CreateLobbyDto } from './dto/create-lobby.dto';
 import { SearchLobbiesDto } from './dto/search-lobbies.dto';
 import { Lobby, LobbyVisibility } from './lobby.entity';
 import { LobbyMember, LobbyMemberRole } from './lobby-member.entity';
+import { User } from '../users/user.entity';
+import { DirectMessage } from '../direct-messages/direct-message.entity';
+import { Connection } from '../connections/connection.entity';
+import { connectionPairKey } from '../connections/connections.service';
+import { invitationExpired } from './lobby-invitation';
 
 @Injectable()
 export class LobbiesService {
@@ -53,21 +68,174 @@ export class LobbiesService {
     return { items, total, page, limit };
   }
 
+  async findMyMemberships(
+    userId: string,
+  ): Promise<Array<{ lobbyId: string; role: LobbyMemberRole }>> {
+    const memberships = await this.lobbiesRepository.manager.find(LobbyMember, {
+      where: { user: { id: userId } },
+      relations: { lobby: true },
+    });
+    return memberships.map((membership) => ({
+      lobbyId: membership.lobby.id,
+      role: membership.role,
+    }));
+  }
+
   // ============================================================
   // GET ALL LOBBIES
   // Retrieve lobbies from PostgreSQL with optional filters
   // ============================================================
 
-  async findAll(filters: SearchLobbiesDto = {}): Promise<Lobby[]> {
-    return this.lobbiesRepository.find({
-      where: {
-        ...(filters.game ? { game: filters.game } : {}),
-        ...(filters.skillLevel ? { skillLevel: filters.skillLevel } : {}),
+  async findAll(
+    filters: SearchLobbiesDto = {},
+    userId?: string,
+  ): Promise<Array<Lobby & { memberCount: number }>> {
+    const memberships = userId ? await this.findMyMemberships(userId) : [];
+    const gameKeys = gameMatchKeys(filters.game);
+    const search = {
+      ...(gameKeys.length
+        ? {
+            game: Raw((alias) => `LOWER(${alias}) IN (:...gameKeys)`, {
+              gameKeys,
+            }),
+          }
+        : {}),
+      ...(filters.skillLevel ? { skillLevel: filters.skillLevel } : {}),
+    };
+    const lobbies = await this.lobbiesRepository.find({
+      relations: { host: true },
+      select: {
+        id: true,
+        lobbyName: true,
+        subtitle: true,
+        details: true,
+        tags: true,
+        game: true,
+        skillLevel: true,
+        neededRoles: true,
+        participantLimit: true,
+        visibility: true,
+        createdAt: true,
+        updatedAt: true,
+        host: { id: true, username: true },
       },
+      where: memberships.length
+        ? [
+            { ...search, visibility: LobbyVisibility.PUBLIC },
+            { ...search, id: In(memberships.map(({ lobbyId }) => lobbyId)) },
+          ]
+        : { ...search, visibility: LobbyVisibility.PUBLIC },
       order: {
         createdAt: 'DESC',
       },
     });
+    if (lobbies.length === 0) return [];
+    const counts = await this.lobbiesRepository.manager
+      .getRepository(LobbyMember)
+      .createQueryBuilder('member')
+      .select('member.lobby_id', 'lobbyId')
+      .addSelect('COUNT(*)', 'count')
+      .where('member.lobby_id IN (:...lobbyIds)', {
+        lobbyIds: lobbies.map(({ id }) => id),
+      })
+      .groupBy('member.lobby_id')
+      .getRawMany<{ lobbyId: string; count: string }>();
+    const byLobby = new Map(
+      counts.map(({ lobbyId, count }) => [lobbyId, Number(count)]),
+    );
+    return lobbies.map((lobby) => ({
+      ...lobby,
+      memberCount: byLobby.get(lobby.id) ?? 0,
+    }));
+  }
+
+  // ============================================================
+  // RECOMMENDATION CANDIDATES
+  // Public, joinable lobbies for the recommendation scorer.
+  // ============================================================
+
+  async findRecommendationCandidates(
+    viewerId: string,
+    game?: string,
+  ): Promise<Array<Lobby & { memberCount: number }>> {
+    const gameKeys = gameMatchKeys(game);
+    if (game && gameKeys.length === 0) return [];
+
+    const staleBefore = new Date(
+      Date.now() - LOBBY_STALE_HOURS * 60 * 60 * 1000,
+    );
+    const query = this.lobbiesRepository
+      .createQueryBuilder('lobby')
+      .leftJoinAndSelect('lobby.host', 'host')
+      .select([
+        'lobby.id',
+        'lobby.lobbyName',
+        'lobby.subtitle',
+        'lobby.details',
+        'lobby.tags',
+        'lobby.game',
+        'lobby.skillLevel',
+        'lobby.neededRoles',
+        'lobby.participantLimit',
+        'lobby.visibility',
+        'lobby.createdAt',
+        'lobby.updatedAt',
+        'host.id',
+        'host.username',
+        'host.email',
+        'host.gamingProfiles',
+      ])
+      .where('lobby.visibility = :visibility', {
+        visibility: LobbyVisibility.PUBLIC,
+      })
+      .andWhere('lobby.updatedAt >= :staleBefore', { staleBefore })
+      .orderBy('lobby.updatedAt', 'DESC')
+      .take(MAX_RECOMMENDATION_CANDIDATES);
+
+    if (gameKeys.length > 0) {
+      query.andWhere('LOWER(lobby.game) IN (:...gameKeys)', { gameKeys });
+    }
+
+    const lobbies = await query.getMany();
+    if (lobbies.length === 0) return [];
+
+    const counts = await this.lobbiesRepository.manager
+      .getRepository(LobbyMember)
+      .createQueryBuilder('member')
+      .select('member.lobby_id', 'lobbyId')
+      .addSelect('COUNT(*)', 'count')
+      .where('member.lobby_id IN (:...lobbyIds)', {
+        lobbyIds: lobbies.map(({ id }) => id),
+      })
+      .groupBy('member.lobby_id')
+      .getRawMany<{ lobbyId: string; count: string }>();
+    const byLobby = new Map(
+      counts.map(({ lobbyId, count }) => [lobbyId, Number(count)]),
+    );
+
+    return lobbies
+      .map((lobby) => ({
+        ...lobby,
+        memberCount: byLobby.get(lobby.id) ?? 0,
+      }))
+      .filter(
+        (lobby) =>
+          lobby.host.id !== viewerId &&
+          (lobby.participantLimit == null ||
+            lobby.memberCount < lobby.participantLimit),
+      );
+  }
+
+  /** The lobby the user currently belongs to, if any. */
+  async findCurrentLobbyId(userId: string): Promise<string | null> {
+    const membership = await this.lobbiesRepository.manager.findOne(
+      LobbyMember,
+      {
+        where: { user: { id: userId } },
+        relations: { lobby: true },
+      },
+    );
+    return membership?.lobby.id ?? null;
   }
 
   // ============================================================
@@ -98,17 +266,40 @@ export class LobbiesService {
   ): Promise<Lobby> {
     // Verify that the hosting user exists
     const host = await this.usersService.findOne(hostUserId);
+    const gameInput = createLobbyDto.game?.trim();
+    const game = gameInput ? canonicalGameName(gameInput) : null;
+    const neededRoles = (createLobbyDto.neededRoles ?? []).map((role) => {
+      const canonical = canonicalRole(game, role);
+      if (!canonical) {
+        throw new BadRequestException(
+          `Invalid needed role for ${game ?? 'this lobby'}: ${role}`,
+        );
+      }
+      return canonical;
+    });
 
     // Create lobby and host membership in one transaction
     return this.lobbiesRepository.manager.transaction(async (manager) => {
+      await manager.findOneOrFail(User, {
+        where: { id: hostUserId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (
+        await manager.findOne(LobbyMember, {
+          where: { user: { id: hostUserId } },
+        })
+      ) {
+        throw new ConflictException('You already belong to an active lobby.');
+      }
       // Construct the lobby entity
       const lobby = manager.create(Lobby, {
         lobbyName: createLobbyDto.lobbyName,
         subtitle: createLobbyDto.subtitle ?? null,
         details: createLobbyDto.details,
         tags: createLobbyDto.tags ?? [],
-        game: createLobbyDto.game ?? null,
+        game,
         skillLevel: createLobbyDto.skillLevel ?? null,
+        neededRoles,
         participantLimit: createLobbyDto.participantLimit ?? null,
         visibility: createLobbyDto.visibility ?? LobbyVisibility.PUBLIC,
         host,
@@ -131,17 +322,31 @@ export class LobbiesService {
     });
   }
 
+  async isMember(lobbyId: string, userId: string): Promise<boolean> {
+    return !!(await this.lobbiesRepository.manager.findOne(LobbyMember, {
+      where: { lobby: { id: lobbyId }, user: { id: userId } },
+    }));
+  }
+
   // ============================================================
   // JOIN LOBBY
   // Add a user to an existing public lobby
   // ============================================================
 
-  async joinLobby(lobbyId: string, userId: string): Promise<void> {
+  async joinLobby(
+    lobbyId: string,
+    userId: string,
+    invitationId?: string,
+  ): Promise<void> {
     // Verify that the user exists
     const user = await this.usersService.findOne(userId);
 
     // Use a transaction to prevent concurrent join issues
     await this.lobbiesRepository.manager.transaction(async (manager) => {
+      await manager.findOneOrFail(User, {
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
+      });
       // Lock the lobby row while checking membership and capacity
       const lobby = await manager.findOne(Lobby, {
         where: { id: lobbyId },
@@ -153,21 +358,55 @@ export class LobbiesService {
         throw new NotFoundException('Lobby not found');
       }
 
-      // Only allow joining public lobbies for now
-      if (lobby.visibility !== LobbyVisibility.PUBLIC) {
+      // Only server-created, recipient-bound invitations unlock private lobbies.
+      let invitation: DirectMessage | null = null;
+      if (invitationId) {
+        if (!user.eduVerified)
+          throw new ForbiddenException('A verified account is required.');
+        invitation = await manager.findOne(DirectMessage, {
+          where: {
+            id: invitationId,
+            recipientId: userId,
+            inviteLobbyId: lobbyId,
+          },
+        });
+        if (!invitation)
+          throw new ForbiddenException('Invalid lobby invitation.');
+        if (invitation.inviteAcceptedAt)
+          throw new ConflictException(
+            'This invitation has already been accepted.',
+          );
+        if (invitationExpired(invitation.createdAt))
+          throw new ConflictException('This invitation has expired.');
+        const friendship = await manager.findOne(Connection, {
+          where: {
+            pairKey: connectionPairKey(invitation.senderId, userId),
+            status: 'accepted',
+          },
+          lock: { mode: 'pessimistic_read' },
+        });
+        const inviter = await manager.findOne(LobbyMember, {
+          where: { lobby: { id: lobbyId }, user: { id: invitation.senderId } },
+        });
+        if (
+          !friendship ||
+          !inviter ||
+          inviter.joinedAt.getTime() > invitation.createdAt.getTime()
+        )
+          throw new ForbiddenException('The invitation is no longer valid.');
+      } else if (lobby.visibility !== LobbyVisibility.PUBLIC) {
         throw new ForbiddenException('This lobby requires an invitation');
       }
 
       // Check if the user is already a member
       const existingMembership = await manager.findOne(LobbyMember, {
         where: {
-          lobby: { id: lobbyId },
           user: { id: userId },
         },
       });
 
       if (existingMembership) {
-        throw new ConflictException('User is already a member of this lobby');
+        throw new ConflictException('You already belong to an active lobby.');
       }
 
       // Count all existing participants, including the host
@@ -192,8 +431,15 @@ export class LobbiesService {
         role: LobbyMemberRole.MEMBER,
       });
 
-      // Save membership to PostgreSQL
+      // Consume the invitation atomically with membership creation.
+      if (invitation && invitationExpired(invitation.createdAt))
+        throw new ConflictException('This invitation has expired.');
       await manager.save(LobbyMember, membership);
+      if (invitation) {
+        await manager.update(DirectMessage, invitation.id, {
+          inviteAcceptedAt: new Date(),
+        });
+      }
     });
   }
 
@@ -226,15 +472,46 @@ export class LobbiesService {
         throw new NotFoundException('User is not a member of this lobby');
       }
 
-      // Prevent the host from leaving their own lobby
       if (membership.role === LobbyMemberRole.HOST) {
-        throw new ForbiddenException(
-          'Lobby host cannot leave without transferring ownership or closing the lobby',
-        );
+        const next = await manager.findOne(LobbyMember, {
+          where: { lobby: { id: lobbyId }, role: LobbyMemberRole.MEMBER },
+          relations: { user: true },
+          order: { joinedAt: 'ASC', id: 'ASC' },
+        });
+        if (!next) {
+          await manager.remove(Lobby, lobby);
+          return;
+        }
+        next.role = LobbyMemberRole.HOST;
+        lobby.host = next.user;
+        await manager.save(LobbyMember, next);
+        await manager.save(Lobby, lobby);
       }
 
       // Remove the user's membership from PostgreSQL
       await manager.remove(LobbyMember, membership);
+    });
+  }
+
+  async deleteLobby(lobbyId: string, userId: string): Promise<void> {
+    await this.lobbiesRepository.manager.transaction(async (manager) => {
+      const lobby = await manager.findOne(Lobby, {
+        where: { id: lobbyId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lobby) throw new NotFoundException('Lobby not found');
+      const membership = await manager.findOne(LobbyMember, {
+        where: {
+          lobby: { id: lobbyId },
+          user: { id: userId },
+          role: LobbyMemberRole.HOST,
+        },
+      });
+      if (!membership)
+        throw new ForbiddenException(
+          'Only the current host can delete this lobby',
+        );
+      await manager.remove(Lobby, lobby);
     });
   }
 

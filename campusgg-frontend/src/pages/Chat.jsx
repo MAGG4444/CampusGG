@@ -1,266 +1,86 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Clock3, MessageCircle, Send, UserCheck, UserRoundPlus } from 'lucide-react'
-import ChatComposer from '../components/chat/ChatComposer.jsx'
-import ChatDetailsPanel from '../components/chat/ChatDetailsPanel.jsx'
-import ChatEmptyState from '../components/chat/ChatEmptyState.jsx'
-import ChatHeader from '../components/chat/ChatHeader.jsx'
-import ChatMessage from '../components/chat/ChatMessage.jsx'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MessageCircle, Search, UserRoundPlus, UsersRound } from 'lucide-react'
+import { getSuggestedUsers } from '../api/recommendations.js'
+import { useAuth } from '../context/useAuth.js'
+import { useConnections } from '../utils/useConnections.js'
+import { useRecentPlayers } from '../utils/useRecentPlayers.js'
+import ChatAvatar from '../components/chat/ChatAvatar.jsx'
+import { useChat } from '../context/chatContext.js'
 import ConversationList from '../components/chat/ConversationList.jsx'
-import ConversationSearch from '../components/chat/ConversationSearch.jsx'
-import { useNotifications } from '../components/notifications/useNotifications.js'
-import { conversations as initialConversations, CURRENT_USER_ID } from '../data/chatData.js'
+import ConnectionConversation from '../components/ConnectionConversation.jsx'
+import FindFriends from '../components/FindFriends.jsx'
+import FriendProfileDrawer from '../components/FriendProfileDrawer.jsx'
+import FriendsIndex from '../components/FriendsIndex.jsx'
+import { useWorkspaceNarrow } from '../utils/useWorkspaceNarrow.js'
 import './Chat.css'
 
-function Chat() {
-  const { addNotification } = useNotifications()
-  const [chatConversations, setChatConversations] = useState(initialConversations)
-  const [selectedConversationId, setSelectedConversationId] = useState(null)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [messageDraft, setMessageDraft] = useState('')
-  const [detailsOpen, setDetailsOpen] = useState(false)
-  const activePanelRef = useRef(null)
-  const chatHistoryRef = useRef(null)
-  const detailsButtonRef = useRef(null)
-  const detailsPanelRef = useRef(null)
-  const previousConversationIdRef = useRef(null)
-  const searchInputRef = useRef(null)
-  const notifiedConversationIdsRef = useRef(new Set())
+const tabs = [{ id: 'messages', label: 'Messages', icon: MessageCircle }, { id: 'friends', label: 'Friends', icon: UsersRound }]
 
-  const filteredConversations = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase()
-
-    if (!normalizedQuery) return chatConversations
-
-    return chatConversations.filter((conversation) =>
-      conversation.username.toLowerCase().includes(normalizedQuery),
-    )
-  }, [chatConversations, searchQuery])
-
-  const selectedConversation = chatConversations.find(
-    (conversation) => conversation.id === selectedConversationId,
-  )
-  const selectedMessageCount = selectedConversation?.messages.length ?? 0
+function RealConnection() {
+  const { isAuthenticated, token, user } = useAuth()
+  const { chatConversations, selectedConversationId, selectedConversation, selectConversation, messageDraft, setMessageDraft, sendMessage, openConversation, markRead, error: chatError, historyError, sending, loadOlder, hasOlder, loadingOlder  , presence } = useChat()
+  const [tab, setTab] = useState('messages')
+  const [view, setView] = useState('list')
+  const [friendQuery, setFriendQuery] = useState('')
+  const [playerQuery, setPlayerQuery] = useState('')
+  const [selectedFriendId, setSelectedFriendId] = useState(null)
+  const connections = useConnections(token, isAuthenticated && (tab === 'friends' || view === 'discover'), view === 'discover' ? playerQuery : '')
+  const ready = connections.status === 'ready'
+  const recent = useRecentPlayers(isAuthenticated ? token : null, view === 'discover')
+  const selectedFriend = connections.friends.find(person => person.id === selectedFriendId)
+  const filteredFriends = connections.friends.filter(person => `${person.name} ${person.username}`.toLowerCase().includes(friendQuery.trim().toLowerCase()))
+  const relationships = new Map([...connections.friends, ...connections.incoming, ...connections.outgoing].map(person => [person.id, person.relationship]))
+  const action = ready && !connections.busy ? connections.act : undefined
+  const recentPeople = recent.items.map(person => {
+    const relationship = ready ? relationships.get(person.id) || 'none' : undefined
+    return { ...person, relationship, online: relationship === 'friend' ? presence?.get(person.id) : undefined }
+  })
+  function refreshDiscovery() { connections.refresh(); recent.refresh() }
+  async function removeFriend(person) {
+    if (await connections.act(person, 'remove')) { setSelectedFriendId(null); setView('list') }
+  }
+  const [recommendations, setRecommendations] = useState({ status: 'idle', items: [] })
+  const [selectedGame, setSelectedGame] = useState('')
+  const viewerGames = useMemo(() => [...new Set((user?.gamingProfiles ?? []).map(profile => profile.game).filter(Boolean))], [user?.gamingProfiles])
+  const activeGame = viewerGames.includes(selectedGame) ? selectedGame : viewerGames[0] ?? ''
+  const [retry, setRetry] = useState(0)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const profileButtonRef = useRef(null)
+  const [workspaceRef, narrow] = useWorkspaceNarrow()
+  const closeProfile = useCallback(() => setProfileOpen(false), [])
 
   useEffect(() => {
-    if (selectedConversationId) {
-      activePanelRef.current?.focus({ preventScroll: true })
-    }
-  }, [selectedConversationId])
+    if (view !== 'discover' || !isAuthenticated || !token) return undefined
+    const controller = new AbortController()
+    getSuggestedUsers(token, { game: activeGame || undefined, limit: 20, signal: controller.signal })
+      .then(data => { if (!Array.isArray(data?.items) || data.items.some(item => !item?.user?.id || !item.user.username)) throw new Error('Invalid suggestions response'); if (!controller.signal.aborted) setRecommendations({ status: data.needsProfile ? 'profile' : 'ready', items: data.items, game: data.game ?? activeGame ?? null }) })
+      .catch(() => { if (!controller.signal.aborted) setRecommendations({ status: 'error', items: [] }) })
+    return () => controller.abort()
+  }, [view, token, isAuthenticated, activeGame, retry])
+  function messageFriend(person) { openConversation?.(person); setTab('messages'); setProfileOpen(false); setView('conversation') }
+  function changeGame(game) { setSelectedGame(game); if (view === 'discover') setRecommendations({ status: 'loading', items: [] }) }
+  function openDiscovery() { setProfileOpen(false); setPlayerQuery(''); setView('discover'); connections.refresh(); if (isAuthenticated && token) setRecommendations({ status: 'loading', items: [] }) }
+  function switchTab(id) { setTab(id); if (view === 'discover' || view === 'friend') setView('list'); if (id === 'friends') connections.refresh() }
+  const people = recommendations.items.map(({ user: person, reasons }) => ({ id: person.id, name: person.displayName || person.username, username: person.username, game: person.game, bio: person.bio, experienceLevel: person.experienceLevel, reasons, suggested: true, relationship: ready ? relationships.get(person.id) || 'none' : undefined }))
+  const showConversation = view === 'conversation' && selectedConversation
+  const detailOpen = view === 'discover' || view === 'friend' || showConversation
 
-  useEffect(() => {
-    if (!selectedConversationId || !chatHistoryRef.current) return
-
-    const behavior = previousConversationIdRef.current === selectedConversationId ? 'smooth' : 'auto'
-    const history = chatHistoryRef.current
-    history.scrollTo({ top: history.scrollHeight, behavior })
-    previousConversationIdRef.current = selectedConversationId
-  }, [selectedConversationId, selectedMessageCount])
-
-  useEffect(() => {
-    if (detailsOpen) {
-      detailsPanelRef.current?.focus({ preventScroll: true })
-    }
-  }, [detailsOpen])
-
-  function handleSelectConversation(conversationId) {
-    const conversation = chatConversations.find((item) => item.id === conversationId)
-
-    if (
-      conversation?.unreadCount > 0
-      && !notifiedConversationIdsRef.current.has(conversationId)
-    ) {
-      notifiedConversationIdsRef.current.add(conversationId)
-      addNotification({
-        type: 'info',
-        title: `New messages from ${conversation.username}`,
-        message: conversation.lastMessage,
-        icon: MessageCircle,
-        duration: 5000,
-      })
-    }
-
-    setDetailsOpen(false)
-    setMessageDraft('')
-    setSelectedConversationId(conversationId)
-  }
-
-  function handleBackToConversations() {
-    setDetailsOpen(false)
-    setMessageDraft('')
-    setSelectedConversationId(null)
-    requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }))
-  }
-
-  function handleCloseDetails() {
-    setDetailsOpen(false)
-    requestAnimationFrame(() => detailsButtonRef.current?.focus({ preventScroll: true }))
-  }
-
-  function handleSendMessage(messageText) {
-    const trimmedMessage = messageText.trim()
-
-    if (!selectedConversationId || !trimmedMessage) return false
-
-    const timestamp = new Intl.DateTimeFormat([], {
-      hour: 'numeric',
-      minute: '2-digit',
-    }).format(new Date())
-    const newMessage = {
-      id: `${selectedConversationId}-${Date.now()}`,
-      senderId: CURRENT_USER_ID,
-      text: trimmedMessage,
-      timestamp,
-    }
-
-    setChatConversations((currentConversations) =>
-      currentConversations.map((conversation) =>
-        conversation.id === selectedConversationId
-          ? {
-              ...conversation,
-              lastMessage: trimmedMessage,
-              timestamp: 'Now',
-              messages: [...conversation.messages, newMessage],
-            }
-          : conversation,
-      ),
-    )
-    setMessageDraft('')
-    addNotification({
-      type: 'success',
-      title: 'Message sent',
-      message: `Your message to ${selectedConversation.username} was added to this conversation.`,
-      icon: Send,
-      duration: 4000,
-    })
-    return true
-  }
-
-  function handleConnectionFeedback(conversation) {
-    const status = conversation.details?.connectionStatus
-    const feedbackByStatus = {
-      Connected: {
-        type: 'info',
-        title: 'Already connected',
-        message: `You and ${conversation.username} are already connected on CampusGG.`,
-        icon: UserCheck,
-      },
-      Pending: {
-        type: 'warning',
-        title: 'Connection pending',
-        message: `The local profile marks your connection with ${conversation.username} as pending.`,
-        icon: Clock3,
-      },
-      'Not connected': {
-        type: 'error',
-        title: 'Connection unavailable',
-        message: 'Connection requests are not available in this frontend-only preview.',
-        icon: UserRoundPlus,
-      },
-    }
-
-    addNotification(feedbackByStatus[status] || {
-      type: 'info',
-      title: 'Connection status unavailable',
-      message: 'No connection information is available for this conversation.',
-    })
-  }
-
-  return (
-    <div className={`chat-page page-enter ${selectedConversation ? 'chat-page-conversation-active' : ''}`}>
-      <div className="chat-page-heading">
-        <div>
-          <p className="page-kicker">Squad communications</p>
-          <h1>Chat</h1>
-        </div>
-        <p>Keep plans, callouts, and campus connections in one place.</p>
-      </div>
-
-      <section
-        className={`chat-workspace ${detailsOpen ? 'chat-workspace-details-open' : ''}`}
-        aria-label="CampusGG chat"
-      >
-        <aside className={`chat-sidebar ${selectedConversation ? 'chat-sidebar-mobile-hidden' : ''}`}>
-          <div className="chat-sidebar-header">
-            <div>
-              <h2>Conversations</h2>
-              <span>{chatConversations.length} active threads</span>
-            </div>
-            <span className="chat-thread-count" aria-label={`${chatConversations.length} conversations`}>
-              {chatConversations.length}
-            </span>
-          </div>
-          <ConversationSearch value={searchQuery} onChange={setSearchQuery} inputRef={searchInputRef} />
-          <ConversationList
-            conversations={filteredConversations}
-            selectedId={selectedConversationId}
-            onSelect={handleSelectConversation}
-            hasSearchQuery={searchQuery.trim().length > 0}
-          />
-        </aside>
-
-        <section
-          ref={activePanelRef}
-          className={`active-chat-panel ${selectedConversation ? '' : 'active-chat-panel-mobile-hidden'}`}
-          aria-labelledby={selectedConversation ? 'active-conversation-title' : undefined}
-          tabIndex={selectedConversation ? -1 : undefined}
-        >
-          {selectedConversation ? (
-            <>
-              <ChatHeader
-                conversation={selectedConversation}
-                onBack={handleBackToConversations}
-                onOpenDetails={() => setDetailsOpen(true)}
-                detailsOpen={detailsOpen}
-                detailsButtonRef={detailsButtonRef}
-              />
-              <div
-                ref={chatHistoryRef}
-                className="chat-history"
-                role="log"
-                aria-label={`Messages with ${selectedConversation.username}`}
-                aria-live="polite"
-                aria-relevant="additions"
-              >
-                <div className="chat-date-divider"><span>Today</span></div>
-                {selectedConversation.messages.length > 0 ? (
-                  selectedConversation.messages.map((message) => (
-                    <ChatMessage
-                      key={message.id}
-                      message={message}
-                      currentUserId={CURRENT_USER_ID}
-                      senderName={selectedConversation.username}
-                    />
-                  ))
-                ) : (
-                  <div className="chat-history-empty" role="status">
-                    <MessageCircle size={28} strokeWidth={1.8} aria-hidden="true" />
-                    <strong>No messages yet</strong>
-                    <span>Send a message to start this conversation.</span>
-                  </div>
-                )}
-              </div>
-              <ChatComposer
-                value={messageDraft}
-                onChange={setMessageDraft}
-                onSend={handleSendMessage}
-                recipientName={selectedConversation.username}
-              />
-            </>
-          ) : (
-            <ChatEmptyState />
-          )}
-        </section>
-        {selectedConversation && detailsOpen ? (
-          <ChatDetailsPanel
-            conversation={selectedConversation}
-            onClose={handleCloseDetails}
-            onConnectionFeedback={handleConnectionFeedback}
-            panelRef={detailsPanelRef}
-          />
-        ) : null}
-      </section>
-    </div>
-  )
+  return <div className="chat-page page-enter"><h1 className="sr-only">Connection</h1><section ref={workspaceRef} className={`chat-workspace connection-workspace ${profileOpen && showConversation ? 'connection-profile-open' : ''}`} aria-label="Connection workspace">
+    <aside className={`chat-sidebar ${detailOpen ? 'chat-sidebar-mobile-hidden' : ''}`}>
+      <nav className="connection-tabs" aria-label="Connection sections" style={{ '--tab-index': tabs.findIndex(item => item.id === tab) }}>{tabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => switchTab(id)}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}</nav>
+      {tab === 'friends' && <div className="friends-search-row"><div className="friends-search"><Search size={18} aria-hidden="true" /><input type="search" aria-label="Search Friends" placeholder="Search Friends" value={friendQuery} onChange={event => setFriendQuery(event.target.value)} disabled={!ready} /></div><button type="button" className="connection-icon-button" aria-label="Find Friends" onClick={openDiscovery}><UserRoundPlus size={20} aria-hidden="true" /></button></div>}
+      <div className={`connection-list-content${tab === 'friends' ? ' connection-friends-content' : ''}`} key={tab}>{tab === 'messages' ? <ConversationList conversations={chatConversations} selectedId={selectedConversationId} onSelect={id => { selectConversation(id); setProfileOpen(false); setView('conversation') }} /> : <><div className="connection-actions"><button type="button" disabled={!isAuthenticated || connections.busy} onClick={connections.refresh}>Refresh Friends</button></div>{connections.status === 'error' && <p role="alert">Could not load friends.</p>}<FriendsIndex people={ready ? filteredFriends : []} emptyMessage={!isAuthenticated ? 'Sign in to see friends.' : connections.status === 'error' ? 'Friends could not be loaded.' : !ready ? 'Loading friends…' : friendQuery ? 'No matching friends.' : 'No friends yet.'} renderFriend={person => <li key={person.id} className="find-friends-row"><button type="button" className="find-friends-person" onClick={() => { setSelectedFriendId(person.id); setView('friend'); setProfileOpen(false) }}><ChatAvatar name={person.name} online={presence?.get(person.id)} /><span><strong>{person.name}</strong><small>@{person.username}{typeof presence?.get(person.id) === 'boolean' ? (presence.get(person.id) ? ' · Online' : ' · Offline') : ''}</small></span></button></li>} /></>}</div>
+    </aside>
+    <section className={`active-chat-panel connection-detail ${detailOpen ? '' : 'active-chat-panel-mobile-hidden'}`} aria-label="Connection details" inert={profileOpen && narrow}>
+      {chatError && <p role="alert">{chatError}</p>}
+      {historyError && <p role="alert">{historyError}</p>}
+      {connections.error && <p role="alert">{connections.error}</p>}
+      {view === 'friend' ? <div className="find-friends"><header className="find-friends-header"><button type="button" className="connection-back-link" onClick={() => setView('list')}>Back to friends</button><h2>Friend Profile</h2></header><div className="find-friends-body">{selectedFriend ? <section className="find-friends-profile"><ChatAvatar name={selectedFriend.name} online={presence?.get(selectedFriend.id)} size="profile" /><h3>{selectedFriend.name}</h3><p>@{selectedFriend.username}</p>{typeof presence?.get(selectedFriend.id) === 'boolean' && <p className="friend-profile-status">{presence.get(selectedFriend.id) ? 'Online' : 'Offline'}</p>}<p>{selectedFriend.bio || 'No bio yet.'}</p><p>{selectedFriend.game || 'No favorite game set.'}</p><div className="connection-actions"><button type="button" disabled={!action} onClick={() => removeFriend(selectedFriend)}>Remove Friend</button></div><div className="connection-actions"><button type="button" disabled={!openConversation} onClick={() => messageFriend(selectedFriend)}>Message</button></div></section> : <p>{ready ? 'This friendship is no longer available.' : 'Loading friend profile…'}</p>}</div></div> : view === 'discover' ? <FindFriends people={people} recentPeople={recentPeople} recentStatus={recent.status} onRecentRetry={recent.refresh} incoming={ready ? connections.incoming : null} outgoing={ready ? connections.outgoing : null} onAction={action} onMessage={openConversation ? messageFriend : undefined} playerQuery={playerQuery} onPlayerQuery={isAuthenticated && token ? setPlayerQuery : undefined} searchStatus={connections.search.status} searchPeople={connections.search.items.map(person => ({ ...person, relationship: ready ? relationships.get(person.id) || 'none' : undefined }))} onRefresh={refreshDiscovery} connectionsStatus={connections.status} status={!isAuthenticated || !token ? 'signin' : recommendations.status} games={viewerGames} selectedGame={activeGame} missingGame={recommendations.game ?? null} onGameChange={changeGame} onRetry={() => { setRecommendations({ status: 'loading', items: [] }); setRetry(value => value + 1) }} onBack={() => setView('list')} /> : showConversation ? <ConnectionConversation key={selectedConversation.id} conversation={selectedConversation} currentUserId={user?.id} draft={messageDraft} setDraft={setMessageDraft} sendMessage={sendMessage} onReadMessages={markRead} sending={sending} onLoadOlder={hasOlder ? loadOlder : undefined} loadingOlder={loadingOlder} onBack={() => { setProfileOpen(false); setView('list') }} onProfile={() => setProfileOpen(value => !value)} profileOpen={profileOpen} profileButtonRef={profileButtonRef} /> : <div className="chat-empty-state"><span className="chat-empty-icon"><UsersRound size={32} aria-hidden="true" /></span><h2>{tab === 'messages' ? 'Your conversations' : 'Your friends'}</h2><p>{tab === 'messages' ? 'Select a conversation to see your messages.' : 'Select a friend to start a conversation.'}</p></div>}
+    </section>
+    {showConversation && <FriendProfileDrawer open={profileOpen} onClose={closeProfile} returnFocusRef={profileButtonRef} narrow={narrow} person={{ name: selectedConversation.username, username: selectedConversation.handle, avatar: selectedConversation.avatar, online: selectedConversation.online, bio: selectedConversation.details?.bio, game: selectedConversation.details?.games, sharedLobby: selectedConversation.sharedLobby }} />}
+  </section></div>
 }
-
-export default Chat
+export default function Chat() {
+  const { token, isAuthenticated } = useAuth()
+  return <RealConnection key={isAuthenticated ? token || 'anonymous' : 'anonymous'} />
+}

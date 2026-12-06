@@ -1,9 +1,10 @@
-
 import {
   IsString,
   MaxLength,
   MinLength,
   Matches,
+  IsOptional,
+  IsUUID,
 } from 'class-validator';
 
 export class CreateForumCommentDto {
@@ -14,4 +15,8 @@ export class CreateForumCommentDto {
     message: 'Comment cannot be empty',
   })
   content!: string;
+
+  @IsOptional()
+  @IsUUID()
+  parentReplyId?: string;
 }
