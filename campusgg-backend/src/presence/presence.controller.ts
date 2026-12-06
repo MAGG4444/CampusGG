@@ -22,12 +22,10 @@ export class PresenceController {
     for (let start = 0; start < items.length; start += 25) {
       statuses.push(
         ...(await Promise.all(
-          items
-            .slice(start, start + 25)
-            .map(async ({ id }) => ({
-              userId: id,
-              online: await this.presence.status(id),
-            })),
+          items.slice(start, start + 25).map(async ({ id }) => ({
+            userId: id,
+            online: await this.presence.status(id),
+          })),
         )),
       );
     }

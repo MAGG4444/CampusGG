@@ -147,7 +147,7 @@ export class ConnectionsService {
         typeof error === 'object' &&
         error !== null &&
         'code' in error &&
-        error.code === '23505'
+        (error as { code?: unknown }).code === '23505'
       ) {
         throw new ConflictException('A connection or request already exists.');
       }

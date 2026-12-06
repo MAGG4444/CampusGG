@@ -11,10 +11,7 @@ const STEAM_ID_PATTERN =
 const STATE_TTL = '10m';
 const CALLBACK_PATH = '/steam/callback';
 
-export type SteamCallbackQuery = Record<
-  string,
-  string | string[] | undefined
->;
+export type SteamCallbackQuery = Record<string, string | string[] | undefined>;
 
 interface SteamLinkState {
   purpose?: unknown;
@@ -70,10 +67,7 @@ export class SteamOpenIdService {
 
     const state = params['state'];
     if (!state) {
-      throw new SteamLinkError(
-        'invalid_state',
-        'Missing Steam link state',
-      );
+      throw new SteamLinkError('invalid_state', 'Missing Steam link state');
     }
 
     const userId = await this.verifyState(state);
@@ -90,17 +84,11 @@ export class SteamOpenIdService {
     }
 
     if (params['openid.ns'] !== OPENID_NAMESPACE) {
-      throw new SteamLinkError(
-        'invalid_openid',
-        'Unexpected OpenID namespace',
-      );
+      throw new SteamLinkError('invalid_openid', 'Unexpected OpenID namespace');
     }
 
     if (params['openid.op_endpoint'] !== STEAM_OPENID_ENDPOINT) {
-      throw new SteamLinkError(
-        'invalid_openid',
-        'Unexpected OpenID provider',
-      );
+      throw new SteamLinkError('invalid_openid', 'Unexpected OpenID provider');
     }
 
     this.assertReturnTo(params['openid.return_to'], state);
@@ -115,9 +103,7 @@ export class SteamOpenIdService {
     return { userId, steamId };
   }
 
-  private normalizeQuery(
-    query: SteamCallbackQuery,
-  ): Record<string, string> {
+  private normalizeQuery(query: SteamCallbackQuery): Record<string, string> {
     const normalized: Record<string, string> = {};
 
     for (const [key, value] of Object.entries(query)) {
@@ -153,10 +139,7 @@ export class SteamOpenIdService {
       typeof payload.userId !== 'string' ||
       payload.userId.length === 0
     ) {
-      throw new SteamLinkError(
-        'invalid_state',
-        'Invalid Steam link state',
-      );
+      throw new SteamLinkError('invalid_state', 'Invalid Steam link state');
     }
 
     return payload.userId;
@@ -200,12 +183,8 @@ export class SteamOpenIdService {
     claimedId: string | undefined,
     identity: string | undefined,
   ): string {
-    const claimedMatch = claimedId
-      ? STEAM_ID_PATTERN.exec(claimedId)
-      : null;
-    const identityMatch = identity
-      ? STEAM_ID_PATTERN.exec(identity)
-      : null;
+    const claimedMatch = claimedId ? STEAM_ID_PATTERN.exec(claimedId) : null;
+    const identityMatch = identity ? STEAM_ID_PATTERN.exec(identity) : null;
 
     if (!claimedMatch || !identityMatch) {
       throw new SteamLinkError(

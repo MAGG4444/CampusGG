@@ -131,27 +131,18 @@ describe('SteamApiService', () => {
     expect(result.cs2?.appId).toBe(730);
     expect(result.dota2?.appId).toBe(570);
 
-    const [requestUrl, options] = fetchMock.mock.calls[0] as [
-      URL,
-      RequestInit,
-    ];
+    const [requestUrl, options] = fetchMock.mock.calls[0] as [URL, RequestInit];
     const parsed = new URL(requestUrl.toString());
-    expect(parsed.pathname).toBe(
-      '/IPlayerService/GetOwnedGames/v1/',
-    );
+    expect(parsed.pathname).toBe('/IPlayerService/GetOwnedGames/v1/');
     expect(parsed.searchParams.get('key')).toBe('test-key');
     expect(parsed.searchParams.get('steamid')).toBe(STEAM_ID);
     expect(parsed.searchParams.get('include_appinfo')).toBe('1');
-    expect(parsed.searchParams.get('include_played_free_games')).toBe(
-      '1',
-    );
+    expect(parsed.searchParams.get('include_played_free_games')).toBe('1');
     expect(options.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('maps non-2xx Steam responses to SteamApiError', async () => {
-    fetchMock.mockResolvedValue(
-      new Response('Forbidden', { status: 403 }),
-    );
+    fetchMock.mockResolvedValue(new Response('Forbidden', { status: 403 }));
     const service = new SteamApiService(createConfig());
 
     await expect(service.getOwnedGames(STEAM_ID)).rejects.toThrow(

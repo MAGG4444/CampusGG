@@ -180,7 +180,11 @@ export class LobbiesController {
     @Param('messageId', ParseUUIDPipe) messageId: string,
     @Req() request: AuthenticatedRequest,
   ) {
-    await this.lobbiesService.joinLobby(lobbyId, this.getAuthenticatedUserId(request), messageId);
+    await this.lobbiesService.joinLobby(
+      lobbyId,
+      this.getAuthenticatedUserId(request),
+      messageId,
+    );
     return { message: 'Successfully joined lobby' };
   }
 

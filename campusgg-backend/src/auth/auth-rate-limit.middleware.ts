@@ -58,23 +58,19 @@ export class AuthRateLimitMiddleware implements NestMiddleware {
         );
         if (!result.allowed) {
           res.setHeader('Retry-After', String(result.retryAfter));
-          res
-            .status(429)
-            .json({
-              statusCode: 429,
-              message: 'Too many requests. Please try again later.',
-            });
+          res.status(429).json({
+            statusCode: 429,
+            message: 'Too many requests. Please try again later.',
+          });
           return;
         }
       }
     } catch {
-      res
-        .status(503)
-        .json({
-          statusCode: 503,
-          message:
-            'Authentication temporarily unavailable. Please try again later.',
-        });
+      res.status(503).json({
+        statusCode: 503,
+        message:
+          'Authentication temporarily unavailable. Please try again later.',
+      });
       return;
     }
     next();

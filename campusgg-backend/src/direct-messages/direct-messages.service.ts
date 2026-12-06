@@ -14,6 +14,21 @@ import { Lobby } from '../lobbies/lobby.entity';
 import { LobbyMember } from '../lobbies/lobby-member.entity';
 import { INVITATION_LIFETIME_MS } from '../lobbies/lobby-invitation';
 
+interface ConversationRow {
+  id: string;
+  username: string;
+  displayName: string;
+  bio: string | null;
+  messageId: string;
+  senderId: string;
+  recipientId: string;
+  content: string;
+  createdAt: Date;
+  readAt: Date | null;
+  unreadCount: number;
+  unreadInvitationIds: string[] | null;
+}
+
 function messageDto(row: DirectMessage) {
   return {
     id: row.id,
@@ -22,13 +37,17 @@ function messageDto(row: DirectMessage) {
     content: row.content,
     createdAt: row.createdAt,
     readAt: row.readAt,
-    ...(row.inviteLobbyId ? {
-      invitation: {
-        lobbyId: row.inviteLobbyId,
-        acceptedAt: row.inviteAcceptedAt,
-        expiresAt: new Date(row.createdAt.getTime() + INVITATION_LIFETIME_MS),
-      },
-    } : {}),
+    ...(row.inviteLobbyId
+      ? {
+          invitation: {
+            lobbyId: row.inviteLobbyId,
+            acceptedAt: row.inviteAcceptedAt,
+            expiresAt: new Date(
+              row.createdAt.getTime() + INVITATION_LIFETIME_MS,
+            ),
+          },
+        }
+      : {}),
   };
 }
 
@@ -86,7 +105,7 @@ export class DirectMessagesService {
       const schema = this.dataSource.driver.escape(
         (this.dataSource.options as { schema?: string }).schema ?? 'public',
       );
-      const rows = (await manager.query(
+      const rows = await manager.query<ConversationRow[]>(
         `SELECT u.id AS "id", u.username, coalesce(nullif(u.display_name, ''), u.username) AS "displayName", u.bio,
         latest.id AS "messageId", latest.sender_id AS "senderId", latest.recipient_id AS "recipientId", latest.content, latest.created_at AS "createdAt", latest.read_at AS "readAt",
         unread.count AS "unreadCount",
@@ -98,20 +117,7 @@ export class DirectMessagesService {
         WHERE c.status = 'accepted' AND (c.requester_id = $1 OR c.recipient_id = $1) AND u.edu_verified = true
         ORDER BY latest.created_at DESC, latest.id DESC`,
         [viewerId, new Date(Date.now() - INVITATION_LIFETIME_MS)],
-      )) as Array<{
-        id: string;
-        username: string;
-        displayName: string;
-        bio: string;
-        messageId: string;
-        senderId: string;
-        recipientId: string;
-        content: string;
-        createdAt: Date;
-        readAt: Date | null;
-        unreadCount: number;
-        unreadInvitationIds?: string[];
-      }>;
+      );
       return {
         items: rows.map((row) => ({
           id: row.id,
@@ -130,7 +136,9 @@ export class DirectMessagesService {
             readAt: row.readAt,
           },
           unreadCount: row.unreadCount,
-          ...(row.unreadInvitationIds ? { unreadInvitationIds: row.unreadInvitationIds } : {}),
+          ...(row.unreadInvitationIds
+            ? { unreadInvitationIds: row.unreadInvitationIds }
+            : {}),
         })),
       };
     });
@@ -197,35 +205,66 @@ export class DirectMessagesService {
   }
 
   async invite(viewer: string, target: string, lobbyId: string) {
-    return this.withFriend(viewer, target, async (manager, viewerId, targetId, pair) => {
-      // Serialize duplicate sends for this sender, recipient and lobby.
-      await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        'lobby-invite:' + lobbyId + ':' + viewerId + ':' + targetId,
-      ]);
-      const lobby = await manager.findOne(Lobby, { where: { id: lobbyId } });
-      if (!lobby) throw new NotFoundException('Lobby no longer exists.');
-      const membership = await manager.findOne(LobbyMember, {
-        where: { lobby: { id: lobbyId }, user: { id: viewerId } },
-      });
-      if (!membership) throw new ForbiddenException('Only lobby members can invite friends.');
-      if (await manager.findOne(LobbyMember, {
-        where: { lobby: { id: lobbyId }, user: { id: targetId } },
-      })) throw new ConflictException('This friend is already in the lobby.');
-      const count = await manager.count(LobbyMember, { where: { lobby: { id: lobbyId } } });
-      if (lobby.participantLimit != null && count >= lobby.participantLimit)
-        throw new ConflictException('Lobby is full.');
-      const repo = manager.getRepository(DirectMessage);
-      const pending = await repo.findOneBy({
-        senderId: viewerId, recipientId: targetId, inviteLobbyId: lobbyId,
-        inviteAcceptedAt: IsNull(), createdAt: MoreThan(new Date(Math.max(Date.now() - INVITATION_LIFETIME_MS, membership.joinedAt.getTime() - 1))),
-      });
-      if (pending) return messageDto(pending);
-      return messageDto(await repo.save(repo.create({
-        senderId: viewerId, recipientId: targetId, pairKey: pair,
-        content: `Lobby invitation: ${lobby.lobbyName}${lobby.game ? ' · ' + lobby.game : ''}`,
-        inviteLobbyId: lobbyId, inviteAcceptedAt: null, readAt: null,
-      })));
-    });
+    return this.withFriend(
+      viewer,
+      target,
+      async (manager, viewerId, targetId, pair) => {
+        // Serialize duplicate sends for this sender, recipient and lobby.
+        await manager.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+          ['lobby-invite:' + lobbyId + ':' + viewerId + ':' + targetId],
+        );
+        const lobby = await manager.findOne(Lobby, { where: { id: lobbyId } });
+        if (!lobby) throw new NotFoundException('Lobby no longer exists.');
+        const membership = await manager.findOne(LobbyMember, {
+          where: { lobby: { id: lobbyId }, user: { id: viewerId } },
+        });
+        if (!membership)
+          throw new ForbiddenException(
+            'Only lobby members can invite friends.',
+          );
+        if (
+          await manager.findOne(LobbyMember, {
+            where: { lobby: { id: lobbyId }, user: { id: targetId } },
+          })
+        )
+          throw new ConflictException('This friend is already in the lobby.');
+        const count = await manager.count(LobbyMember, {
+          where: { lobby: { id: lobbyId } },
+        });
+        if (lobby.participantLimit != null && count >= lobby.participantLimit)
+          throw new ConflictException('Lobby is full.');
+        const repo = manager.getRepository(DirectMessage);
+        const pending = await repo.findOneBy({
+          senderId: viewerId,
+          recipientId: targetId,
+          inviteLobbyId: lobbyId,
+          inviteAcceptedAt: IsNull(),
+          createdAt: MoreThan(
+            new Date(
+              Math.max(
+                Date.now() - INVITATION_LIFETIME_MS,
+                membership.joinedAt.getTime() - 1,
+              ),
+            ),
+          ),
+        });
+        if (pending) return messageDto(pending);
+        return messageDto(
+          await repo.save(
+            repo.create({
+              senderId: viewerId,
+              recipientId: targetId,
+              pairKey: pair,
+              content: `Lobby invitation: ${lobby.lobbyName}${lobby.game ? ' · ' + lobby.game : ''}`,
+              inviteLobbyId: lobbyId,
+              inviteAcceptedAt: null,
+              readAt: null,
+            }),
+          ),
+        );
+      },
+    );
   }
 
   async markRead(viewer: string, target: string, messageIds: string[]) {

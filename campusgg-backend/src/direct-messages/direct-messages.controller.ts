@@ -106,7 +106,11 @@ export class DirectMessagesController {
     @Param('userId', ParseUUIDPipe) target: string,
     @Body() dto: SendLobbyInvitationDto,
   ) {
-    const result = await this.service.invite(request.user!.id, target, dto.lobbyId.toLowerCase());
+    const result = await this.service.invite(
+      request.user!.id,
+      target,
+      dto.lobbyId.toLowerCase(),
+    );
     this.events?.publish(request.user!.id, target);
     return result;
   }

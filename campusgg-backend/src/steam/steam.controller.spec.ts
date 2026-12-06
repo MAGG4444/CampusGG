@@ -36,9 +36,7 @@ describe('SteamController', () => {
       unlinkSteam: jest.fn(),
       getStats: jest.fn(),
     };
-    controller = new SteamController(
-      steamService as unknown as SteamService,
-    );
+    controller = new SteamController(steamService as unknown as SteamService);
   });
 
   it('requests a link URL for the authenticated user', async () => {
@@ -80,9 +78,9 @@ describe('SteamController', () => {
   it('unlinks the authenticated user account', async () => {
     steamService.unlinkSteam.mockResolvedValue({ status: 'NOT_LINKED' });
 
-    await expect(
-      controller.unlink(authenticatedRequest()),
-    ).resolves.toEqual({ status: 'NOT_LINKED' });
+    await expect(controller.unlink(authenticatedRequest())).resolves.toEqual({
+      status: 'NOT_LINKED',
+    });
     expect(steamService.unlinkSteam).toHaveBeenCalledWith(USER_ID);
   });
 
@@ -91,18 +89,15 @@ describe('SteamController', () => {
     const stats = { status: 'OK' };
     steamService.getStats.mockResolvedValue(stats);
 
-    await expect(
-      controller.stats(authenticatedRequest(), query),
-    ).resolves.toBe(stats);
+    await expect(controller.stats(authenticatedRequest(), query)).resolves.toBe(
+      stats,
+    );
     expect(steamService.getStats).toHaveBeenCalledWith(USER_ID, query);
   });
 
   it('requires authentication for stats', () => {
     expect(() =>
-      controller.stats(
-        anonymousRequest(),
-        { top: 5 } as SteamStatsQueryDto,
-      ),
+      controller.stats(anonymousRequest(), { top: 5 } as SteamStatsQueryDto),
     ).toThrow(UnauthorizedException);
     expect(steamService.getStats).not.toHaveBeenCalled();
   });

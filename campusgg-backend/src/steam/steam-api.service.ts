@@ -1,10 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import type {
-  SteamGameDto,
-  SteamStatsSnapshot,
-} from './dto/steam-stats.dto';
+import type { SteamGameDto, SteamStatsSnapshot } from './dto/steam-stats.dto';
 import { SteamApiError } from './steam-api.error';
 
 const STEAM_OWNED_GAMES_ENDPOINT =
@@ -59,9 +56,7 @@ export class SteamApiService {
     }
 
     if (!response.ok) {
-      throw new SteamApiError(
-        `Steam returned HTTP ${response.status}`,
-      );
+      throw new SteamApiError(`Steam returned HTTP ${response.status}`);
     }
 
     let data: SteamOwnedGamesResponse;
@@ -112,8 +107,7 @@ export class SteamApiService {
 
     return {
       status: 'OK',
-      gameCount:
-        this.toGameCount(steamResponse.game_count) ?? games.length,
+      gameCount: this.toGameCount(steamResponse.game_count) ?? games.length,
       topGames: played.slice(0, TOP_GAMES_CACHE_LIMIT),
       cs2: games.find((game) => game.appId === CS2_APP_ID) ?? null,
       dota2: games.find((game) => game.appId === DOTA2_APP_ID) ?? null,
@@ -140,9 +134,7 @@ export class SteamApiService {
       game.playtime_2weeks,
     );
     const iconHash =
-      typeof game.img_icon_url === 'string'
-        ? game.img_icon_url.trim()
-        : '';
+      typeof game.img_icon_url === 'string' ? game.img_icon_url.trim() : '';
     const name =
       typeof game.name === 'string' && game.name.trim()
         ? game.name.trim()
@@ -162,9 +154,7 @@ export class SteamApiService {
   }
 
   private toNonNegativeMinutes(value: unknown): number {
-    return typeof value === 'number' &&
-      Number.isFinite(value) &&
-      value > 0
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
       ? Math.floor(value)
       : 0;
   }
@@ -174,9 +164,7 @@ export class SteamApiService {
   }
 
   private toGameCount(value: unknown): number | null {
-    return typeof value === 'number' &&
-      Number.isInteger(value) &&
-      value >= 0
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0
       ? value
       : null;
   }

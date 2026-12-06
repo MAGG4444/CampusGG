@@ -333,7 +333,11 @@ export class LobbiesService {
   // Add a user to an existing public lobby
   // ============================================================
 
-  async joinLobby(lobbyId: string, userId: string, invitationId?: string): Promise<void> {
+  async joinLobby(
+    lobbyId: string,
+    userId: string,
+    invitationId?: string,
+  ): Promise<void> {
     // Verify that the user exists
     const user = await this.usersService.findOne(userId);
 
@@ -357,23 +361,38 @@ export class LobbiesService {
       // Only server-created, recipient-bound invitations unlock private lobbies.
       let invitation: DirectMessage | null = null;
       if (invitationId) {
-        if (!user.eduVerified) throw new ForbiddenException('A verified account is required.');
+        if (!user.eduVerified)
+          throw new ForbiddenException('A verified account is required.');
         invitation = await manager.findOne(DirectMessage, {
-          where: { id: invitationId, recipientId: userId, inviteLobbyId: lobbyId },
+          where: {
+            id: invitationId,
+            recipientId: userId,
+            inviteLobbyId: lobbyId,
+          },
         });
-        if (!invitation) throw new ForbiddenException('Invalid lobby invitation.');
+        if (!invitation)
+          throw new ForbiddenException('Invalid lobby invitation.');
         if (invitation.inviteAcceptedAt)
-          throw new ConflictException('This invitation has already been accepted.');
+          throw new ConflictException(
+            'This invitation has already been accepted.',
+          );
         if (invitationExpired(invitation.createdAt))
           throw new ConflictException('This invitation has expired.');
         const friendship = await manager.findOne(Connection, {
-          where: { pairKey: connectionPairKey(invitation.senderId, userId), status: 'accepted' },
+          where: {
+            pairKey: connectionPairKey(invitation.senderId, userId),
+            status: 'accepted',
+          },
           lock: { mode: 'pessimistic_read' },
         });
         const inviter = await manager.findOne(LobbyMember, {
           where: { lobby: { id: lobbyId }, user: { id: invitation.senderId } },
         });
-        if (!friendship || !inviter || inviter.joinedAt.getTime() > invitation.createdAt.getTime())
+        if (
+          !friendship ||
+          !inviter ||
+          inviter.joinedAt.getTime() > invitation.createdAt.getTime()
+        )
           throw new ForbiddenException('The invitation is no longer valid.');
       } else if (lobby.visibility !== LobbyVisibility.PUBLIC) {
         throw new ForbiddenException('This lobby requires an invitation');
@@ -417,7 +436,9 @@ export class LobbiesService {
         throw new ConflictException('This invitation has expired.');
       await manager.save(LobbyMember, membership);
       if (invitation) {
-        await manager.update(DirectMessage, invitation.id, { inviteAcceptedAt: new Date() });
+        await manager.update(DirectMessage, invitation.id, {
+          inviteAcceptedAt: new Date(),
+        });
       }
     });
   }

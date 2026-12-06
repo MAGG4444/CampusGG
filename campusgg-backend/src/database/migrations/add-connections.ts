@@ -5,7 +5,8 @@ export class AddConnections1792368013000 implements MigrationInterface {
 
   async up(queryRunner: QueryRunner): Promise<void> {
     const schema =
-      (queryRunner.connection.options as { schema?: string }).schema ?? 'public';
+      (queryRunner.connection.options as { schema?: string }).schema ??
+      'public';
     const s = queryRunner.connection.driver.escape(schema);
     const table = `${s}."connections"`;
     // The migration can also adopt a compatible development table created by
@@ -26,9 +27,15 @@ export class AddConnections1792368013000 implements MigrationInterface {
       CONSTRAINT "CHK_connections_pair_key" CHECK ("pair_key" = LEAST("requester_id", "recipient_id")::text || ':' || GREATEST("requester_id", "recipient_id")::text)
     )`);
     await queryRunner.query(`LOCK TABLE ${table} IN ACCESS EXCLUSIVE MODE`);
-    await queryRunner.query(`CREATE UNIQUE INDEX IF NOT EXISTS "UQ_connections_pair_key" ON ${table} ("pair_key")`);
-    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_connections_requester_status" ON ${table} ("requester_id", "status")`);
-    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_connections_recipient_status" ON ${table} ("recipient_id", "status")`);
+    await queryRunner.query(
+      `CREATE UNIQUE INDEX IF NOT EXISTS "UQ_connections_pair_key" ON ${table} ("pair_key")`,
+    );
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS "IDX_connections_requester_status" ON ${table} ("requester_id", "status")`,
+    );
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS "IDX_connections_recipient_status" ON ${table} ("recipient_id", "status")`,
+    );
 
     const metadata = await queryRunner.getTable(`${schema}.connections`);
     if (!metadata) throw new Error('Unable to inspect connections table.');
@@ -43,15 +50,21 @@ export class AddConnections1792368013000 implements MigrationInterface {
     ];
     const compatibleColumns = columns.every(([name, type, length]) => {
       const col = metadata.findColumnByName(name);
-      return col && col.type === type && (col.length || '') === length && !col.isNullable;
+      return (
+        col &&
+        col.type === type &&
+        (col.length || '') === length &&
+        !col.isNullable
+      );
     });
     const compatibleKeys = ['requester_id', 'recipient_id'].every((name) =>
-      metadata.foreignKeys.some((key) =>
-        key.columnNames.join(',') === name &&
-        key.referencedSchema === schema &&
-        key.referencedTableName === 'users' &&
-        key.referencedColumnNames.join(',') === 'id' &&
-        key.onDelete === 'CASCADE',
+      metadata.foreignKeys.some(
+        (key) =>
+          key.columnNames.join(',') === name &&
+          key.referencedSchema === schema &&
+          key.referencedTableName === 'users' &&
+          key.referencedColumnNames.join(',') === 'id' &&
+          key.onDelete === 'CASCADE',
       ),
     );
     const checks = [
@@ -59,19 +72,34 @@ export class AddConnections1792368013000 implements MigrationInterface {
       'CHK_connections_status',
       'CHK_connections_pair_key',
     ];
-    const unique = metadata.indices.some((index) =>
-      index.name === 'UQ_connections_pair_key' && index.isUnique &&
-      !index.where && index.columnNames.join(',') === 'pair_key',
+    const unique = metadata.indices.some(
+      (index) =>
+        index.name === 'UQ_connections_pair_key' &&
+        index.isUnique &&
+        !index.where &&
+        index.columnNames.join(',') === 'pair_key',
     );
-    if (!compatibleColumns || !compatibleKeys || !unique ||
-        metadata.primaryColumns.map((column) => column.name).join(',') !== 'id' ||
-        !metadata.findColumnByName('id')?.isGenerated ||
-        !checks.every((name) => metadata.checks.some((check) => check.name === name))) {
-      throw new Error('Existing connections table is incompatible. Review the schema before retrying; do not delete user data.');
+    if (
+      !compatibleColumns ||
+      !compatibleKeys ||
+      !unique ||
+      metadata.primaryColumns.map((column) => column.name).join(',') !== 'id' ||
+      !metadata.findColumnByName('id')?.isGenerated ||
+      !checks.every((name) =>
+        metadata.checks.some((check) => check.name === name),
+      )
+    ) {
+      throw new Error(
+        'Existing connections table is incompatible. Review the schema before retrying; do not delete user data.',
+      );
     }
   }
 
   down(): Promise<void> {
-    return Promise.reject(new Error('Connections may contain user data. Use a reviewed backup and recovery plan rather than dropping the table.'));
+    return Promise.reject(
+      new Error(
+        'Connections may contain user data. Use a reviewed backup and recovery plan rather than dropping the table.',
+      ),
+    );
   }
 }

@@ -4,7 +4,8 @@ import { JwtService } from '@nestjs/jwt';
 // @nestjs/jwt ships as ESM, which this CommonJS Jest setup cannot load.
 // This double implements just enough HS256 JWT for the state-token tests.
 jest.mock('@nestjs/jwt', () => {
-  const { createHmac, timingSafeEqual } = require('node:crypto');
+  const { createHmac, timingSafeEqual } =
+    jest.requireActual<typeof import('node:crypto')>('node:crypto');
 
   const encode = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -29,6 +30,7 @@ jest.mock('@nestjs/jwt', () => {
       payload: Record<string, unknown>,
       options: { secret?: string; expiresIn?: string | number } = {},
     ): Promise<string> {
+      await Promise.resolve();
       const secret = options.secret ?? this.options.secret;
       if (!secret) throw new Error('JWT secret is required');
 
@@ -52,6 +54,7 @@ jest.mock('@nestjs/jwt', () => {
       token: string,
       options: { secret?: string } = {},
     ): Promise<T> {
+      await Promise.resolve();
       const secret = options.secret ?? this.options.secret;
       if (!secret) throw new Error('JWT secret is required');
 
@@ -116,10 +119,9 @@ describe('SteamOpenIdService', () => {
     service = new SteamOpenIdService(createConfig(), jwtService);
     fetchMock = jest.spyOn(globalThis, 'fetch');
     fetchMock.mockResolvedValue(
-      new Response(
-        'ns:http://specs.openid.net/auth/2.0\nis_valid:true',
-        { status: 200 },
-      ),
+      new Response('ns:http://specs.openid.net/auth/2.0\nis_valid:true', {
+        status: 200,
+      }),
     );
   });
 
@@ -140,8 +142,7 @@ describe('SteamOpenIdService', () => {
       state,
       'openid.ns': OPENID_NAMESPACE,
       'openid.mode': 'id_res',
-      'openid.op_endpoint':
-        'https://steamcommunity.com/openid/login',
+      'openid.op_endpoint': 'https://steamcommunity.com/openid/login',
       'openid.return_to': returnTo,
       'openid.claimed_id': `https://steamcommunity.com/openid/id/${STEAM_ID}`,
       'openid.identity': `https://steamcommunity.com/openid/id/${STEAM_ID}`,
@@ -162,9 +163,7 @@ describe('SteamOpenIdService', () => {
       'https://steamcommunity.com/openid/login',
     );
     expect(parsed.searchParams.get('openid.mode')).toBe('checkid_setup');
-    expect(parsed.searchParams.get('openid.ns')).toBe(
-      OPENID_NAMESPACE,
-    );
+    expect(parsed.searchParams.get('openid.ns')).toBe(OPENID_NAMESPACE);
     expect(parsed.searchParams.get('openid.realm')).toBe(APP_BASE_URL);
     expect(parsed.searchParams.get('openid.identity')).toBe(
       `${OPENID_NAMESPACE}/identifier_select`,
@@ -198,14 +197,11 @@ describe('SteamOpenIdService', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    const [url, options] = fetchMock.mock.calls[0] as [
-      string,
-      RequestInit,
-    ];
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://steamcommunity.com/openid/login');
     expect(options.method).toBe('POST');
 
-    const body = new URLSearchParams(String(options.body));
+    const body = new URLSearchParams(options.body as URLSearchParams);
     expect(body.get('openid.mode')).toBe('check_authentication');
     expect(body.get('openid.claimed_id')).toBe(
       `https://steamcommunity.com/openid/id/${STEAM_ID}`,
@@ -238,8 +234,7 @@ describe('SteamOpenIdService', () => {
 
   it('rejects a return_to that does not match the configured callback', async () => {
     const query = await validQuery();
-    query['openid.return_to'] =
-      `${APP_BASE_URL}/steam/callback?state=wrong`;
+    query['openid.return_to'] = `${APP_BASE_URL}/steam/callback?state=wrong`;
 
     await expect(service.verifyCallback(query)).rejects.toMatchObject({
       reason: 'invalid_openid',
@@ -249,10 +244,8 @@ describe('SteamOpenIdService', () => {
 
   it('rejects a malformed Steam ID', async () => {
     const query = await validQuery({
-      'openid.claimed_id':
-        'https://steamcommunity.com/openid/id/123',
-      'openid.identity':
-        'https://steamcommunity.com/openid/id/123',
+      'openid.claimed_id': 'https://steamcommunity.com/openid/id/123',
+      'openid.identity': 'https://steamcommunity.com/openid/id/123',
     });
 
     await expect(service.verifyCallback(query)).rejects.toMatchObject({

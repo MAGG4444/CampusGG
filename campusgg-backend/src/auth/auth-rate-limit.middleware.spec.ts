@@ -45,10 +45,11 @@ describe('AuthRateLimitMiddleware', () => {
     await run();
     await run('verify', 'test@purdue.edu');
     expect(consume).toHaveBeenCalledTimes(4);
-    expect(consume.mock.calls[0].slice(1)).toEqual([100, 900]);
-    expect(consume.mock.calls[1].slice(1)).toEqual([8, 900]);
-    expect(consume.mock.calls[1][0]).toBe(consume.mock.calls[3][0]);
-    expect(consume.mock.calls[1][0]).not.toContain('purdue.edu');
+    const calls = consume.mock.calls as [string, number, number][];
+    expect(calls[0].slice(1)).toEqual([100, 900]);
+    expect(calls[1].slice(1)).toEqual([8, 900]);
+    expect(calls[1][0]).toBe(calls[3][0]);
+    expect(calls[1][0]).not.toContain('purdue.edu');
     expect(next).toHaveBeenCalledTimes(2);
   });
   it('returns 429 and Retry-After without invoking authentication', async () => {
@@ -78,10 +79,9 @@ describe('AuthRateLimitMiddleware', () => {
     const { consume, run } = setup();
     for (const action of ['login', 'register', 'resend-verification'])
       await run(action);
+    const calls = consume.mock.calls as [string, number, number][];
     expect(
-      consume.mock.calls
-        .filter((_, i) => i % 2 === 1)
-        .map((call) => call.slice(1)),
+      calls.filter((_, i) => i % 2 === 1).map((call) => call.slice(1)),
     ).toEqual([
       [10, 900],
       [3, 3600],

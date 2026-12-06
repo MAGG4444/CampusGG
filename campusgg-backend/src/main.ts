@@ -32,7 +32,11 @@ async function bootstrap() {
         ]),
       ];
   if (production && config.get<string>('TRUST_LOCAL_PROXY') === 'true') {
-    app.getHttpAdapter().getInstance().set('trust proxy', 'loopback');
+    (
+      app.getHttpAdapter().getInstance() as {
+        set: (key: string, value: string) => void;
+      }
+    ).set('trust proxy', 'loopback');
   }
   app.enableCors({ origin: origins });
   app.useGlobalPipes(

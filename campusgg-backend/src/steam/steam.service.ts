@@ -57,8 +57,7 @@ export class SteamService {
     } catch (error) {
       const reason =
         error instanceof SteamLinkError ? error.reason : 'unexpected';
-      const message =
-        error instanceof Error ? error.message : String(error);
+      const message = error instanceof Error ? error.message : String(error);
 
       if (error instanceof SteamLinkError) {
         this.logger.warn(`Steam link failed (${reason}): ${message}`);
@@ -172,8 +171,7 @@ export class SteamService {
         profileUrl: this.profileUrl(steamId),
         linkedAt: user.steamLinkedAt?.toISOString() ?? null,
         cached: false,
-        message:
-          'Steam is temporarily unavailable. Please try again shortly.',
+        message: 'Steam is temporarily unavailable. Please try again shortly.',
       };
     }
   }
@@ -187,10 +185,7 @@ export class SteamService {
     });
 
     if (!user) {
-      throw new SteamLinkError(
-        'user_not_found',
-        'CampusGG user not found',
-      );
+      throw new SteamLinkError('user_not_found', 'CampusGG user not found');
     }
 
     if (user.steamId === steamId) {
@@ -230,9 +225,7 @@ export class SteamService {
     await this.redisService.tryDelete(this.statsKey(userId));
   }
 
-  private async readCache(
-    key: string,
-  ): Promise<CachedSteamStats | null> {
+  private async readCache(key: string): Promise<CachedSteamStats | null> {
     const raw = await this.redisService.tryGet(key);
 
     if (!raw) return null;
