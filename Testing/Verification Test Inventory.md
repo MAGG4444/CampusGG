@@ -54,5 +54,6 @@ corrections are:
 
 | Item | Current state | Planned correction | Owner | ETA |
 | ---- | ------------- | ------------------ | ----- | --- |
+| UEV-001 description | Sheet says "verification link"; implementation sends a 6-digit OTP code | Update sheet wording to "verification code" | Tianyu | Next sheet edit |
 | UEV-003 description | Sheet says "24 hours"; code uses a 10-minute OTP TTL | Update sheet wording to 10 minutes | Tianyu | Next sheet edit |
 | UEV-001/UEV-004 evidence links | Point at older workflow runs | Replace with the PR #160 integration job link | Tianyu | Next sheet edit |
