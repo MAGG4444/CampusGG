@@ -18,6 +18,8 @@ import { AddConnections1792368013000 } from './migrations/add-connections';
 import { AddDirectMessages1792368014000 } from './migrations/add-direct-messages';
 import { AddSharedLobbyHistory1792368015000 } from './migrations/add-shared-lobby-history';
 
+import { AddPlayerFeedback1792368016000 } from './migrations/add-player-feedback';
+
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
 
 export default new DataSource({
@@ -43,6 +45,7 @@ export default new DataSource({
     AddConnections1792368013000,
     AddDirectMessages1792368014000,
     AddSharedLobbyHistory1792368015000,
+    AddPlayerFeedback1792368016000,
   ],
   migrationsTransactionMode: 'all',
 });

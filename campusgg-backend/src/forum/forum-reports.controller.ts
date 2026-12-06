@@ -10,31 +10,13 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import {
-  IsIn,
-  IsOptional,
-  IsString,
-  Matches,
-  MaxLength,
-  ValidateIf,
-} from 'class-validator';
+import { ReportDto } from './report.dto';
 import { IsNull, Repository } from 'typeorm';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 import { ForumPost } from './forum-post.entity';
 import { ForumComment } from './forum-comment.entity';
 import { ForumReport } from './forum-report.entity';
-
-class ReportDto {
-  @IsIn(['spam', 'harassment', 'hate', 'inappropriate', 'other'])
-  reason!: string;
-  @ValidateIf((value: ReportDto) => value.reason === 'other')
-  @IsString()
-  @Matches(/\S/)
-  @MaxLength(1000)
-  customReason?: string;
-  @IsOptional() @IsString() @MaxLength(2000) details?: string;
-}
 
 @Controller('forum/posts/:postId')
 @UseGuards(JwtAuthGuard)

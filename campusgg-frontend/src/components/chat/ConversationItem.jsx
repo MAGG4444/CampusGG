@@ -5,6 +5,7 @@ function ConversationItem({ conversation, selected, onSelect }) {
     <li>
       <button
         className={`conversation-item ${selected ? 'conversation-item-selected' : ''}`}
+        data-conversation-id={conversation.id}
         type="button"
         aria-pressed={selected}
         onClick={() => onSelect(conversation.id)}

@@ -28,7 +28,7 @@ export default function ReportDialog({ target, onCancel, onSubmit }) {
     finally { submitting.current = false; setBusy(false) }
   }
   return createPortal(<dialog ref={dialog} className="confirmation-modal report-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); if (!busy) onCancel() }}>
-    <h2 id={titleId}>Report {target.commentId ? 'Reply' : 'Post'}</h2>
+    <h2 id={titleId}>Report {target.userId ? `@${target.username}` : target.commentId ? 'Reply' : 'Post'}</h2>
     <form onSubmit={submit} noValidate>
       <label>Reason <select ref={reasonRef} required value={reason} onChange={event => setReason(event.target.value)}><option value="">Select a reason</option><option value="spam">Spam or advertising</option><option value="harassment">Harassment or bullying</option><option value="hate">Hate or abusive content</option><option value="inappropriate">Inappropriate content</option><option value="other">Other</option></select></label>
       {reason === 'other' && <label>Other reason <textarea required maxLength={1000} value={customReason} onChange={event => setCustomReason(event.target.value)} /></label>}

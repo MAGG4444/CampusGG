@@ -1,5 +1,8 @@
 import { ArrowRight, Gamepad2, MessageSquareText, ShieldCheck, UsersRound, Zap } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import RevealText, { RevealUnit } from '../components/RevealText.jsx'
+import { inkNavigate } from '../utils/inkNavigate.js'
+import { useNavigate, Link } from 'react-router-dom'
 import './Home.css'
 
 const highlights = [
@@ -9,25 +12,43 @@ const highlights = [
 ]
 
 function Home() {
+  const page = useRef(null)
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (!window.IntersectionObserver || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const elements = page.current.querySelectorAll('.home-section-heading h2, .home-highlight-card')
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting && entry.intersectionRatio >= .15) {
+        entry.target.dataset.reveal = 'shown'
+        observer.unobserve(entry.target)
+      }
+    }, { threshold: .15 })
+    elements.forEach((node, i) => {
+      node.dataset.reveal = 'waiting'
+      node.style.setProperty('--delay', (i * 80) + 'ms')
+      observer.observe(node)
+    })
+    return () => observer.disconnect()
+  }, [])
   return (
-    <div className="home-page page-enter">
+    <div className="home-page" ref={page}>
       <section className="home-hero" aria-labelledby="home-title">
         <div className="home-hero-copy">
-          <p className="page-kicker">Your campus. Your games. Your people.</p>
-          <h1 id="home-title">Queue up with a campus community built to play.</h1>
-          <p className="home-lede">CampusGG is the home base for finding teammates, joining focused lobbies, and sharing the conversations that make every game better.</p>
+          <p className="page-kicker"><RevealText>Your campus. Your games. Your people.</RevealText></p>
+          <h1 id="home-title"><RevealText keepLines>Queue up with a campus community built to play</RevealText><RevealUnit as="span" className="home-title-rule"><span aria-hidden="true" /></RevealUnit></h1>
+          <p className="home-lede"><RevealText>CampusGG is the home base for finding teammates, joining focused lobbies, and sharing the conversations that make every game better.</RevealText></p>
           <div className="home-actions">
-            <Link className="home-primary-action" to="/lobby">Find Teammates <ArrowRight size={18} aria-hidden="true" /></Link>
-            <Link className="home-secondary-action" to="/lobby">Explore lobbies</Link>
-            <Link className="home-secondary-action" to="/forum">Visit the forum</Link>
+            <RevealUnit><Link onClick={event => inkNavigate(event, navigate)} className="home-primary-action" to="/lobby">Find Teammates <ArrowRight size={18} aria-hidden="true" /></Link></RevealUnit>
+            <RevealUnit><Link onClick={event => inkNavigate(event, navigate)} className="home-secondary-action" to="/lobby">Explore lobbies</Link></RevealUnit>
+            <RevealUnit><Link onClick={event => inkNavigate(event, navigate)} className="home-secondary-action" to="/forum">Visit the forum</Link></RevealUnit>
           </div>
           <div className="home-signal-row" aria-label="CampusGG community highlights">
-            <span><Zap size={15} aria-hidden="true" /> Real-time discovery</span>
-            <span><Gamepad2 size={15} aria-hidden="true" /> All skill levels</span>
+            <RevealUnit><span className="home-signal"><Zap size={15} aria-hidden="true" /> Real-time discovery</span></RevealUnit>
+            <RevealUnit><span className="home-signal"><Gamepad2 size={15} aria-hidden="true" /> All skill levels</span></RevealUnit>
           </div>
         </div>
 
-        <div className="home-arena" aria-hidden="true">
+        <RevealUnit className="arena-reveal"><div className="home-arena">
           <div className="arena-orbit arena-orbit-outer" />
           <div className="arena-orbit arena-orbit-inner" />
           <div className="arena-core">
@@ -38,12 +59,12 @@ function Home() {
           <span className="arena-node arena-node-one" />
           <span className="arena-node arena-node-two" />
           <span className="arena-node arena-node-three" />
-        </div>
+        </div></RevealUnit>
       </section>
 
       <section className="home-highlights" aria-labelledby="community-heading">
         <div className="home-section-heading">
-          <p className="page-kicker">One community, every session</p>
+          <p className="page-kicker"><RevealText>One community, every session</RevealText></p>
           <h2 id="community-heading">Everything you need to get in the game</h2>
         </div>
         <div className="home-highlight-grid">

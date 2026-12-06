@@ -148,3 +148,7 @@
 @media (max-width: 360px) {
   .login-button { font-size: 0; gap: 0; }
 }
+
+.brand-letter { position: relative; color: transparent; font-style: normal; }
+.brand-letter b { position: absolute; left: 50%; transform: translateX(-50%); font-weight: inherit; color: var(--text); }
+.brand-letter[data-final="true"] b { color: var(--gold-bright); }

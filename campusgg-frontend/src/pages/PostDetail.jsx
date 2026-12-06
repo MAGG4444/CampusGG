@@ -1,3 +1,6 @@
+import DelayedPlaceholder from '../components/DelayedPlaceholder.js'
+import { cachedFeedPost } from '../utils/forumFeedReturn.js'
+import { friendsPress } from '../utils/friendsPress.js'
 import { myContentReturnTo } from '../utils/myContentNavigation.js'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -83,6 +86,7 @@ function PostDetailContent({ postId, token, user }) {
   const { addNotification } = useNotifications()
   const { channels } = useForumChannels() || {}
   const forumOrigin = typeof location.state?.fromForum === 'string' && /^\/forum(?:\/channel\/[a-z0-9-]+)?(?:\?[^#]*)?$/.test(location.state.fromForum) ? location.state.fromForum : '/forum'
+  const wrapperClass = location.state?.fromForum ? 'post-detail-wrapper post-detail-from-feed' : 'post-detail-wrapper page-enter'
   const returnTo = myContentReturnTo(location.state, forumOrigin)
   const returnLabel = returnTo.startsWith('/my-content?') ? 'My Content' : 'Forum'
 
@@ -116,7 +120,9 @@ function PostDetailContent({ postId, token, user }) {
   }, [])
 
   // Backend data
-  const [post, setPost] = useState(null)
+  const [post, setPost] = useState(() =>
+    location.state?.fromForum ? cachedFeedPost(token || 'guest', forumOrigin, postId) : null)
+  const [commentsReady, setCommentsReady] = useState(false)
   const [comments, setComments] = useState([])
   const [likedComments, setLikedComments] = useState([])
   const [commentLikeReady, setCommentLikeReady] = useState(!token)
@@ -236,22 +242,22 @@ function PostDetailContent({ postId, token, user }) {
   useEffect(() => {
     const controller = new AbortController()
 
+
     async function load() {
       try {
-        const [postResult, commentResult] =
-          await Promise.all([
-            getForumPost(postId, controller.signal),
-            getAllForumComments(
-              postId,
-              controller.signal,
-            ),
-          ])
-
+        await Promise.all([
+          getForumPost(postId, controller.signal).then(result => {
+            if (controller.signal.aborted) return
+            setPost(result)
+            setIsLoading(false)
+          }),
+          getAllForumComments(postId, controller.signal).then(result => {
+            if (controller.signal.aborted) return
+            setComments(result)
+            setCommentsReady(true)
+          }),
+        ])
         if (controller.signal.aborted) return
-
-        setPost(postResult)
-        setComments(commentResult)
-        setIsLoading(false)
 
         // Read the real user's like state from PostgreSQL.
         if (token) {
@@ -287,9 +293,7 @@ function PostDetailContent({ postId, token, user }) {
       } catch (error) {
         if (controller.signal.aborted) return
 
-        setLoadError(
-          error.message || 'Unable to retrieve post.'
-        )
+        setLoadError(error.status === 404 ? 'Post not found.' : error.message || 'Unable to retrieve post.')
 
         setIsLoading(false)
       }
@@ -305,7 +309,7 @@ function PostDetailContent({ postId, token, user }) {
   // ======================================================
 
   const isOwner = Boolean(
-    user?.id &&
+    !isLoading && user?.id &&
     post?.author?.id &&
     user.id === post.author.id
   )
@@ -662,47 +666,35 @@ function PostDetailContent({ postId, token, user }) {
   // LOADING AND ERROR VIEW
   // ======================================================
 
-  if (isLoading || loadError || !post) {
+  if (loadError || !post) {
     return (
-      <div className="post-detail-wrapper page-enter">
-        <button
-          className="post-back-button"
-          type="button"
-          aria-label={`Back to ${returnLabel}`}
-          onClick={() => navigate(returnTo)}
-        >
-          <ArrowLeft
-            size={28}
-            aria-hidden="true"
-          />
-        </button>
-
-        <section
-          className="post-not-found"
-          role="status"
-        >
-          <h1>
-            {isLoading
-              ? 'Loading post...'
-              : loadError?.includes('not found')
-                ? 'Post not found.'
-                : 'Unable to load post.'}
-          </h1>
-
-          {!isLoading && (
-            <>
+      <div {...friendsPress} className={wrapperClass}>
+        <div key="detail" className="post-detail-top">
+          <button className="post-back-button" type="button" aria-label={`Back to ${returnLabel}`}
+            onClick={() => navigate(returnTo, { state: { restoreForumFeed: true } })}>
+            <ArrowLeft size={28} aria-hidden="true" />
+          </button>
+          {isLoading && !loadError ? (
+            <DelayedPlaceholder reserveSpace>
+              <div className="post-skeleton post-detail-reading" role="status" aria-label="Loading post">
+                <div className="post-detail-header"><div className="post-title-block">
+                  <span className="post-detail-eyebrow" /><h1 aria-hidden="true"><span /></h1><p className="post-meta"><span /></p>
+                </div></div>
+                <div className="post-detail-box"><p><span /></p></div>
+                <div className="post-detail-actions"><span /></div>
+                <div className="post-replies"><div className="reply-heading"><span /></div></div>
+              </div>
+            </DelayedPlaceholder>
+          ) : (
+            <section className="post-not-found" role="status">
+              <h1>{loadError.toLowerCase().includes('not found') ? 'Post not found.' : 'Unable to load post.'}</h1>
               <p>{loadError}</p>
-
-              <button
-                className="post-return-button"
-                type="button"
-                onClick={() => navigate(returnTo)}
-              >
+              <button className="post-return-button" type="button" onClick={() => navigate(returnTo, { state: { restoreForumFeed: true } })}>
                 Return to {returnLabel}
               </button>
-            </>
+            </section>
           )}
-        </section>
+        </div>
       </div>
     )
   }
@@ -712,9 +704,9 @@ function PostDetailContent({ postId, token, user }) {
   // ======================================================
 
   return (
-    <div className="post-detail-wrapper page-enter">
+    <div {...friendsPress} className={wrapperClass}>
       <DraftNavigationDialog blocker={confirmCancelReply ? { state: 'blocked', reset: () => setConfirmCancelReply(null), proceed: () => { finishReplyEdit(confirmCancelReply); setConfirmCancelReply(null) } } : confirmCancelEdit ? { state: 'blocked', reset: () => setConfirmCancelEdit(false), proceed: () => { setConfirmCancelEdit(false); setIsEditingPost(false); setFeedback('') } } : editBlocker} title="Discard changes?" description="You have unsaved changes. Are you sure you want to leave without saving?" stayLabel="Keep Editing" leaveLabel="Discard Changes" />
-      <div className="post-detail-top">
+      <div key="detail" className="post-detail-top">
       <button
         className="post-back-button"
         ref={backButtonRef}
@@ -822,6 +814,7 @@ function PostDetailContent({ postId, token, user }) {
               setComposerOpen(!(composerOpen && !replyTarget))
               setReplyTarget(null)
             }}
+            disabled={isLoading || !commentsReady}
             aria-label="Reply to post"
           >
             <MessageCircle
@@ -848,9 +841,9 @@ function PostDetailContent({ postId, token, user }) {
         ref={repliesRef}
       >
         <div className="reply-heading" ref={replyHeadingRef}><div className="reply-heading-title"><button className="reply-heading-back" type="button" aria-label={`Back to ${returnLabel} from replies`} aria-hidden={!backAboveViewport} tabIndex={backAboveViewport ? 0 : -1} onClick={() => navigate(returnTo, { state: { restoreForumFeed: true } })}><ArrowLeft size={20} aria-hidden="true" /></button><h2>Replies</h2></div><select aria-label="Sort replies" value={sort} onChange={(event) => setSort(event.target.value)}><option value="popular">Popular</option><option value="oldest">Oldest First</option><option value="newest">Newest First</option></select></div>
-        <div className="reply-list">
+        <div className="reply-list" aria-busy={!commentsReady}>
         {unresolvedReplies.length > 0 && <p role="status">Some replies have missing or invalid parent references and are shown separately.</p>}
-        {replies.length === 0 && <p className="post-replies-empty">No replies yet.</p>}
+        {commentsReady && replies.length === 0 && <p className="post-replies-empty">No replies yet.</p>}
         {roots.map((reply) => (
           <ReplyItem key={reply.id} reply={reply} replies={unresolvedIds.has(reply.id) ? [reply] : replies.filter(item => !unresolvedIds.has(item.id))} newReplyId={newReplyId}
             editDrafts={replyEdits} onBeginEdit={item => setReplyEdits(current => ({ ...current, [item.id]: { original: item.content, text: item.content } }))} onChangeEdit={(id, text) => setReplyEdits(current => ({ ...current, [id]: { ...current[id], text } }))} onCancelEdit={id => { if (replyEdits[id].text !== replyEdits[id].original) setConfirmCancelReply(id); else finishReplyEdit(id) }} onFinishEdit={finishReplyEdit} onReply={handleReply} onEdit={handleEditComment} onDelete={(comment, focus) => { setDeleteError(''); setDeleteTarget({ reply: comment, focus }) }} onReport={(comment, focus) => setReportTarget({ commentId: comment.id, focus })} currentUserId={user?.id} liked={likedComments.includes(reply.id)} likeReady={commentLikeReady} onLike={handleCommentLike} replyTarget={composerOpen ? replyTarget : null} renderComposer={renderComposer} />

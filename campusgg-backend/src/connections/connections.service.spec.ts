@@ -129,6 +129,9 @@ describe('ConnectionsService', () => {
             insert,
             update,
             delete: remove,
+            manager: { transaction: (work: (manager: unknown) => Promise<unknown>) => work({
+              delete: (entity: unknown, where: Partial<Connection>) => entity === Connection ? remove(where) : Promise.resolve({ affected: 0 }),
+            }) },
             findOneBy: jest
               .fn()
               .mockImplementation((filter: Partial<Connection>) =>
@@ -257,6 +260,7 @@ describe('ConnectionsService', () => {
         displayName: 'beta',
         bio: '',
         game: null,
+        profileGames: [],
         experienceLevel: null,
         relationship: 'outgoing',
       },

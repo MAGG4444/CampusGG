@@ -1,4 +1,7 @@
 import {
+  Body,
+  Put,
+  Optional,
   Controller,
   Delete,
   Get,
@@ -10,7 +13,9 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { DirectMessageEvents } from '../direct-messages/direct-message-events';
+import { ReportDto } from '../forum/report.dto';
+import { IsBoolean, IsString, MaxLength, MinLength } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 import { ConnectionsService } from './connections.service';
@@ -22,10 +27,21 @@ export class SearchConnectionsQueryDto {
   q!: string;
 }
 
+class SetEndorsementDto {
+  @IsBoolean()
+  endorsed!: boolean;
+}
+
 @Controller('connections')
 @UseGuards(JwtAuthGuard)
 export class ConnectionsController {
-  constructor(private readonly service: ConnectionsService) {}
+  constructor(private readonly service: ConnectionsService, @Optional() private readonly events?: DirectMessageEvents) {}
+
+  private async notifyChange<T>(viewer: string, target: string, mutation: Promise<T>) {
+    const result = await mutation;
+    this.events?.publish(viewer, target, 'connections:changed');
+    return result;
+  }
 
   @Get()
   friends(@Req() req: AuthenticatedRequest) {
@@ -63,12 +79,27 @@ export class ConnectionsController {
     return this.service.status(req.user!.id, id);
   }
 
+  @Get(':userId/profile')
+  profile(@Req() req: AuthenticatedRequest, @Param('userId', ParseUUIDPipe) id: string) {
+    return this.service.profile(req.user!.id, id);
+  }
+
+  @Put(':userId/endorsement')
+  endorse(@Req() req: AuthenticatedRequest, @Param('userId', ParseUUIDPipe) id: string, @Body() body: SetEndorsementDto) {
+    return this.service.profile(req.user!.id, id, body.endorsed);
+  }
+
+  @Post(':userId/report')
+  report(@Req() req: AuthenticatedRequest, @Param('userId', ParseUUIDPipe) id: string, @Body() body: ReportDto) {
+    return this.service.report(req.user!.id, id, body);
+  }
+
   @Post('request/:userId')
   request(
     @Req() req: AuthenticatedRequest,
     @Param('userId', ParseUUIDPipe) id: string,
   ) {
-    return this.service.request(req.user!.id, id);
+    return this.notifyChange(req.user!.id, id, this.service.request(req.user!.id, id));
   }
 
   @Patch('accept/:userId')
@@ -76,7 +107,7 @@ export class ConnectionsController {
     @Req() req: AuthenticatedRequest,
     @Param('userId', ParseUUIDPipe) id: string,
   ) {
-    return this.service.accept(req.user!.id, id);
+    return this.notifyChange(req.user!.id, id, this.service.accept(req.user!.id, id));
   }
 
   @Delete('decline/:userId')
@@ -84,7 +115,7 @@ export class ConnectionsController {
     @Req() req: AuthenticatedRequest,
     @Param('userId', ParseUUIDPipe) id: string,
   ) {
-    return this.service.decline(req.user!.id, id);
+    return this.notifyChange(req.user!.id, id, this.service.decline(req.user!.id, id));
   }
 
   @Delete('cancel/:userId')
@@ -92,7 +123,7 @@ export class ConnectionsController {
     @Req() req: AuthenticatedRequest,
     @Param('userId', ParseUUIDPipe) id: string,
   ) {
-    return this.service.cancel(req.user!.id, id);
+    return this.notifyChange(req.user!.id, id, this.service.cancel(req.user!.id, id));
   }
 
   @Delete(':userId')
@@ -100,6 +131,6 @@ export class ConnectionsController {
     @Req() req: AuthenticatedRequest,
     @Param('userId', ParseUUIDPipe) id: string,
   ) {
-    return this.service.remove(req.user!.id, id);
+    return this.notifyChange(req.user!.id, id, this.service.remove(req.user!.id, id));
   }
 }

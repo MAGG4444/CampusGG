@@ -18,10 +18,13 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
     const result = await server.transformRequest('/src/components/LobbyFeed.jsx')
     let source = result.code
     const replace = (path, value) => { source = source.replace(JSON.stringify(path), JSON.stringify(value)) }
+    replace('/src/hooks/useBatchReveal.js', new URL('../src/hooks/useBatchReveal.js', import.meta.url).href)
+    replace('/src/components/DelayedPlaceholder.js', new URL('../src/components/DelayedPlaceholder.js', import.meta.url).href)
     replace('/node_modules/react/index.js', import.meta.resolve('react'))
     replace('/node_modules/react/jsx-dev-runtime.js', import.meta.resolve('react/jsx-dev-runtime'))
     replace('/node_modules/lucide-react/dist/esm/lucide-react.mjs', import.meta.resolve('lucide-react'))
     replace('/node_modules/react-router-dom/dist/index.mjs', moduleUrl('const navigate = path => { globalThis.__feedTest.navigated = path }; export const useNavigate = () => navigate;'))
+    replace('/src/api/request.js', new URL('../src/api/request.js', import.meta.url).href)
     replace('/src/context/useAuth.js', moduleUrl('export const useAuth = () => ({ isAuthenticated: !!globalThis.__feedTest.auth, token: null });'))
     replace('/src/context/useJoinedLobbies.js', moduleUrl("const isLobbyJoined = id => !!globalThis.__feedTest.roles?.[id]; const getLobbyRole = id => globalThis.__feedTest.roles?.[id] || null; const joinLobby = (...args) => globalThis.__feedTest.join(...args); const refreshMemberships = async () => globalThis.__feedTest.roles || {}; export const useJoinedLobbies = () => ({ joinedLobbyIds: Object.keys(globalThis.__feedTest.roles || {}), isLobbyJoined, getLobbyRole, joinLobby, refreshMemberships });"))
     replace('/src/utils/lobbyFeedSync.js', new URL('../src/utils/lobbyFeedSync.js', import.meta.url).href)
@@ -61,6 +64,8 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
       return {}
     }
     await act(async () => { renderer = TestRenderer.create(React.createElement(LobbyFeed), { createNodeMock: nodeMock }); await wait(0) })
+    assert.equal(renderer.root.findAllByProps({ 'aria-label': 'Loading lobbies' }).length, 0)
+    await act(async () => { await wait(210) })
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Loading lobbies' }).findAllByProps({ className: 'lobby-skeleton' }).length, 4)
     mode = 'data'
     await act(async () => { resolveFirst({ ok: true, json: async () => [...lobbies, lobbies[0]] }); await wait(0) })
@@ -160,6 +165,22 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
     await act(async () => globalThis.__feedTest.filters.onChange('game', 'CS2'))
     assert.equal(renderer.root.findAllByType('article').some(article => article.props['data-name'] === 'Lobby 18'), false)
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Open My Lobby' }).props['aria-hidden'], false)
+    globalThis.__feedTest.roles = {}
+    await act(async () => renderer.update(React.createElement(LobbyFeed)))
+    let finishQuickJoin
+    let callsToQuickJoin = 0
+    globalThis.__feedTest.quickJoin = () => new Promise(resolve => {
+      callsToQuickJoin++
+      finishQuickJoin = resolve
+    })
+    const findSquad = renderer.root.findByProps({ className: 'find-squad-button' }).props.onClick
+    act(() => { void findSquad(); void findSquad() })
+    assert.equal(callsToQuickJoin, 1)
+    await act(async () => renderer.unmount())
+    renderer = null
+    globalThis.__feedTest.navigated = '/forum'
+    await act(async () => finishQuickJoin({ lobbyId: 'late' }))
+    assert.equal(globalThis.__feedTest.navigated, '/forum')
   } finally {
     if (renderer) await act(async () => renderer.unmount())
     globalThis.fetch = previous.fetch

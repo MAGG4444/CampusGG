@@ -18,6 +18,7 @@ test('threads keep descendants collapsed until expanded and preserve reply targe
   let renderer
   try {
     let source = (await server.transformRequest('/src/components/ReplyItem.jsx')).code
+    source = source.replace(JSON.stringify('/src/hooks/useBatchReveal.js'), JSON.stringify(new URL('../src/hooks/useBatchReveal.js', import.meta.url).href))
     source = source.replaceAll(JSON.stringify('/node_modules/react/index.js'), JSON.stringify(import.meta.resolve('react')))
     source = source.replace(JSON.stringify('/node_modules/react/jsx-dev-runtime.js'), JSON.stringify(import.meta.resolve('react/jsx-dev-runtime')))
     source = source.replace(JSON.stringify('/node_modules/lucide-react/dist/esm/lucide-react.mjs'), JSON.stringify(import.meta.resolve('lucide-react')))
@@ -112,6 +113,7 @@ test('long threads render progressive batches and restore focus with motion pref
   let renderer
   try {
     let source = (await server.transformRequest('/src/components/ReplyItem.jsx')).code
+    source = source.replace(JSON.stringify('/src/hooks/useBatchReveal.js'), JSON.stringify(new URL('../src/hooks/useBatchReveal.js', import.meta.url).href))
     source = source.replaceAll(JSON.stringify('/node_modules/react/index.js'), JSON.stringify(import.meta.resolve('react')))
     source = source.replace(JSON.stringify('/node_modules/react/jsx-dev-runtime.js'), JSON.stringify(import.meta.resolve('react/jsx-dev-runtime')))
     source = source.replace(JSON.stringify('/node_modules/lucide-react/dist/esm/lucide-react.mjs'), JSON.stringify(import.meta.resolve('lucide-react')))
@@ -180,6 +182,7 @@ test('reply editing stays inline and submits only once while retaining the threa
   let renderer
   try {
     let source = (await server.transformRequest('/src/components/ReplyItem.jsx')).code
+    source = source.replace(JSON.stringify('/src/hooks/useBatchReveal.js'), JSON.stringify(new URL('../src/hooks/useBatchReveal.js', import.meta.url).href))
     source = source.replaceAll(JSON.stringify('/node_modules/react/index.js'), JSON.stringify(import.meta.resolve('react')))
     source = source.replace(JSON.stringify('/node_modules/react/jsx-dev-runtime.js'), JSON.stringify(import.meta.resolve('react/jsx-dev-runtime')))
     source = source.replace(JSON.stringify('/node_modules/lucide-react/dist/esm/lucide-react.mjs'), JSON.stringify(import.meta.resolve('lucide-react')))
@@ -233,6 +236,7 @@ test('deleted replies retain thread structure without exposing actions or identi
   let renderer
   try {
     let source = (await server.transformRequest('/src/components/ReplyItem.jsx')).code
+    source = source.replace(JSON.stringify('/src/hooks/useBatchReveal.js'), JSON.stringify(new URL('../src/hooks/useBatchReveal.js', import.meta.url).href))
     source = source.replaceAll(JSON.stringify('/node_modules/react/index.js'), JSON.stringify(import.meta.resolve('react')))
     source = source.replace(JSON.stringify('/node_modules/react/jsx-dev-runtime.js'), JSON.stringify(import.meta.resolve('react/jsx-dev-runtime')))
     source = source.replace(JSON.stringify('/node_modules/lucide-react/dist/esm/lucide-react.mjs'), JSON.stringify(import.meta.resolve('lucide-react')))

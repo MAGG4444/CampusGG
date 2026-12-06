@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-type Listener = (users: readonly string[]) => void;
+type ChangeEvent = 'direct-messages:changed' | 'connections:changed';
+type Listener = (users: readonly string[], event: ChangeEvent) => void;
 
 @Injectable()
 export class DirectMessageEvents {
@@ -14,11 +15,11 @@ export class DirectMessageEvents {
     };
   }
 
-  publish(sender: string, recipient: string): void {
+  publish(sender: string, recipient: string, event: ChangeEvent = 'direct-messages:changed'): void {
     const users = [...new Set([sender.toLowerCase(), recipient.toLowerCase()])];
     for (const listener of this.listeners) {
       try {
-        listener(users);
+        listener(users, event);
       } catch (error) {
         this.logger.warn(
           `Direct message notification failed: ${error instanceof Error ? error.message : 'unknown error'}`,

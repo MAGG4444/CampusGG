@@ -15,9 +15,7 @@ function ChatHeader({ conversation, onBack, titleId = 'active-conversation-title
       />
       <div className="active-chat-identity">
         <h2 id={titleId}>{conversation.username}</h2>
-        <p>
-          {typeof conversation.online === 'boolean' && <><span className={`status-dot ${conversation.online ? 'status-dot-online' : ''}`} aria-hidden="true" />{conversation.online ? 'Online' : 'Offline'} {conversation.handle && <span aria-hidden="true">·</span>}</>} {conversation.handle}
-        </p>
+        <p>{conversation.handle && `@${conversation.handle.replace(/^@+/, '')}`}</p>
       </div>
     </header>
   )

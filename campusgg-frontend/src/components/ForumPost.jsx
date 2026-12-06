@@ -13,14 +13,14 @@ function relativeTime(value) {
   return `${Math.floor(seconds / 86400)}d`
 }
 
-export default function ForumPost({ id, title, author, createdAt, replyCount, followed, onFollowChange, feedState, feedUrl, feedScope }) {
+export default function ForumPost({ detail, id, title, author, createdAt, replyCount, followed, onFollowChange, feedState, feedUrl, feedScope }) {
   const { token } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const navigationState = { fromForum: `${location.pathname}${location.search}` }
   const relative = relativeTime(createdAt)
   const exact = relative ? new Date(createdAt).toLocaleString() : 'Unknown time'
-  function remember() { rememberForumFeed({ ...feedState, account: token || 'guest', route: navigationState.fromForum, url: feedUrl, scope: feedScope, scrollY: window.scrollY || 0, anchorId: id }) }
+  function remember() { rememberForumFeed({ ...feedState, account: token || 'guest', route: navigationState.fromForum, url: feedUrl, scope: feedScope, scrollY: window.scrollY || 0, anchorId: id, detail }) }
   function selectingText(row) {
     const selection = window.getSelection?.()
     return Boolean(selection && !selection.isCollapsed && (row.contains(selection.anchorNode) || row.contains(selection.focusNode)))
@@ -30,7 +30,7 @@ export default function ForumPost({ id, title, author, createdAt, replyCount, fo
     remember(event.currentTarget)
     navigate(`/forum/${id}`, { state: navigationState })
   }
-  return <article className="forum-post-card" role="row" onClick={openRow}>
+  return <article data-reveal-id={id} className="forum-post-card" role="row" onClick={openRow}>
     <div className="forum-post-title-cell" role="cell"><Link className="forum-post-link" to={`/forum/${id}`} state={navigationState} title={title} aria-label={title} onClick={(event) => { const row = event.currentTarget.closest('.forum-post-card'); if (selectingText(row)) event.preventDefault(); else if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && (event.button == null || event.button === 0)) remember(row) }}><span className="forum-post-title">{title}</span></Link><div className="forum-post-mobile-meta">{author || 'Unknown User'} · <time dateTime={relative ? createdAt : undefined} title={exact}>{relative || '—'}</time></div></div>
     <div className="forum-post-poster" role="cell">{author || 'Unknown User'}</div>
     <div className="forum-post-time" role="cell"><time dateTime={relative ? createdAt : undefined} title={exact} aria-label={exact}>{relative || '—'}</time></div>
