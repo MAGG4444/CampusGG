@@ -12,7 +12,10 @@ describe('AuthRateLimitMiddleware', () => {
       getOrThrow: () => 'test-secret',
     };
     const consume = jest
-      .fn()
+      .fn<
+        ReturnType<RedisService['consumeAuthRateLimit']>,
+        Parameters<RedisService['consumeAuthRateLimit']>
+      >()
       .mockResolvedValue({ allowed: true, retryAfter: 0 });
     const redis = {
       isAvailable: jest.fn().mockReturnValue(true),
@@ -54,7 +57,7 @@ describe('AuthRateLimitMiddleware', () => {
   it('returns 429 and Retry-After without invoking authentication', async () => {
     const { consume, res, next, run } = setup();
     consume
-      .mockResolvedValueOnce({ allowed: true })
+      .mockResolvedValueOnce({ allowed: true, retryAfter: 0 })
       .mockResolvedValueOnce({ allowed: false, retryAfter: 60 });
     await run();
     expect(res.status).toHaveBeenCalledWith(429);

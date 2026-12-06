@@ -71,9 +71,13 @@ export class ConnectionsService {
       displayName: user.displayName || user.username,
       bio: user.bio ?? '',
       ...(relationship === 'friend' && {
-        gamingProfiles: (user.gamingProfiles ?? []).map(({ game, preferredRoles, experienceLevel }) => ({
-          game, preferredRoles, experienceLevel,
-        })),
+        gamingProfiles: (user.gamingProfiles ?? []).map(
+          ({ game, preferredRoles, experienceLevel }) => ({
+            game,
+            preferredRoles,
+            experienceLevel,
+          }),
+        ),
       }),
       profileGames: (user.gamingProfiles ?? []).map(({ game }) => game),
       game: profile?.game ?? null,
@@ -150,7 +154,7 @@ export class ConnectionsService {
         pairKey: connectionPairKey(viewerId, target.id),
         status: 'pending',
       });
-    } catch (error) {
+    } catch (error: unknown) {
       if (
         typeof error === 'object' &&
         error !== null &&
@@ -206,24 +210,40 @@ export class ConnectionsService {
     const viewerId = await this.requireViewer(viewer);
     const target = await this.requireTarget(viewerId, targetId);
     const pairKey = connectionPairKey(viewerId, target.id);
-    await this.connections.manager.transaction(async manager => {
-      const result = await manager.delete(Connection, { pairKey, status: 'accepted' });
-      if (!result.affected) throw new NotFoundException('Friendship not found.');
+    await this.connections.manager.transaction(async (manager) => {
+      const result = await manager.delete(Connection, {
+        pairKey,
+        status: 'accepted',
+      });
+      if (!result.affected)
+        throw new NotFoundException('Friendship not found.');
       await manager.delete(DirectMessage, { pairKey });
     });
     return { userId: target.id, relationship: 'none' as const };
   }
 
-  private async withFriend<T>(viewer: string, targetId: string,
-    operation: (manager: EntityManager, schema: string, viewerId: string, target: User) => Promise<T>) {
+  private async withFriend<T>(
+    viewer: string,
+    targetId: string,
+    operation: (
+      manager: EntityManager,
+      schema: string,
+      viewerId: string,
+      target: User,
+    ) => Promise<T>,
+  ) {
     const viewerId = await this.requireViewer(viewer);
     const target = await this.requireTarget(viewerId, targetId);
-    return this.connections.manager.transaction(async manager => {
+    return this.connections.manager.transaction(async (manager) => {
       const row = await manager.findOne(Connection, {
-        where: { pairKey: connectionPairKey(viewerId, target.id), status: 'accepted' },
+        where: {
+          pairKey: connectionPairKey(viewerId, target.id),
+          status: 'accepted',
+        },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!row) throw new ForbiddenException('An accepted friendship is required.');
+      if (!row)
+        throw new ForbiddenException('An accepted friendship is required.');
       const schema = manager.connection.driver.escape(
         (manager.connection.options as { schema?: string }).schema ?? 'public',
       );
@@ -232,28 +252,53 @@ export class ConnectionsService {
   }
 
   async profile(viewer: string, targetId: string, endorsed?: boolean) {
-    return this.withFriend(viewer, targetId, async (manager, schema, viewerId, target) => {
-      const table = `${schema}.player_endorsements`;
-      const parameters = [target.id, viewerId];
-      if (endorsed === true) {
-        await manager.query(`INSERT INTO ${table} (target_id, viewer_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, parameters);
-      } else if (endorsed === false) {
-        await manager.query(`DELETE FROM ${table} WHERE target_id=$1 AND viewer_id=$2`, parameters);
-      }
-      const [feedback] = await manager.query<Array<{ total: number; endorsed: boolean }>>(
-        `SELECT count(*)::int AS total, coalesce(bool_or(viewer_id=$2),false) AS endorsed FROM ${table} WHERE target_id=$1`, parameters,
-      );
-      return { ...this.publicPerson(target, 'friend'), ...feedback };
-    });
+    return this.withFriend(
+      viewer,
+      targetId,
+      async (manager, schema, viewerId, target) => {
+        const table = `${schema}.player_endorsements`;
+        const parameters = [target.id, viewerId];
+        if (endorsed === true) {
+          await manager.query(
+            `INSERT INTO ${table} (target_id, viewer_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+            parameters,
+          );
+        } else if (endorsed === false) {
+          await manager.query(
+            `DELETE FROM ${table} WHERE target_id=$1 AND viewer_id=$2`,
+            parameters,
+          );
+        }
+        const [feedback] = await manager.query<
+          Array<{ total: number; endorsed: boolean }>
+        >(
+          `SELECT count(*)::int AS total, coalesce(bool_or(viewer_id=$2),false) AS endorsed FROM ${table} WHERE target_id=$1`,
+          parameters,
+        );
+        return { ...this.publicPerson(target, 'friend'), ...feedback };
+      },
+    );
   }
 
   async report(viewer: string, targetId: string, dto: ReportDto) {
-    return this.withFriend(viewer, targetId, async (manager, schema, viewerId, target) => {
-      await manager.query(`INSERT INTO ${schema}.player_reports
+    return this.withFriend(
+      viewer,
+      targetId,
+      async (manager, schema, viewerId, target) => {
+        await manager.query(
+          `INSERT INTO ${schema}.player_reports
         (target_id, reporter_id, reason, custom_reason, details) VALUES ($1,$2,$3,$4,$5)`,
-        [target.id, viewerId, dto.reason, dto.reason === 'other' ? dto.customReason!.trim() : null, dto.details?.trim() || null]);
-      return { submitted: true };
-    });
+          [
+            target.id,
+            viewerId,
+            dto.reason,
+            dto.reason === 'other' ? dto.customReason!.trim() : null,
+            dto.details?.trim() || null,
+          ],
+        );
+        return { submitted: true };
+      },
+    );
   }
 
   async search(viewer: string, query: string) {

@@ -42,7 +42,7 @@ describe('ConnectionsService', () => {
   let people: User[];
   let insert: jest.Mock;
   let update: jest.Mock;
-  let remove: jest.Mock;
+  let remove: jest.Mock<Promise<{ affected: number }>, [Partial<Connection>]>;
   let queryBuilder: {
     where: jest.Mock;
     andWhere: jest.Mock;
@@ -89,11 +89,13 @@ describe('ConnectionsService', () => {
           return Promise.resolve({ affected: row ? 1 : 0 });
         },
       );
-    remove = jest.fn().mockImplementation((filter: Partial<Connection>) => {
-      const before = rows.length;
-      rows = rows.filter((row) => !matches(row, filter));
-      return Promise.resolve({ affected: before - rows.length });
-    });
+    remove = jest
+      .fn<Promise<{ affected: number }>, [Partial<Connection>]>()
+      .mockImplementation((filter: Partial<Connection>) => {
+        const before = rows.length;
+        rows = rows.filter((row) => !matches(row, filter));
+        return Promise.resolve({ affected: before - rows.length });
+      });
     queryBuilder = {
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
@@ -129,9 +131,15 @@ describe('ConnectionsService', () => {
             insert,
             update,
             delete: remove,
-            manager: { transaction: (work: (manager: unknown) => Promise<unknown>) => work({
-              delete: (entity: unknown, where: Partial<Connection>) => entity === Connection ? remove(where) : Promise.resolve({ affected: 0 }),
-            }) },
+            manager: {
+              transaction: (work: (manager: unknown) => Promise<unknown>) =>
+                work({
+                  delete: (entity: unknown, where: Partial<Connection>) =>
+                    entity === Connection
+                      ? remove(where)
+                      : Promise.resolve({ affected: 0 }),
+                }),
+            },
             findOneBy: jest
               .fn()
               .mockImplementation((filter: Partial<Connection>) =>
