@@ -7,6 +7,7 @@ import {
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { User } from '../users/user.entity';
+import { DirectMessage } from '../direct-messages/direct-message.entity';
 import { Connection } from './connection.entity';
 import {
   connectionPairKey,
@@ -41,6 +42,7 @@ describe('ConnectionsService', () => {
   let rows: Connection[];
   let people: User[];
   let insert: jest.Mock;
+  let insertGreeting: jest.Mock;
   let update: jest.Mock;
   let remove: jest.Mock<Promise<{ affected: number }>, [Partial<Connection>]>;
   let queryBuilder: {
@@ -54,6 +56,7 @@ describe('ConnectionsService', () => {
 
   beforeEach(async () => {
     rows = [];
+    insertGreeting = jest.fn().mockResolvedValue({});
     people = [
       person(A, 'alpha'),
       person(B, 'beta'),
@@ -134,6 +137,8 @@ describe('ConnectionsService', () => {
             manager: {
               transaction: (work: (manager: unknown) => Promise<unknown>) =>
                 work({
+                  update: (_entity: unknown, where: Partial<Connection>, values: Partial<Connection>) => update(where, values),
+                  insert: (entity: unknown, values: Partial<DirectMessage>) => insertGreeting(entity, values),
                   delete: (entity: unknown, where: Partial<Connection>) =>
                     entity === Connection
                       ? remove(where)
@@ -211,6 +216,20 @@ describe('ConnectionsService', () => {
       userId: A,
       relationship: 'none',
     });
+  });
+
+  it('creates one unread greeting only after the intended recipient accepts', async () => {
+    await service.request(A, B);
+    expect(insertGreeting).not.toHaveBeenCalled();
+    await expect(service.accept(A, B)).rejects.toThrow(NotFoundException);
+    expect(insertGreeting).not.toHaveBeenCalled();
+    await service.accept(B, A);
+    expect(insertGreeting).toHaveBeenCalledWith(DirectMessage, {
+      senderId: B, recipientId: A, pairKey: connectionPairKey(A, B),
+      content: 'Hey! Thanks for connecting on CampusGG!', readAt: null,
+    });
+    await expect(service.accept(B, A)).rejects.toThrow(NotFoundException);
+    expect(insertGreeting).toHaveBeenCalledTimes(1);
   });
 
   it('rejects duplicates in both directions and existing friendships', async () => {

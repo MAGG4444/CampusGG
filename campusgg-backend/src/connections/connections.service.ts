@@ -171,12 +171,23 @@ export class ConnectionsService {
   async accept(viewer: string, targetId: string) {
     const viewerId = await this.requireViewer(viewer);
     const target = await this.requireTarget(viewerId, targetId);
-    const result = await this.connections.update(
-      { requesterId: target.id, recipientId: viewerId, status: 'pending' },
-      { status: 'accepted' },
-    );
-    if (!result.affected)
-      throw new NotFoundException('Incoming request not found.');
+    await this.connections.manager.transaction(async (manager) => {
+      const result = await manager.update(
+        Connection,
+        { requesterId: target.id, recipientId: viewerId, status: 'pending' },
+        { status: 'accepted' },
+      );
+      if (!result.affected)
+        throw new NotFoundException('Incoming request not found.');
+      // Exactly one greeting per successful acceptance, committed with the friendship.
+      await manager.insert(DirectMessage, {
+        senderId: viewerId,
+        recipientId: target.id,
+        pairKey: connectionPairKey(viewerId, target.id),
+        content: 'Hey! Thanks for connecting on CampusGG!',
+        readAt: null,
+      });
+    });
     return { userId: target.id, relationship: 'friend' as const };
   }
 
