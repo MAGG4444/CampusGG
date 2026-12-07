@@ -1,0 +1,10 @@
+.edit-lobby-dialog { width: min(540px, calc(100% - 32px)); max-height: 85vh; overflow: auto; border: 1px solid var(--border); border-radius: 14px; padding: 24px; color: var(--text); background: var(--surface, #fff); }
+.edit-lobby-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.edit-lobby-dialog fieldset { display: grid; gap: 12px; padding: 0; border: 0; min-width: 0; }
+.edit-lobby-dialog label { display: grid; gap: 5px; font-weight: 600; }
+.edit-lobby-dialog input:not([type=checkbox]), .edit-lobby-dialog textarea, .edit-lobby-dialog select { width: 100%; box-sizing: border-box; padding: 9px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: inherit; font: inherit; }
+.edit-lobby-roles { display: flex; gap: 10px; flex-wrap: wrap; }
+.edit-lobby-roles label { display: inline-flex; align-items: center; }
+.edit-lobby-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.edit-lobby-actions button { border: 1px solid var(--border); border-radius: 8px; padding: 9px 16px; cursor: pointer; }
+.edit-lobby-actions button[type=submit] { background: #2563eb; color: white; }

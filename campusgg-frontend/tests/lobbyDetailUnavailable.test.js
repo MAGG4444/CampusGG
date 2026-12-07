@@ -30,7 +30,7 @@ test('deleted lobby clears membership and returns to feed; network failure prese
     replace('/src/utils/myContentNavigation.js', moduleUrl("export const myContentReturnTo = () => '/my-content?tab=lobbies';"))
     replace('/src/utils/currentLobby.js', moduleUrl('export const attemptLobbyJoin = async () => ({});'))
     replace('/src/components/notifications/useNotifications.js', moduleUrl('const addNotification = () => {}; export const useNotifications = () => ({ addNotification });'))
-    for (const path of ['/src/components/LobbyChat.jsx', '/src/components/ConfirmationModal.jsx', '/src/components/CurrentLobbyDialog.jsx', '/src/components/InviteFriendsDialog.jsx']) replace(path, moduleUrl('export default function Stub() { return null }'))
+    for (const path of ['/src/components/LobbyChat.jsx', '/src/components/ConfirmationModal.jsx', '/src/components/CurrentLobbyDialog.jsx', '/src/components/InviteFriendsDialog.jsx', '/src/components/EditLobbyDialog.jsx']) replace(path, moduleUrl('export default function Stub() { return null }'))
     source = source.replace('import "/src/pages/LobbyDetail.css";', '')
     const { default: LobbyDetail } = await import(moduleUrl(source))
     globalThis.fetch = async () => ({ ok: false, status: 404 })
