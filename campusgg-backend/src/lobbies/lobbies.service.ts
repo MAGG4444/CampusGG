@@ -507,7 +507,7 @@ export class LobbiesService {
       });
       if (!host) throw new ForbiddenException('Only the current host can edit this lobby.');
       const lobbyName = dto.lobbyName.trim();
-      const details = dto.details.trim();
+      const details = dto.details?.trim();
       if (!lobbyName || !details) throw new BadRequestException('Lobby name and description are required.');
       const game = dto.game?.trim() ? canonicalGameName(dto.game.trim()) : null;
       const neededRoles = (dto.neededRoles ?? []).map(role => {
