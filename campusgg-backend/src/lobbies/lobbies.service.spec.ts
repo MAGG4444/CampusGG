@@ -1,6 +1,8 @@
+import { validate } from 'class-validator';
 import { FindManyOptions, FindOperator, In, Repository } from 'typeorm';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
+import { CreateLobbyDto } from './dto/create-lobby.dto';
 import { LobbiesService } from './lobbies.service';
 import { Lobby, LobbyVisibility } from './lobby.entity';
 import { UsersService } from '../users/users.service';
@@ -132,6 +134,17 @@ describe('LobbiesService', () => {
     expect(manager.create).not.toHaveBeenCalled();
   });
 
+  it.each([undefined, '', '   '])(
+    'accepts a blank or omitted description (%p)',
+    async (details) => {
+      const dto = Object.assign(new CreateLobbyDto(), {
+        lobbyName: 'Test lobby',
+        details,
+      });
+      await expect(validate(dto)).resolves.toEqual([]);
+    },
+  );
+
   it('canonicalizes the game and needed roles on creation', async () => {
     const manager = {
       findOneOrFail: jest.fn().mockResolvedValue({ id: 'user' }),
@@ -153,7 +166,6 @@ describe('LobbiesService', () => {
     await service.create(
       {
         lobbyName: 'Test',
-        details: 'Test',
         game: 'csgo',
         neededRoles: ['support', 'Entry'],
       },
@@ -164,6 +176,7 @@ describe('LobbiesService', () => {
       Lobby,
       expect.objectContaining({
         game: 'CS2',
+        details: '',
         neededRoles: ['Support', 'Entry'],
       }),
     );

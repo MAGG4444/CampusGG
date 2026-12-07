@@ -50,6 +50,14 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.equal(new Set(aliases).size, aliases.length);
   await assert.rejects(migration.down(), /cannot be reverted safely/);
   await new FollowMigration().up(runner);
+  const Replacement = load('database/migrations/replace-it-takes-two-channel', 'ReplaceItTakesTwoChannel1792368018000');
+  const replacement = new Replacement();
+  await replacement.up(runner);
+  await replacement.down(runner);
+  assert.deepEqual(await db.getRepository(Channel).find({ order: { id: 'ASC' } }), firstCatalog);
+  await replacement.up(runner);
+  const DotaMigration = load('database/migrations/rename-dota-channel', 'RenameDotaChannel1792368019000');
+  await new DotaMigration().up(runner);
   await new RankIndexes().up(runner);
   await new RankIndexes().up(runner);
   // Development schema synchronization must not remove migration-owned indexes.
@@ -82,6 +90,8 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.equal((await get('/forum/feed/all?channel=missing')).status, 404);
   const channels = await get('/forum/channels');
   assert.equal(channels.status, 200);
+  assert.ok(!channels.body.some(channel => channel.slug === 'it-takes-two'));
+  assert.equal(channels.body.find(channel => channel.slug === 'stardew-valley').category, 'Farming Sim');
   assert.equal(channels.body.find(channel => channel.slug === 'counter-strike-2').category, 'FPS');
   assert.equal(channels.body.find(channel => channel.slug === 'minecraft').category, 'Sandbox');
   assert.ok(channels.body.every(channel => channel.followerCount === 0));
@@ -234,4 +244,12 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.ok((await get('/forum/channels/valorant/posts?search=Updated%20refresh')).body.posts.some(post => post.id === mutation.body.id));
   assert.equal((await call(`/forum/posts/${mutation.body.id}`, 'DELETE')).status, 200);
   assert.equal((await get('/forum/feed/all?search=Updated%20refresh')).body.total, 0);
+  const dotaPost = await create({ ...input, game: 'Dota' });
+  assert.equal(dotaPost.status, 201);
+  assert.equal(dotaPost.body.game, 'Dota 2');
+  assert.ok((await get('/forum/channels/dota/posts')).body.posts.some(post => post.id === dotaPost.body.id));
+  const farmPost = await create({ ...input, channelSlug: 'stardew-valley' });
+  assert.equal(farmPost.status, 201);
+  assert.equal(farmPost.body.game, 'Stardew Valley');
+  assert.ok((await get('/forum/channels/stardew-valley/posts')).body.posts.some(post => post.id === farmPost.body.id));
 });

@@ -22,6 +22,8 @@ import { AddLobbyInvitations1792368016000 } from './migrations/add-lobby-invitat
 import { AddPlayerFeedback1792368017000 } from './migrations/1792368017000-add-player-feedback';
 
 import { AddProfilePictures1792368018000 } from './migrations/1792368018000-add-profile-pictures';
+import { ReplaceItTakesTwoChannel1792368018000 } from './migrations/replace-it-takes-two-channel';
+import { RenameDotaChannel1792368019000 } from './migrations/rename-dota-channel';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
 
@@ -51,6 +53,8 @@ export default new DataSource({
     AddLobbyInvitations1792368016000,
     AddPlayerFeedback1792368017000,
     AddProfilePictures1792368018000,
+    ReplaceItTakesTwoChannel1792368018000,
+    RenameDotaChannel1792368019000,
   ],
   migrationsTransactionMode: 'all',
 });

@@ -296,7 +296,7 @@ export class LobbiesService {
       const lobby = manager.create(Lobby, {
         lobbyName: createLobbyDto.lobbyName,
         subtitle: createLobbyDto.subtitle ?? null,
-        details: createLobbyDto.details,
+        details: createLobbyDto.details?.trim() ?? '',
         tags: createLobbyDto.tags ?? [],
         game,
         skillLevel: createLobbyDto.skillLevel ?? null,

@@ -30,6 +30,7 @@ function LobbyFeed({ restore, onRemember }) {
 
   // Existing frontend UI state
   const [selectedGame, setSelectedGame] = useState(restore?.selectedGame ?? 'All Games')
+  const [selectedRole, setSelectedRole] = useState(restore?.selectedRole ?? '')
   const [selectedSkill, setSelectedSkill] = useState(restore?.selectedSkill ?? 'Any Skill')
   const [capacity, setCapacity] = useState(restore?.capacity ?? 'any')
   const [visibility, setVisibility] = useState(restore?.visibility ?? 'all')
@@ -126,18 +127,18 @@ function LobbyFeed({ restore, onRemember }) {
   const filteredLobbies = useMemo(() => {
     const matches = filterLobbyFeed(
       lobbies.filter(lobby => lobby.visibility === 'public' || isLobbyJoined(lobby.id)),
-      searchValue, selectedGame, selectedSkill, capacity, visibility,
+      searchValue, selectedGame, selectedSkill, capacity, visibility, selectedRole,
     )
-    const unrestricted = !searchValue.trim() && selectedGame === 'All Games' && selectedSkill === 'Any Skill' && capacity === 'any' && visibility === 'all'
+    const unrestricted = !searchValue.trim() && selectedGame === 'All Games' && selectedSkill === 'Any Skill' && !selectedRole && capacity === 'any' && visibility === 'all'
     if (!unrestricted || !currentId) return matches
     const index = matches.findIndex(lobby => String(lobby.id) === currentId)
     return index > 0 ? [matches[index], ...matches.slice(0, index), ...matches.slice(index + 1)] : matches
-  }, [lobbies, searchValue, selectedGame, selectedSkill, capacity, visibility, isLobbyJoined, currentId])
+  }, [lobbies, searchValue, selectedGame, selectedSkill, capacity, visibility, selectedRole, isLobbyJoined, currentId])
 
   const revealList = useBatchReveal()
   const visibleLobbies = filteredLobbies.slice(0, visibleCount)
   const hasMore = visibleCount < filteredLobbies.length
-  const filterKey = JSON.stringify([searchValue, selectedGame, selectedSkill, capacity, visibility])
+  const filterKey = JSON.stringify([searchValue, selectedGame, selectedSkill, capacity, visibility, selectedRole])
   const joinedRendered = Boolean(currentId && visibleLobbies.some(lobby => String(lobby.id) === currentId))
 
   useLayoutEffect(() => {
@@ -222,7 +223,7 @@ function LobbyFeed({ restore, onRemember }) {
   }, [])
 
   function openLobby(id) {
-    onRemember?.({ scrollY: window.scrollY, lobbies, selectedGame, selectedSkill, capacity,
+    onRemember?.({ scrollY: window.scrollY, lobbies, selectedGame, selectedRole, selectedSkill, capacity,
       visibility, filtersOpen, searchValue, visibleCount })
     navigate(`/lobby/${id}`, { state: { fromLobbyFeed: true } })
   }
@@ -316,12 +317,14 @@ function LobbyFeed({ restore, onRemember }) {
   }
 
   function handleFilterChange(key, value) {
-    const setters = { game: setSelectedGame, skill: setSelectedSkill, capacity: setCapacity, visibility: setVisibility }
+    if (key === 'game' && value !== selectedGame) setSelectedRole('')
+    const setters = { role: setSelectedRole, game: setSelectedGame, skill: setSelectedSkill, capacity: setCapacity, visibility: setVisibility }
     setters[key](value)
     resetResults()
   }
 
   function clearFilters() {
+    setSelectedRole('')
     setSelectedGame('All Games')
     setSelectedSkill('Any Skill')
     setCapacity('any')
@@ -332,8 +335,8 @@ function LobbyFeed({ restore, onRemember }) {
     setSearchValue(value)
     resetResults()
   }
-  const hasConstraints = Boolean(searchValue.trim()) || selectedGame !== 'All Games' || selectedSkill !== 'Any Skill' || capacity !== 'any' || visibility !== 'all'
-  const recommendationsHidden = Boolean(searchValue.trim()) || selectedSkill !== 'Any Skill' || capacity !== 'any' || visibility !== 'all' || Boolean(currentId)
+  const hasConstraints = Boolean(searchValue.trim()) || selectedGame !== 'All Games' || selectedSkill !== 'Any Skill' || Boolean(selectedRole) || capacity !== 'any' || visibility !== 'all'
+  const recommendationsHidden = Boolean(searchValue.trim()) || selectedSkill !== 'Any Skill' || Boolean(selectedRole) || capacity !== 'any' || visibility !== 'all' || Boolean(currentId)
   function clearAllConstraints() {
     setSearchValue('')
     clearFilters()
@@ -370,11 +373,11 @@ function LobbyFeed({ restore, onRemember }) {
       </div>
       <div className={`lobby-feed-layout ${filtersOpen ? 'filters-open' : ''}`}>
       <div className="lobby-filters-column">
-        <LobbyFilters open={filtersOpen} game={selectedGame} skill={selectedSkill} capacity={capacity} visibility={visibility} availableGames={lobbies.filter(lobby => lobby.visibility === 'public' || isLobbyJoined(lobby.id)).map(lobby => lobby.game)} onChange={handleFilterChange} />
+        <LobbyFilters open={filtersOpen} game={selectedGame} role={selectedRole} skill={selectedSkill} capacity={capacity} visibility={visibility} availableGames={lobbies.filter(lobby => lobby.visibility === 'public' || isLobbyJoined(lobby.id)).map(lobby => lobby.game)} onChange={handleFilterChange} />
       </div>
       <div className="lobby-feed-content">
       <div ref={resultsRef} className="lobby-results-anchor" />
-      <ActiveLobbyFilters game={selectedGame} skill={selectedSkill} capacity={capacity} visibility={visibility} onChange={handleFilterChange} onClear={clearFilters} />
+      <ActiveLobbyFilters game={selectedGame} role={selectedRole} skill={selectedSkill} capacity={capacity} visibility={visibility} onChange={handleFilterChange} onClear={clearFilters} />
 
       <RecommendedLobbies
         token={token}

@@ -12,6 +12,7 @@ export const gameRoleOptions = {
 }
 
 const gameAliases = {
+  val: 'Valorant',
   csgo: 'CS2',
   'cs:go': 'CS2',
   'counter-strike 2': 'CS2',
@@ -60,6 +61,7 @@ export function sameGame(a, b) {
 
 export function rolesForGame(game) {
   const canonical = canonicalGameName(game)
+  if (!canonical) return []
   return gameRoleOptions[canonical] ?? genericRoleOptions
 }
 

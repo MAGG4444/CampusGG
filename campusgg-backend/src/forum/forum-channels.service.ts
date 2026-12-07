@@ -5,7 +5,7 @@ import { ForumChannel } from './forum-channel.entity';
 import { ForumChannelFollow } from './forum-channel-follow.entity';
 import { ForumService } from './forum.service';
 
-// Maintained genres keyed by persistent channel ID; unknown channels remain uncategorized.
+// Maintained genres keyed by channel slug; unknown channels remain uncategorized.
 const CHANNEL_CATEGORIES: Readonly<Record<string, string>> = {
   valorant: 'FPS',
   'counter-strike-2': 'FPS',
@@ -14,7 +14,7 @@ const CHANNEL_CATEGORIES: Readonly<Record<string, string>> = {
   dota: 'MOBA',
   minecraft: 'Sandbox',
   'rocket-league': 'Sports',
-  'it-takes-two': 'Co-op',
+  'stardew-valley': 'Farming Sim',
 };
 
 @Injectable()
@@ -45,7 +45,7 @@ export class ForumChannelsService {
       slug,
       name,
       aliases,
-      category: CHANNEL_CATEGORIES[id] ?? null,
+      category: CHANNEL_CATEGORIES[slug] ?? null,
       followerCount: byChannel.get(id) ?? 0,
     }));
   }
