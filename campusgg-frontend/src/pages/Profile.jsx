@@ -5,6 +5,7 @@ import VersionLabel from '../components/VersionLabel.jsx'
 import { useAuth } from '../context/useAuth.js'
 import ProfileEditor, { ProfileLeaveDialog } from '../components/ProfileEditor.jsx'
 import SteamCard from '../components/SteamCard.jsx'
+import RiotDemoCard from '../components/RiotDemoCard.jsx'
 import { useProfileEditor } from '../hooks/useProfileEditor.js'
 import { steamLinkFeedback } from '../utils/steam.js'
 import './Profile.css'
@@ -121,6 +122,7 @@ function ProfileContent({ user }) {
               </section>
 
               <SteamCard token={token} />
+              <RiotDemoCard token={token} />
             </>
           )}
 
