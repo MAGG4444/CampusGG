@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -218,6 +219,16 @@ export class LobbiesController {
   @UseGuards(JwtAuthGuard)
   async getLobbyMembers(@Param('id', ParseUUIDPipe) lobbyId: string) {
     return this.lobbiesService.findMembers(lobbyId);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  async editLobby(
+    @Param('id', ParseUUIDPipe) lobbyId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: CreateLobbyDto,
+  ) {
+    return this.lobbiesService.editLobby(lobbyId, this.getAuthenticatedUserId(request), dto);
   }
 
   @Delete(':id')

@@ -8,6 +8,7 @@ import { useJoinedLobbies } from '../context/useJoinedLobbies.js'
 import { myContentReturnTo } from '../utils/myContentNavigation.js'
 import LobbyChat from '../components/LobbyChat.jsx'
 import InviteFriendsDialog from '../components/InviteFriendsDialog.jsx'
+import EditLobbyDialog from '../components/EditLobbyDialog.jsx'
 import ConfirmationModal from '../components/ConfirmationModal.jsx'
 import CurrentLobbyDialog from '../components/CurrentLobbyDialog.jsx'
 import { attemptLobbyJoin } from '../utils/currentLobby.js'
@@ -42,6 +43,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
   const [confirmationError, setConfirmationError] = useState('')
   const [conflictLobby, setConflictLobby] = useState(null)
@@ -106,6 +108,15 @@ function LobbyDetailContent({ lobbyId, user, token }) {
         }
         currentRoleRef.current = role
         setParticipants(members)
+        // Other members see host edits on the existing polling cadence.
+        const response = await fetch(`${API_URL}/lobbies/${encodeURIComponent(lobbyId)}`, { signal: controller.signal })
+        if (response.ok && active && !leavingRef.current) {
+          const updated = await response.json()
+          if (active && !leavingRef.current) setLobby(current => {
+            if (updated.id !== current?.id || !updated.updatedAt || (current.updatedAt && Date.parse(updated.updatedAt) <= Date.parse(current.updatedAt))) return current
+            return updated
+          })
+        }
       } catch (error) {
         if (active && !leavingRef.current && error.status === 404) {
           addNotification({ type: 'warning', title: 'Lobby closed', message: 'This lobby is no longer available.' })
@@ -245,6 +256,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
       {backButton}
       <h1>{lobby.lobbyName}</h1>
       {isJoined ? <div className="lobby-header-actions"><span className="lobby-status-badge">{isHost ? 'Host' : 'Joined'}</span>
+        {isHost && <button type="button" className="lobby-invite-button" disabled={isSubmitting} onClick={() => setEditOpen(true)}>Edit Lobby</button>}
         <button type="button" className="lobby-leave-toggle" onClick={() => openConfirmation('leave')} disabled={isSubmitting}>{isSubmitting ? 'Processing...' : 'Leave Lobby'}</button></div> :
         <button className="lobby-join-toggle" type="button" onClick={handleJoin}
           disabled={isSubmitting || (token && (isFull || lobby.visibility !== 'public'))}>
@@ -292,6 +304,10 @@ function LobbyDetailContent({ lobbyId, user, token }) {
       confirmLabel={confirmation === 'delete' ? 'Delete Lobby' : !isHost ? 'Leave Lobby' : participants.length > 1 ? 'Transfer & Leave' : 'Leave & Delete'}
       destructive={confirmation === 'delete' || (isHost && participants.length <= 1)} busy={isSubmitting} error={confirmationError}
       onCancel={() => setConfirmation(null)} onConfirm={confirmation === 'delete' ? handleDelete : handleLeave} />}
+    {editOpen && isHost && <EditLobbyDialog lobby={lobby} token={token} memberCount={participants.length} onClose={() => setEditOpen(false)} onSaved={updated => {
+      setLobby(current => ({ ...current, ...updated })); setEditOpen(false)
+      addNotification({ type: 'success', title: 'Lobby updated' })
+    }} />}
     {inviteOpen && isJoined && <InviteFriendsDialog key={lobbyId} lobbyId={lobbyId} lobbyName={lobby.lobbyName} token={token} participants={participants} onClose={() => setInviteOpen(false)} />}
     {conflictLobby && <CurrentLobbyDialog lobby={conflictLobby} onCancel={() => setConflictLobby(null)}
       onView={(id) => { setConflictLobby(null); navigate(`/lobby/${id}`) }} />}

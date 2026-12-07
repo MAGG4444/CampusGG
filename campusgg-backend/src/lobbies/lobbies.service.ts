@@ -496,6 +496,42 @@ export class LobbiesService {
     await manager.remove(LobbyMember, membership);
   }
 
+  async editLobby(lobbyId: string, userId: string, dto: CreateLobbyDto) {
+    return this.lobbiesRepository.manager.transaction(async (manager) => {
+      const lobby = await manager.findOne(Lobby, {
+        where: { id: lobbyId }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!lobby) throw new NotFoundException('Lobby not found');
+      const host = await manager.findOne(LobbyMember, {
+        where: { lobby: { id: lobbyId }, user: { id: userId }, role: LobbyMemberRole.HOST },
+      });
+      if (!host) throw new ForbiddenException('Only the current host can edit this lobby.');
+      const lobbyName = dto.lobbyName.trim();
+      const details = dto.details.trim();
+      if (!lobbyName || !details) throw new BadRequestException('Lobby name and description are required.');
+      const game = dto.game?.trim() ? canonicalGameName(dto.game.trim()) : null;
+      const neededRoles = (dto.neededRoles ?? []).map(role => {
+        const canonical = canonicalRole(game, role);
+        if (!canonical) throw new BadRequestException(`Invalid needed role: ${role}`);
+        return canonical;
+      });
+      const count = await manager.count(LobbyMember, { where: { lobby: { id: lobbyId } } });
+      if (dto.participantLimit != null && dto.participantLimit < count)
+        throw new ConflictException('Maximum players cannot be below the current member count.');
+      const updated = await manager.save(Lobby, Object.assign(lobby, {
+        lobbyName, details, game, neededRoles,
+        subtitle: dto.subtitle?.trim() || null,
+        skillLevel: dto.skillLevel?.trim() || null,
+        tags: [...new Set((dto.tags ?? []).map(tag => tag.trim()).filter(Boolean))],
+        participantLimit: dto.participantLimit ?? null,
+        visibility: dto.visibility ?? lobby.visibility,
+      }));
+      // Do not serialize a full host User entity.
+      const { id, subtitle, tags, skillLevel, participantLimit, visibility, createdAt, updatedAt } = updated;
+      return { id, lobbyName, details, game, neededRoles, subtitle, tags, skillLevel, participantLimit, visibility, createdAt, updatedAt };
+    });
+  }
+
   async deleteLobby(lobbyId: string, userId: string): Promise<void> {
     await this.lobbiesRepository.manager.transaction(async (manager) => {
       const lobby = await manager.findOne(Lobby, {
