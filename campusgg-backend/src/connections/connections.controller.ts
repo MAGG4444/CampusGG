@@ -103,11 +103,13 @@ export class ConnectionsController {
   }
 
   @Patch('accept/:userId')
-  accept(
+  async accept(
     @Req() req: AuthenticatedRequest,
     @Param('userId', ParseUUIDPipe) id: string,
   ) {
-    return this.notifyChange(req.user!.id, id, this.service.accept(req.user!.id, id));
+    const result = await this.notifyChange(req.user!.id, id, this.service.accept(req.user!.id, id));
+    this.events?.publish(req.user!.id, id);
+    return result;
   }
 
   @Delete('decline/:userId')
