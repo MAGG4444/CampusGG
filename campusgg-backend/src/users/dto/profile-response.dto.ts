@@ -6,6 +6,7 @@ export class PublicProfileDto {
   username: string;
   displayName: string;
   bio: string;
+  profilePictureVersion?: string | null;
   gamingProfiles: Array<{
     game: string;
     preferredRoles: string[];
@@ -17,6 +18,7 @@ export class PublicProfileDto {
     this.username = user.username;
     this.displayName = user.displayName;
     this.bio = user.bio ?? '';
+    if (user.profilePictureVersion !== undefined) this.profilePictureVersion = user.profilePictureVersion;
     this.gamingProfiles = (user.gamingProfiles ?? []).map((profile) => ({
       game: profile.game,
       preferredRoles: [...profile.preferredRoles],

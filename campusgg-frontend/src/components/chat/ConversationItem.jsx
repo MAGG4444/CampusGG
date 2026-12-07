@@ -13,6 +13,8 @@ function ConversationItem({ conversation, selected, onSelect }) {
         <ChatAvatar
           name={conversation.username}
           avatar={conversation.avatar}
+        userId={conversation.id}
+        profilePictureVersion={conversation.profilePictureVersion}
           online={conversation.online}
         />
 

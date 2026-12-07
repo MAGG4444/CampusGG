@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Gamepad2, Trash2, UserRound } from 'lucide-react'
 import {
   experienceLevels,
@@ -57,6 +57,78 @@ function SettingsNav({ activeSection, onChange }) {
   )
 }
 
+const AVATAR_SIZE = 128
+const AVATAR_API = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+function AvatarEditor({ editor, user }) {
+  const canvas = useRef(null)
+  const sequence = useRef(0)
+  const [source, setSource] = useState(null)
+  const [crop, setCrop] = useState({ zoom: 1, x: 50, y: 50 })
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const pixels = editor.values.avatarPixels
+  useEffect(() => {
+    if (typeof pixels !== 'string' || !canvas.current) return
+    const raw = Uint8ClampedArray.from(atob(pixels), char => char.charCodeAt(0))
+    canvas.current.getContext('2d').putImageData(new ImageData(raw, AVATAR_SIZE, AVATAR_SIZE), 0, 0)
+  }, [pixels])
+  useEffect(() => () => { sequence.current += 1 }, [])
+  function apply(image, next) {
+    const side = Math.min(image.naturalWidth, image.naturalHeight) / next.zoom
+    const left = (image.naturalWidth - side) * next.x / 100
+    const top = (image.naturalHeight - side) * next.y / 100
+    const target = document.createElement('canvas')
+    target.width = target.height = AVATAR_SIZE
+    const ctx = target.getContext('2d', { willReadFrequently: true })
+    ctx.drawImage(image, left, top, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE)
+    const bytes = ctx.getImageData(0, 0, AVATAR_SIZE, AVATAR_SIZE).data
+    let raw = ''
+    for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192))
+    editor.change('avatarPixels', btoa(raw))
+  }
+  async function choose(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const id = ++sequence.current
+    setError(''); setLoading(false)
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) { setError('Choose a JPEG, PNG or WebP image up to 8 MB.'); return }
+    setLoading(true)
+    const url = URL.createObjectURL(file)
+    try {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      if (id !== sequence.current) return
+      if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 40_000_000) throw new Error('Image is too large.')
+      const next = { zoom: 1, x: 50, y: 50 }
+      apply(image, next); setSource(image); setCrop(next)
+    } catch (err) { if (id === sequence.current) setError(err.message || 'Could not read this image.') }
+    finally { URL.revokeObjectURL(url); if (id === sequence.current) setLoading(false) }
+  }
+  function adjust(field, value) {
+    const next = { ...crop, [field]: Number(value) }
+    setCrop(next); apply(source, next)
+  }
+  const existing = pixels === undefined && user.profilePictureVersion
+  return <div className="profile-avatar-editor profile-span-full">
+    <strong>Profile picture</strong>
+    <div className="profile-avatar-preview">
+      {typeof pixels === 'string' ? <canvas ref={canvas} width={AVATAR_SIZE} height={AVATAR_SIZE} aria-label="Cropped picture preview" /> : existing ? <img src={`${AVATAR_API}/users/${encodeURIComponent(user.id)}/avatar?v=${encodeURIComponent(user.profilePictureVersion)}`} alt="Current profile picture" /> : <span>{(user.displayName || user.username || '?').charAt(0).toUpperCase()}</span>}
+    </div>
+    <label className="profile-edit-field">Choose picture<input type="file" accept="image/jpeg,image/png,image/webp" disabled={editor.isSaving} onChange={choose} /></label>
+    {loading && <p role="status">Preparing image…</p>}
+    {source && <div className="profile-avatar-crop">
+      <label>Zoom<input type="range" min="1" max="3" step="0.05" value={crop.zoom} onChange={event => adjust('zoom', event.target.value)} /></label>
+      <label>Horizontal position<input type="range" min="0" max="100" value={crop.x} onChange={event => adjust('x', event.target.value)} /></label>
+      <label>Vertical position<input type="range" min="0" max="100" value={crop.y} onChange={event => adjust('y', event.target.value)} /></label>
+    </div>}
+    {(existing || typeof pixels === 'string') && <button type="button" className="profile-secondary-button" disabled={editor.isSaving} onClick={() => { sequence.current += 1; setLoading(false); setSource(null); editor.change('avatarPixels', null) }}>Remove picture</button>}
+    {error && <p role="alert" className="profile-error">{error}</p>}
+    <small>Crop or replace your picture, then save your profile to publish changes.</small>
+  </div>
+}
+
 function BasicInfo({ editor, user, firstInput }) {
   const { values, errors, change } = editor
   return (
@@ -66,6 +138,7 @@ function BasicInfo({ editor, user, firstInput }) {
         <h2 id="profile-basic-heading">Basic Info</h2>
       </header>
       <div className="profile-form-grid">
+        <AvatarEditor editor={editor} user={user} />
         <label className="profile-edit-field" htmlFor="profile-displayName">
           Display Name
           <input ref={firstInput} id="profile-displayName"

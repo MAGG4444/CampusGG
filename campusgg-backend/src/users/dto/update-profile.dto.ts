@@ -44,6 +44,12 @@ export class GamingProfileDto {
 }
 
 export class UpdateProfileDto {
+  // Only a fixed-size RGBA pixel buffer is accepted, never executable image data.
+  @ValidateIf((_object, value: unknown) => value !== undefined && value !== null)
+  @IsString()
+  @Length(87384, 87384)
+  avatarPixels?: string | null;
+
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @Transform(trim)
   @IsString()

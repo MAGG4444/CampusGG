@@ -70,6 +70,7 @@ export class ConnectionsService {
       name: user.displayName || user.username,
       displayName: user.displayName || user.username,
       bio: user.bio ?? '',
+      ...(user.profilePictureVersion !== undefined ? { profilePictureVersion: user.profilePictureVersion } : {}),
       ...(relationship === 'friend' && {
         gamingProfiles: (user.gamingProfiles ?? []).map(
           ({ game, preferredRoles, experienceLevel }) => ({

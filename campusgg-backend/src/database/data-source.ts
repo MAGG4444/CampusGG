@@ -21,6 +21,8 @@ import { AddSharedLobbyHistory1792368015000 } from './migrations/add-shared-lobb
 import { AddLobbyInvitations1792368016000 } from './migrations/add-lobby-invitations';
 import { AddPlayerFeedback1792368017000 } from './migrations/1792368017000-add-player-feedback';
 
+import { AddProfilePictures1792368018000 } from './migrations/1792368018000-add-profile-pictures';
+
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
 
 export default new DataSource({
@@ -48,6 +50,7 @@ export default new DataSource({
     AddSharedLobbyHistory1792368015000,
     AddLobbyInvitations1792368016000,
     AddPlayerFeedback1792368017000,
+    AddProfilePictures1792368018000,
   ],
   migrationsTransactionMode: 'all',
 });

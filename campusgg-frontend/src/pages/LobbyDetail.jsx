@@ -283,7 +283,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
           aria-label={`${member.username}, ${member.role === 'host' ? 'Host' : 'Member'}`}
           aria-expanded={selectedId === member.id} aria-controls={selectedId === member.id ? 'lobby-member-info' : undefined}
           onClick={() => setSelectedId((current) => current === member.id ? null : member.id)}>
-          {initials(member.username)}{member.role === 'host' && <Crown className="lobby-avatar-crown" size={14} aria-hidden="true" />}
+          {member.profilePictureVersion ? <img className="lobby-member-picture" src={`${API_URL}/users/${encodeURIComponent(member.id)}/avatar?v=${encodeURIComponent(member.profilePictureVersion)}`} alt="" /> : initials(member.username)}{member.role === 'host' && <Crown className="lobby-avatar-crown" size={14} aria-hidden="true" />}
         </button>)}
           {participants.length > INITIAL_MEMBERS && <button className="lobby-member-more" type="button"
             aria-expanded={expanded} onClick={() => { setExpanded(!expanded); if (expanded) setSelectedId(null) }}>

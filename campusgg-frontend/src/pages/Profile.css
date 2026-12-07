@@ -149,3 +149,9 @@
   .profile-edit-actions, .profile-actions { align-items: stretch; flex-direction: column-reverse; }
   .profile-edit-actions button, .profile-signout { width: 100%; }
 }
+
+.profile-avatar img, .profile-avatar-preview img, .profile-avatar-preview canvas { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.profile-avatar-editor { display: grid; gap: 12px; justify-items: start; }
+.profile-avatar-preview { width: 112px; height: 112px; border-radius: 50%; background: var(--border, #ddd); display: grid; place-items: center; font-size: 2rem; overflow: hidden; }
+.profile-avatar-crop { width: 100%; display: grid; gap: 8px; }
+.profile-avatar-crop label { display: grid; gap: 4px; }

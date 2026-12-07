@@ -135,7 +135,7 @@ function SessionChat({ children, token, userId, onOpenSidebar }) {
   function openConversation(person) {
     onOpenSidebar?.()
     selectConversation(person.id)
-    setNewFriend({ id: person.id, username: person.name || person.displayName || person.username, handle: person.username, details: { bio: person.bio }, messages: [], unreadCount: 0 })
+    setNewFriend({ id: person.id, username: person.name || person.displayName || person.username, handle: person.username, profilePictureVersion: person.profilePictureVersion, details: { bio: person.bio }, messages: [], unreadCount: 0 })
   }
   const messageDraft = drafts[selectedConversationId] || ''
   function setMessageDraft(value) {

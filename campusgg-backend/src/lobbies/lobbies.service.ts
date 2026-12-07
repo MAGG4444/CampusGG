@@ -559,6 +559,7 @@ export class LobbiesService {
     Array<{
       id: string;
       username: string;
+      profilePictureVersion?: string | null;
       role: LobbyMemberRole;
     }>
   > {
@@ -583,6 +584,7 @@ export class LobbiesService {
     return memberships.map((membership) => ({
       id: membership.user.id,
       username: membership.user.username,
+      ...(membership.user.profilePictureVersion !== undefined ? { profilePictureVersion: membership.user.profilePictureVersion } : {}),
       role: membership.role,
     }));
   }
