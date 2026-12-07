@@ -96,6 +96,7 @@ export class DirectMessagesService {
           username: string;
           displayName: string;
           bio: string | null;
+          profilePictureVersion?: string | null;
           messageId: string;
           senderId: string;
           recipientId: string;
@@ -106,7 +107,7 @@ export class DirectMessagesService {
           unreadInvitationIds: string[];
         }>
       >(
-        `SELECT u.id AS "id", u.username, coalesce(nullif(u.display_name, ''), u.username) AS "displayName", u.bio,
+        `SELECT u.id AS "id", u.username, coalesce(nullif(u.display_name, ''), u.username) AS "displayName", u.bio, u.profile_picture_version AS "profilePictureVersion",
         latest.id AS "messageId", latest.sender_id AS "senderId", latest.recipient_id AS "recipientId", latest.content, latest.created_at AS "createdAt", latest.read_at AS "readAt",
         unread.count AS "unreadCount",
         ARRAY(SELECT i.id FROM ${schema}.direct_messages i WHERE i.pair_key = c.pair_key AND i.recipient_id = $1 AND i.read_at IS NULL AND i.invite_lobby_id IS NOT NULL AND i.invite_accepted_at IS NULL AND i.created_at > $2 ORDER BY i.created_at DESC LIMIT 50) AS "unreadInvitationIds"
@@ -126,6 +127,7 @@ export class DirectMessagesService {
             username: row.username,
             displayName: row.displayName,
             bio: row.bio,
+            ...(row.profilePictureVersion !== undefined ? { profilePictureVersion: row.profilePictureVersion } : {}),
           },
           lastMessage: {
             id: row.messageId,

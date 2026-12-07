@@ -80,7 +80,7 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose }) {
       {notice && <p role="status">{notice}</p>}
       {person ? <section className="selected-friend-profile">
         <header className="friend-identity">
-          <ChatAvatar name={person.name} online={presence?.get(id)} size="profile" />
+          <ChatAvatar name={person.name} userId={person.id} profilePictureVersion={person.profilePictureVersion} online={presence?.get(id)} size="profile" />
           <div className="friend-identity-name"><h3>{person.name}</h3><p>@{person.username}</p></div>
           <div className="profile-tools">
             <button type="button" aria-label={feedback ? `Good Player, ${feedback.total} endorsements` : 'Good Player'}

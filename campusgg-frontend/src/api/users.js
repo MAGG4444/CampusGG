@@ -6,13 +6,13 @@ export async function updateUserProfile(values, token, fetchImpl) {
   const options = {
     method: 'PATCH',
     token,
-    body: JSON.stringify(profilePayload(values)),
+    body: JSON.stringify({ ...profilePayload(values), ...(values.avatarPixels !== undefined ? { avatarPixels: values.avatarPixels } : {}) }),
   }
   const data = await request('/users/me', { ...options, fetchImpl })
   if (!data || typeof data.id !== 'string' || !data.id) {
     throw new Error('Invalid profile response from server.')
   }
-  return { id: data.id, ...profilePayload(data) }
+  return { id: data.id, ...profilePayload(data), ...(data.profilePictureVersion !== undefined ? { profilePictureVersion: data.profilePictureVersion } : {}) }
 }
 
 export async function getCurrentUser(token, fetchImpl) {
@@ -27,5 +27,6 @@ export async function getCurrentUser(token, fetchImpl) {
     username: data.username,
     email: data.email,
     ...profilePayload(data),
+    ...(data.profilePictureVersion !== undefined ? { profilePictureVersion: data.profilePictureVersion } : {}),
   }
 }

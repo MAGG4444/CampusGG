@@ -89,3 +89,5 @@
 .lobby-detail-placeholder .lobby-title-placeholder { width: 44%; height: clamp(2.2rem, 4.4vw, 3.3rem); }
 .lobby-detail-placeholder .lobby-action-placeholder { width: 110px; height: 44px; }
 .lobby-detail-placeholder .lobby-chat span + span { margin-top: 12px; }
+
+.lobby-member-picture { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }

@@ -40,7 +40,7 @@ function ProfileContent({ user }) {
         <header className="profile-header">
           <div className="profile-avatar" role="img"
             aria-label={`${profileName}'s profile avatar`}>
-            {avatarInitial}
+            {user.profilePictureVersion ? <img src={`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/users/${encodeURIComponent(user.id)}/avatar?v=${encodeURIComponent(user.profilePictureVersion)}`} alt="" /> : avatarInitial}
           </div>
           <div className="profile-identity">
             <p className="profile-eyebrow">Player Profile</p>

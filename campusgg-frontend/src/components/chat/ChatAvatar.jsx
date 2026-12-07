@@ -1,4 +1,8 @@
-function ChatAvatar({ name, avatar, online, size = 'medium' }) {
+import { useState } from 'react'
+
+function ChatAvatar({ name, avatar, userId, profilePictureVersion, online, size = 'medium' }) {
+  const picture = profilePictureVersion && userId ? `${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/users/${encodeURIComponent(userId)}/avatar?v=${encodeURIComponent(profilePictureVersion)}` : avatar
+  const [failedPicture, setFailedPicture] = useState(null)
   const initials = name
     .split(' ')
     .slice(0, 2)
@@ -8,7 +12,7 @@ function ChatAvatar({ name, avatar, online, size = 'medium' }) {
 
   return (
     <span className={`chat-avatar chat-avatar-${size}`} role={typeof online === 'boolean' ? 'img' : undefined} aria-hidden={typeof online !== 'boolean'} aria-label={online === true ? 'Online' : online === false ? 'Offline' : undefined}>
-      {avatar ? <img src={avatar} alt="" /> : initials}
+      {picture && failedPicture !== picture ? <img src={picture} alt="" onError={() => setFailedPicture(picture)} /> : initials}
       {typeof online === 'boolean' && <span className={online ? 'chat-presence chat-presence-online' : 'chat-presence'} />}
     </span>
   )

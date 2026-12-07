@@ -146,6 +146,6 @@ export function sessionWithProfile(session, response) {
   }
   return {
     ...session,
-    user: { ...session.user, ...profilePayload(response) },
+    user: { ...session.user, ...profilePayload(response), ...(response.profilePictureVersion !== undefined ? { profilePictureVersion: response.profilePictureVersion } : {}) },
   }
 }

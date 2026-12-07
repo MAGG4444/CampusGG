@@ -10,6 +10,8 @@ function ChatHeader({ conversation, onBack, titleId = 'active-conversation-title
       <ChatAvatar
         name={conversation.username}
         avatar={conversation.avatar}
+        userId={conversation.id}
+        profilePictureVersion={conversation.profilePictureVersion}
         online={conversation.online}
         size="large"
       />
