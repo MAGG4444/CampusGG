@@ -15,6 +15,16 @@ export class SteamStatsQueryDto {
   refresh = false;
 }
 
+/** Friend stats are cache-only reads; viewers cannot force a Steam refresh. */
+export class FriendSteamStatsQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  top = 5;
+}
+
 export type SteamStatsStatus =
   | 'NOT_LINKED'
   | 'OK'

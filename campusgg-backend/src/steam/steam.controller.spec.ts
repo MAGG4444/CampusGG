@@ -6,7 +6,10 @@ jest.mock('@nestjs/jwt', () => ({ JwtService: class {} }));
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 import { SteamController } from './steam.controller';
 import type { SteamService } from './steam.service';
-import type { SteamStatsQueryDto } from './dto/steam-stats.dto';
+import type {
+  FriendSteamStatsQueryDto,
+  SteamStatsQueryDto,
+} from './dto/steam-stats.dto';
 
 const USER_ID = 'user-1';
 
@@ -24,6 +27,7 @@ describe('SteamController', () => {
     handleCallback: jest.Mock;
     unlinkSteam: jest.Mock;
     getStats: jest.Mock;
+    getFriendStats: jest.Mock;
   };
   let controller: SteamController;
 
@@ -35,6 +39,7 @@ describe('SteamController', () => {
       handleCallback: jest.fn(),
       unlinkSteam: jest.fn(),
       getStats: jest.fn(),
+      getFriendStats: jest.fn(),
     };
     controller = new SteamController(steamService as unknown as SteamService);
   });
@@ -100,5 +105,32 @@ describe('SteamController', () => {
       controller.stats(anonymousRequest(), { top: 5 } as SteamStatsQueryDto),
     ).toThrow(UnauthorizedException);
     expect(steamService.getStats).not.toHaveBeenCalled();
+  });
+
+  it('passes friend stats requests through for the authenticated viewer', async () => {
+    const targetId = '00000000-0000-4000-8000-000000000002';
+    const query = { top: 5 } as FriendSteamStatsQueryDto;
+    const stats = { status: 'OK' };
+    steamService.getFriendStats.mockResolvedValue(stats);
+
+    await expect(
+      controller.friendStats(authenticatedRequest(), targetId, query),
+    ).resolves.toBe(stats);
+    expect(steamService.getFriendStats).toHaveBeenCalledWith(
+      USER_ID,
+      targetId,
+      query,
+    );
+  });
+
+  it('requires authentication for friend stats', () => {
+    expect(() =>
+      controller.friendStats(
+        anonymousRequest(),
+        '00000000-0000-4000-8000-000000000002',
+        { top: 5 } as FriendSteamStatsQueryDto,
+      ),
+    ).toThrow(UnauthorizedException);
+    expect(steamService.getFriendStats).not.toHaveBeenCalled();
   });
 });

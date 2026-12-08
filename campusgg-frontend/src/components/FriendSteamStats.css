@@ -1,0 +1,153 @@
+.friend-steam {
+  min-width: 0;
+}
+
+.friend-steam-loading {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.friend-steam-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.friend-steam-heading > svg {
+  flex-shrink: 0;
+  color: var(--gold-bright);
+}
+
+.friend-steam-heading h4 {
+  margin: 0;
+  color: var(--gold-soft);
+  font-size: 0.9rem;
+}
+
+.friend-steam-profile {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--gold-bright);
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.friend-steam-profile:hover {
+  text-decoration: underline;
+}
+
+.friend-steam-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.friend-steam-highlight {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(5, 15, 28, 0.42);
+}
+
+.friend-steam-highlight > img,
+.friend-steam-highlight > .friend-steam-game-icon {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+}
+
+.friend-steam-highlight > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.friend-steam-highlight strong {
+  overflow: hidden;
+  color: var(--gold-bright);
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-steam-highlight small {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.friend-steam h5 {
+  margin: 0 0 8px;
+  color: var(--text-soft);
+  font-size: 0.7rem;
+  font-weight: 850;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.friend-steam-games {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.friend-steam-games li {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(5, 15, 28, 0.32);
+}
+
+.friend-steam-games img,
+.friend-steam-game-icon {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
+
+.friend-steam-game-icon {
+  display: grid;
+  place-items: center;
+  background: rgba(213, 178, 82, 0.1);
+  color: var(--gold-bright);
+}
+
+.friend-steam-game-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-steam-game-time {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.friend-steam-meta {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+}

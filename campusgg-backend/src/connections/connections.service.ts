@@ -130,6 +130,18 @@ export class ConnectionsService {
     return { userId: target.id, relationship: relationshipFor(viewerId, row) };
   }
 
+  /** Gate friend-only data behind an accepted connection in either direction. */
+  async assertFriends(viewerId: string, targetId: string): Promise<void> {
+    const viewer = await this.requireViewer(viewerId);
+    const row = await this.connections.findOneBy({
+      pairKey: connectionPairKey(viewer, targetId),
+    });
+
+    if (relationshipFor(viewer, row) !== 'friend') {
+      throw new ForbiddenException('Only accepted friends can access this.');
+    }
+  }
+
   async request(viewer: string, targetId: string) {
     const viewerId = await this.requireViewer(viewer);
     const target = await this.requireTarget(viewerId, targetId);

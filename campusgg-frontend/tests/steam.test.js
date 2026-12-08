@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  getFriendSteamStats,
   getSteamLinkUrl,
   getSteamStats,
   unlinkSteamAccount,
@@ -122,6 +123,40 @@ test('stats API defaults to ten games without forcing a refresh', async () => {
   await assert.rejects(getSteamStats(''), /sign in/i)
   await assert.rejects(
     getSteamStats('token', {
+      fetchImpl: async () => jsonResponse({}),
+    }),
+    /Invalid Steam stats response/,
+  )
+})
+
+test('friend stats API encodes the user id and sends auth', async () => {
+  let requested
+
+  const result = await getFriendSteamStats(
+    'secret-token',
+    '4f6c0c1e-2f54-4a2f-9a9f-123456789abc',
+    {
+      top: 5,
+      fetchImpl: async (input, options) => {
+        requested = { input, options }
+        return jsonResponse({ status: 'OK', topGames: [] })
+      },
+    },
+  )
+
+  const url = new URL(requested.input)
+  assert.equal(
+    url.pathname,
+    '/steam/friends/4f6c0c1e-2f54-4a2f-9a9f-123456789abc/stats',
+  )
+  assert.equal(url.searchParams.get('top'), '5')
+  assert.equal(requested.options.headers.Authorization, 'Bearer secret-token')
+  assert.deepEqual(result, { status: 'OK', topGames: [] })
+
+  await assert.rejects(getFriendSteamStats('', 'friend-id'), /sign in/i)
+  await assert.rejects(getFriendSteamStats('token', ''), /friend is required/i)
+  await assert.rejects(
+    getFriendSteamStats('token', 'friend-id', {
       fetchImpl: async () => jsonResponse({}),
     }),
     /Invalid Steam stats response/,
