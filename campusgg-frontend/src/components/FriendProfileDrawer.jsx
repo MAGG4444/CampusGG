@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import ChatAvatar from './chat/ChatAvatar.jsx'
+import FriendSteamStats from './FriendSteamStats.jsx'
 
-export default function FriendProfileDrawer({ open, person, onClose, onRemove, returnFocusRef, narrow }) {
+export default function FriendProfileDrawer({ open, person, onClose, onRemove, returnFocusRef, narrow, token }) {
   const closeRef = useRef(null)
   useEffect(() => {
     if (!open) return undefined
@@ -20,6 +21,7 @@ export default function FriendProfileDrawer({ open, person, onClose, onRemove, r
       {typeof person.online === 'boolean' && <p className="friend-profile-status">{person.online ? 'Online' : 'Offline'}</p>}
       {person.bio && <section><h4>About</h4><p>{person.bio}</p></section>}
       {(Array.isArray(person.game) ? person.game.length > 0 : Boolean(person.game)) && <section><h4>Favorite Games</h4><p>{Array.isArray(person.game) ? person.game.join(', ') : person.game}</p></section>}
+      {open && person.id && <FriendSteamStats key={person.id} token={token} userId={person.id} />}
       {person.sharedLobby && <section><h4>Shared Lobbies</h4><p>{person.sharedLobby}</p></section>}
       {onRemove && <div className="connection-actions"><button type="button" onClick={onRemove}>Remove Friend</button></div>}
     </div>

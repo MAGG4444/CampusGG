@@ -1,10 +1,11 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Repository } from 'typeorm';
 
 // @nestjs/jwt is ESM-only; the service under test never calls it directly.
 jest.mock('@nestjs/jwt', () => ({ JwtService: class {} }));
 
+import type { ConnectionsService } from '../connections/connections.service';
 import type { RedisService } from '../redis/redis.service';
 import type { User } from '../users/user.entity';
 import { SteamApiError } from './steam-api.error';
@@ -14,14 +15,18 @@ import type { SteamOpenIdService } from './steam-openid.service';
 import { SteamService } from './steam.service';
 import type {
   CachedSteamStats,
+  FriendSteamStatsQueryDto,
   SteamGameDto,
   SteamStatsQueryDto,
   SteamStatsSnapshot,
 } from './dto/steam-stats.dto';
 
 const USER_ID = 'user-1';
+const FRIEND_ID = 'user-2';
 const STEAM_ID = '76561198000000000';
+const FRIEND_STEAM_ID = '76561198000000001';
 const CACHE_KEY = `steam:stats:${USER_ID}`;
+const FRIEND_CACHE_KEY = `steam:stats:${FRIEND_ID}`;
 const FRONTEND_URL = 'http://localhost:5173';
 
 function game(
@@ -75,6 +80,7 @@ describe('SteamService', () => {
     trySet: jest.Mock;
     tryDelete: jest.Mock;
   };
+  let connectionsService: { assertFriends: jest.Mock };
   let service: SteamService;
 
   const linkedUser = (overrides: Record<string, unknown> = {}) => ({
@@ -101,6 +107,9 @@ describe('SteamService', () => {
       trySet: jest.fn().mockResolvedValue(undefined),
       tryDelete: jest.fn().mockResolvedValue(undefined),
     };
+    connectionsService = {
+      assertFriends: jest.fn().mockResolvedValue(undefined),
+    };
 
     service = new SteamService(
       usersRepository as unknown as Repository<User>,
@@ -108,6 +117,7 @@ describe('SteamService', () => {
       steamApiService as unknown as SteamApiService,
       redisService as unknown as RedisService,
       new ConfigService({ FRONTEND_BASE_URL: `${FRONTEND_URL}/` }),
+      connectionsService as unknown as ConnectionsService,
     );
   });
 
@@ -414,6 +424,169 @@ describe('SteamService', () => {
       const result = await service.getStats(USER_ID, query({ top: 0 }));
 
       expect(result.topGames).toHaveLength(1);
+    });
+  });
+
+  describe('getFriendStats', () => {
+    const friend = () => ({
+      id: FRIEND_ID,
+      steamId: FRIEND_STEAM_ID,
+      steamLinkedAt: new Date('2026-01-02T03:04:05.000Z'),
+    });
+    const friendQuery = (
+      overrides: Partial<FriendSteamStatsQueryDto> = {},
+    ): FriendSteamStatsQueryDto =>
+      ({ top: 5, ...overrides }) as FriendSteamStatsQueryDto;
+
+    it('rejects viewers who are not accepted friends', async () => {
+      usersRepository.findOne.mockResolvedValue(friend());
+      connectionsService.assertFriends.mockRejectedValue(
+        new ForbiddenException(),
+      );
+
+      await expect(
+        service.getFriendStats(USER_ID, FRIEND_ID, friendQuery()),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(connectionsService.assertFriends).toHaveBeenCalledWith(
+        USER_ID,
+        FRIEND_ID,
+      );
+      expect(redisService.tryGet).not.toHaveBeenCalled();
+      expect(steamApiService.getOwnedGames).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException for an unknown user', async () => {
+      usersRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.getFriendStats(USER_ID, FRIEND_ID, friendQuery()),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(connectionsService.assertFriends).toHaveBeenCalledWith(
+        USER_ID,
+        FRIEND_ID,
+      );
+    });
+
+    it('returns NOT_LINKED when the friend has no Steam account', async () => {
+      usersRepository.findOne.mockResolvedValue({
+        id: FRIEND_ID,
+        steamId: null,
+      });
+
+      await expect(
+        service.getFriendStats(USER_ID, FRIEND_ID, friendQuery()),
+      ).resolves.toEqual({ status: 'NOT_LINKED' });
+
+      expect(connectionsService.assertFriends).toHaveBeenCalledWith(
+        USER_ID,
+        FRIEND_ID,
+      );
+      expect(redisService.tryGet).not.toHaveBeenCalled();
+      expect(steamApiService.getOwnedGames).not.toHaveBeenCalled();
+    });
+
+    it('returns cached friend stats without exposing account metadata', async () => {
+      usersRepository.findOne.mockResolvedValue(friend());
+      const cached: CachedSteamStats = {
+        ...snapshot({
+          topGames: [game(730, 7260), game(570, 120), game(440, 60)],
+        }),
+        fetchedAt: '2026-02-03T04:05:06.000Z',
+      };
+      redisService.tryGet.mockResolvedValue(JSON.stringify(cached));
+
+      const result = await service.getFriendStats(
+        USER_ID,
+        FRIEND_ID,
+        friendQuery({ top: 2 }),
+      );
+
+      expect(result).toMatchObject({
+        status: 'OK',
+        profileUrl: `https://steamcommunity.com/profiles/${FRIEND_STEAM_ID}`,
+        fetchedAt: cached.fetchedAt,
+        cached: true,
+        gameCount: 2,
+      });
+      expect(result).not.toHaveProperty('steamId');
+      expect(result).not.toHaveProperty('linkedAt');
+      expect(result.topGames).toHaveLength(2);
+      expect(steamApiService.getOwnedGames).not.toHaveBeenCalled();
+      expect(redisService.trySet).not.toHaveBeenCalled();
+    });
+
+    it('fetches and caches a friend cache miss without writing user fields', async () => {
+      usersRepository.findOne.mockResolvedValue(friend());
+      steamApiService.getOwnedGames.mockResolvedValue(snapshot());
+
+      const result = await service.getFriendStats(
+        USER_ID,
+        FRIEND_ID,
+        friendQuery(),
+      );
+
+      expect(steamApiService.getOwnedGames).toHaveBeenCalledWith(
+        FRIEND_STEAM_ID,
+      );
+      expect(redisService.trySet).toHaveBeenCalledWith(
+        FRIEND_CACHE_KEY,
+        expect.any(String),
+        2700,
+      );
+      expect(usersRepository.update).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        status: 'OK',
+        cached: false,
+      });
+    });
+
+    it('caches private friend stats briefly', async () => {
+      usersRepository.findOne.mockResolvedValue(friend());
+      steamApiService.getOwnedGames.mockResolvedValue(
+        snapshot({
+          status: 'PRIVATE_OR_EMPTY',
+          gameCount: null,
+          topGames: [],
+          cs2: null,
+          dota2: null,
+        }),
+      );
+
+      const result = await service.getFriendStats(
+        USER_ID,
+        FRIEND_ID,
+        friendQuery(),
+      );
+
+      expect(redisService.trySet).toHaveBeenCalledWith(
+        FRIEND_CACHE_KEY,
+        expect.any(String),
+        300,
+      );
+      expect(result.status).toBe('PRIVATE_OR_EMPTY');
+      expect(usersRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('returns UNAVAILABLE when Steam fails', async () => {
+      usersRepository.findOne.mockResolvedValue(friend());
+      steamApiService.getOwnedGames.mockRejectedValue(
+        new SteamApiError('Steam is temporarily unavailable'),
+      );
+
+      const result = await service.getFriendStats(
+        USER_ID,
+        FRIEND_ID,
+        friendQuery(),
+      );
+
+      expect(result).toMatchObject({
+        status: 'UNAVAILABLE',
+        profileUrl: `https://steamcommunity.com/profiles/${FRIEND_STEAM_ID}`,
+        cached: false,
+        message: expect.stringContaining('temporarily unavailable') as string,
+      });
+      expect(redisService.trySet).not.toHaveBeenCalled();
     });
   });
 });

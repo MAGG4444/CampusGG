@@ -3,6 +3,8 @@ import {
   Delete,
   Get,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Query,
   Redirect,
   Req,
@@ -13,7 +15,10 @@ import {
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
-import { SteamStatsQueryDto } from './dto/steam-stats.dto';
+import {
+  FriendSteamStatsQueryDto,
+  SteamStatsQueryDto,
+} from './dto/steam-stats.dto';
 import type { SteamCallbackQuery } from './steam-openid.service';
 import { SteamService } from './steam.service';
 
@@ -56,6 +61,28 @@ export class SteamController {
     query: SteamStatsQueryDto,
   ) {
     return this.steamService.getStats(this.userId(request), query);
+  }
+
+  @Get('friends/:userId/stats')
+  @UseGuards(JwtAuthGuard)
+  friendStats(
+    @Req() request: AuthenticatedRequest,
+    @Param('userId', ParseUUIDPipe) targetUserId: string,
+    @Query(
+      new ValidationPipe({
+        expectedType: FriendSteamStatsQueryDto,
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    query: FriendSteamStatsQueryDto,
+  ) {
+    return this.steamService.getFriendStats(
+      this.userId(request),
+      targetUserId,
+      query,
+    );
   }
 
   private userId(request: AuthenticatedRequest): string {

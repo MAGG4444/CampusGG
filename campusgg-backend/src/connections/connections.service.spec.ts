@@ -202,6 +202,23 @@ describe('ConnectionsService', () => {
     });
   });
 
+  it('only asserts accepted friendships in either direction', async () => {
+    await expect(service.assertFriends(A, B)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await service.request(A, B);
+    await expect(service.assertFriends(A, B)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await service.accept(B, A);
+    await expect(service.assertFriends(A, B)).resolves.toBeUndefined();
+    await expect(service.assertFriends(B, A)).resolves.toBeUndefined();
+    await service.remove(A, B);
+    await expect(service.assertFriends(A, B)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
   it('rejects duplicates in both directions and existing friendships', async () => {
     await service.request(A, B);
     await expect(service.request(A, B)).rejects.toThrow(ConflictException);

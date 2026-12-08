@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { ConnectionsService } from '../connections/connections.service';
 import { RedisService } from '../redis/redis.service';
 import { User } from '../users/user.entity';
 import { SteamApiService } from './steam-api.service';
@@ -13,6 +14,7 @@ import {
 import { SteamLinkError } from './steam-link.error';
 import type {
   CachedSteamStats,
+  FriendSteamStatsQueryDto,
   SteamStatsQueryDto,
   SteamStatsResponse,
 } from './dto/steam-stats.dto';
@@ -32,6 +34,7 @@ export class SteamService {
     private readonly steamApiService: SteamApiService,
     private readonly redisService: RedisService,
     private readonly configService: ConfigService,
+    private readonly connectionsService: ConnectionsService,
   ) {
     const configured = this.configService
       .get<string>('FRONTEND_BASE_URL')
@@ -176,6 +179,71 @@ export class SteamService {
     }
   }
 
+  /**
+   * Read-only view of a friend's Steam playtime. The owner's sync endpoint is
+   * the only place allowed to force a refresh or persist snapshot fields.
+   */
+  async getFriendStats(
+    viewerId: string,
+    targetUserId: string,
+    query: FriendSteamStatsQueryDto,
+  ): Promise<SteamStatsResponse> {
+    await this.connectionsService.assertFriends(viewerId, targetUserId);
+
+    const target = await this.usersRepository.findOne({
+      where: { id: targetUserId },
+    });
+
+    if (!target) {
+      throw new NotFoundException('User not found');
+    }
+
+    const steamId = target.steamId;
+
+    if (!steamId) {
+      return { status: 'NOT_LINKED' };
+    }
+
+    const cacheKey = this.statsKey(target.id);
+    const top = this.clampTop(query.top);
+    const cached = await this.readCache(cacheKey);
+
+    if (cached) {
+      return this.toFriendResponse(steamId, cached, true, top);
+    }
+
+    try {
+      const snapshot = await this.steamApiService.getOwnedGames(steamId);
+      const next: CachedSteamStats = {
+        ...snapshot,
+        fetchedAt: new Date().toISOString(),
+      };
+
+      await this.redisService.trySet(
+        cacheKey,
+        JSON.stringify(next),
+        snapshot.status === 'OK'
+          ? STATS_TTL_SECONDS
+          : PRIVATE_STATS_TTL_SECONDS,
+      );
+
+      return this.toFriendResponse(steamId, next, false, top);
+    } catch (error) {
+      this.logger.error(
+        `Steam friend stats fetch failed for user ${target.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+
+      return {
+        status: 'UNAVAILABLE',
+        profileUrl: this.profileUrl(steamId),
+        cached: false,
+        message: 'Steam is temporarily unavailable. Please try again shortly.',
+      };
+    }
+  }
+
   private async linkSteamAccount(
     userId: string,
     steamId: string,
@@ -275,6 +343,24 @@ export class SteamService {
     }
 
     return response;
+  }
+
+  private toFriendResponse(
+    steamId: string,
+    cached: CachedSteamStats,
+    fromCache: boolean,
+    top: number,
+  ): SteamStatsResponse {
+    return {
+      status: cached.status,
+      profileUrl: this.profileUrl(steamId),
+      fetchedAt: cached.fetchedAt,
+      cached: fromCache,
+      gameCount: cached.gameCount,
+      topGames: cached.topGames.slice(0, top),
+      cs2: cached.cs2,
+      dota2: cached.dota2,
+    };
   }
 
   private clampTop(value: number): number {
