@@ -42,8 +42,14 @@ describe('ConnectionsService', () => {
   let rows: Connection[];
   let people: User[];
   let insert: jest.Mock;
-  let insertGreeting: jest.Mock;
-  let update: jest.Mock;
+  let insertGreeting: jest.Mock<
+    Promise<object>,
+    [unknown, Partial<DirectMessage>]
+  >;
+  let update: jest.Mock<
+    Promise<{ affected: number }>,
+    [Partial<Connection>, Partial<Connection>]
+  >;
   let remove: jest.Mock<Promise<{ affected: number }>, [Partial<Connection>]>;
   let queryBuilder: {
     where: jest.Mock;
@@ -56,7 +62,9 @@ describe('ConnectionsService', () => {
 
   beforeEach(async () => {
     rows = [];
-    insertGreeting = jest.fn().mockResolvedValue({});
+    insertGreeting = jest
+      .fn<Promise<object>, [unknown, Partial<DirectMessage>]>()
+      .mockResolvedValue({});
     people = [
       person(A, 'alpha'),
       person(B, 'beta'),
@@ -84,7 +92,10 @@ describe('ConnectionsService', () => {
       return Promise.resolve({});
     });
     update = jest
-      .fn()
+      .fn<
+        Promise<{ affected: number }>,
+        [Partial<Connection>, Partial<Connection>]
+      >()
       .mockImplementation(
         (filter: Partial<Connection>, data: Partial<Connection>) => {
           const row = rows.find((r) => matches(r, filter));
@@ -137,8 +148,13 @@ describe('ConnectionsService', () => {
             manager: {
               transaction: (work: (manager: unknown) => Promise<unknown>) =>
                 work({
-                  update: (_entity: unknown, where: Partial<Connection>, values: Partial<Connection>) => update(where, values),
-                  insert: (entity: unknown, values: Partial<DirectMessage>) => insertGreeting(entity, values),
+                  update: (
+                    _entity: unknown,
+                    where: Partial<Connection>,
+                    values: Partial<Connection>,
+                  ) => update(where, values),
+                  insert: (entity: unknown, values: Partial<DirectMessage>) =>
+                    insertGreeting(entity, values),
                   delete: (entity: unknown, where: Partial<Connection>) =>
                     entity === Connection
                       ? remove(where)
@@ -225,8 +241,11 @@ describe('ConnectionsService', () => {
     expect(insertGreeting).not.toHaveBeenCalled();
     await service.accept(B, A);
     expect(insertGreeting).toHaveBeenCalledWith(DirectMessage, {
-      senderId: B, recipientId: A, pairKey: connectionPairKey(A, B),
-      content: 'Hey! Thanks for connecting on CampusGG!', readAt: null,
+      senderId: B,
+      recipientId: A,
+      pairKey: connectionPairKey(A, B),
+      content: 'Hey! Thanks for connecting on CampusGG!',
+      readAt: null,
     });
     await expect(service.accept(B, A)).rejects.toThrow(NotFoundException);
     expect(insertGreeting).toHaveBeenCalledTimes(1);
