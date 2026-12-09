@@ -750,7 +750,7 @@ function PostDetailContent({ postId, token, user }) {
   return (
     <div {...friendsPress} className={wrapperClass}>
       <DraftNavigationDialog blocker={confirmCancelReply ? { state: 'blocked', reset: () => setConfirmCancelReply(null), proceed: () => { finishReplyEdit(confirmCancelReply); setConfirmCancelReply(null) } } : confirmCancelEdit ? { state: 'blocked', reset: () => setConfirmCancelEdit(false), proceed: () => { setConfirmCancelEdit(false); setIsEditingPost(false); setFeedback('') } } : editBlocker} title="Discard changes?" description="You have unsaved changes. Are you sure you want to leave without saving?" stayLabel="Keep Editing" leaveLabel="Discard Changes" />
-      <div key="detail" className="post-detail-top">
+      <div key="detail" className="post-detail-top post-detail-top-loaded">
       <button
         className="post-back-button"
         ref={backButtonRef}
@@ -773,7 +773,7 @@ function PostDetailContent({ postId, token, user }) {
           {isEditingPost ? <input className="post-edit-title" form="post-edit-form" aria-label="Post title" value={editTitle} maxLength={120} onChange={event => setEditTitle(event.target.value)} /> : <h1>{post.title}</h1>}
           <p className="post-meta">{authorName}{postTime && ` · ${postTime}`}</p>
         </div>
-        <div hidden={isEditingPost}><PostFollowButton postId={post.id} className="post-toolbar-button" /></div>
+        <div className="post-header-follow" hidden={isEditingPost}><PostFollowButton postId={post.id} className="post-toolbar-button" /></div>
         {isEditingPost && <span className="post-edit-status">Editing</span>}
       </section>
 

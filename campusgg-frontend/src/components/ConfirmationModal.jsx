@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle } from 'lucide-react'
 import './ConfirmationModal.css'
 
-export default function ConfirmationModal({ title, message, confirmLabel, cancelLabel = 'Cancel', destructive, busy, error, onCancel, onConfirm, returnFocus }) {
+export default function ConfirmationModal({ title, message, confirmLabel, cancelLabel = 'Cancel', destructive, busy, error, onCancel, onConfirm, returnFocus, secondaryAction }) {
   const dialogRef = useRef(null)
   const cancelRef = useRef(null)
   const returnFocusRef = useRef(returnFocus)
@@ -34,18 +34,28 @@ export default function ConfirmationModal({ title, message, confirmLabel, cancel
     }
   }
 
+  const cancelButton = (
+    <button ref={cancelRef} type="button" className="confirmation-modal-cancel" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
+  )
+
   return createPortal(
-    <dialog ref={dialogRef} className="confirmation-modal" role="alertdialog" aria-modal="true"
+    <dialog ref={dialogRef} className={secondaryAction ? 'confirmation-modal confirmation-modal-with-choice' : 'confirmation-modal'} role="alertdialog" aria-modal="true"
       aria-labelledby={titleId} aria-describedby={descriptionId} onKeyDown={handleKeyDown}
       onCancel={(event) => { event.preventDefault(); if (!busy) onCancel() }}>
-      <span className={`confirmation-modal-icon ${destructive ? 'confirmation-modal-icon-danger' : ''}`}><AlertTriangle size={22} aria-hidden="true" /></span>
-      <h2 id={titleId}>{title}</h2>
+      <div className="confirmation-modal-heading">
+        <span className={`confirmation-modal-icon ${destructive ? 'confirmation-modal-icon-danger' : ''}`}><AlertTriangle size={22} aria-hidden="true" /></span>
+        <h2 id={titleId}>{title}</h2>
+      </div>
       <p id={descriptionId}>{message}</p>
       {error && <p className="confirmation-modal-error" role="alert">{error}</p>}
       <div className="confirmation-modal-actions">
-        <button ref={cancelRef} type="button" className="confirmation-modal-cancel" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
+        {!secondaryAction && cancelButton}
+        {secondaryAction && (
+          <button type="button" className="confirmation-modal-secondary" disabled={busy} onClick={secondaryAction.onClick}>{secondaryAction.label}</button>
+        )}
         <button type="button" className={`confirmation-modal-confirm ${destructive ? 'confirmation-modal-danger' : ''}`}
           disabled={busy} onClick={onConfirm}>{busy ? 'Processing...' : confirmLabel}</button>
+        {secondaryAction && cancelButton}
       </div>
     </dialog>, document.body,
   )

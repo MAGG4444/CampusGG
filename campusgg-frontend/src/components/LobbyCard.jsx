@@ -1,9 +1,11 @@
 import { Users } from 'lucide-react'
+import ChannelLogo from './ChannelLogo.jsx'
 import { formatLobbyCapacity } from '../utils/lobbyFeedSync.js'
 
 function LobbyCard({ id, lobbyName, userName, details, game, skillLevel, memberCount, participantLimit, visibility, isJoined, isJoining, onJoin, cardRef, reasons = [] }) {
   const full = Number.isInteger(memberCount) && Number.isInteger(participantLimit) && memberCount >= participantLimit
   const unavailable = !isJoined && (isJoining || full || visibility === 'private' || visibility === 'friends')
+  const gameBadge = <span className="lobby-game-badge">{game || 'Unspecified'}</span>
   function moveGlow(event) {
     const rect = event.currentTarget.getBoundingClientRect()
     event.currentTarget.style.setProperty('--glow-x', `${event.clientX - rect.left}px`)
@@ -12,7 +14,7 @@ function LobbyCard({ id, lobbyName, userName, details, game, skillLevel, memberC
   return <article data-reveal-id={id} ref={cardRef} className={`lobby-card${isJoined ? ' lobby-card-joined' : ''}`} onPointerMove={moveGlow}>
     <div className="lobby-card-heading">
       <h2 className="lobby-card-title">{lobbyName}</h2>
-      <span className="lobby-game-badge">{game || 'Unspecified'}</span>
+      <ChannelLogo game={game} size="lobby" fallback={gameBadge} />
     </div>
     <div className="lobby-card-secondary">
       <p className="lobby-card-host">{userName} · {skillLevel || 'Any skill'}</p>

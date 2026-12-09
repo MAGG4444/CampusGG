@@ -1,19 +1,19 @@
-// Scope the bypass to our synchronous save/delete URL replacement, never a later navigation.
+// Scope the bypass to navigation immediately after saving or deleting a draft.
 export function createDraftNavigationGuard() {
-  let replacingDraftUrl = false
+  let bypass = false
   return {
     shouldBlock(dirty, published, { currentLocation, nextLocation }) {
-      return dirty && !published && !replacingDraftUrl && (
+      return dirty && !published && !bypass && (
         currentLocation.pathname !== nextLocation.pathname
         || currentLocation.search !== nextLocation.search
       )
     },
-    replaceDraftUrl(replace) {
-      replacingDraftUrl = true
+    allowDraftNavigation(navigate) {
+      bypass = true
       try {
-        return replace()
+        return navigate()
       } finally {
-        replacingDraftUrl = false
+        bypass = false
       }
     },
   }

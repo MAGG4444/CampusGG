@@ -55,7 +55,7 @@ test('channel direct route handles loading and invalid channels', async () => {
         assert.equal(sticky.findAllByProps({ className: 'forum-table-header' }).length, 1)
         const toolbar = renderer.root.findByType('header')
         const controlOrder = toolbar.findAll(node => node.type === 'input' || node.type === 'button').map(node => node.type === 'input' ? 'search' : node.children.join(''))
-        assert.deepEqual(controlOrder, ['Newest', 'search', '+ Create Post'])
+        assert.deepEqual(controlOrder, ['search', 'Newest', '+ Create Post'])
         const feedUrl = () => renderer.root.findAllByType('div').find(item => item.props['data-url']).props['data-url']
         assert.match(feedUrl(), /sort=new/)
         await act(async () => renderer.root.findByType('input').props.onChange({ target: { value: 'hello' } }))

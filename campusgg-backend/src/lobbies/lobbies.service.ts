@@ -24,7 +24,7 @@ import {
   LOBBY_STALE_HOURS,
   MAX_RECOMMENDATION_CANDIDATES,
 } from '../recommendations/recommendation.config';
-import { CreateLobbyDto } from './dto/create-lobby.dto';
+import type { CreateLobbyDto, PublishLobbyDto } from './dto/create-lobby.dto';
 import type { SwitchLobbyDto } from './dto/switch-lobby.dto';
 import { SearchLobbiesDto } from './dto/search-lobbies.dto';
 import { Lobby, LobbyVisibility } from './lobby.entity';
@@ -262,7 +262,7 @@ export class LobbiesService {
   // ============================================================
 
   async create(
-    createLobbyDto: CreateLobbyDto,
+    createLobbyDto: PublishLobbyDto,
     hostUserId: string,
   ): Promise<Lobby> {
     // Verify that the hosting user exists
@@ -285,12 +285,35 @@ export class LobbiesService {
         where: { id: hostUserId },
         lock: { mode: 'pessimistic_write' },
       });
-      if (
-        await manager.findOne(LobbyMember, {
-          where: { user: { id: hostUserId } },
-        })
-      ) {
-        throw new ConflictException('You already belong to an active lobby.');
+      const { confirmation } = createLobbyDto;
+      const existing = await manager.findOne(LobbyMember, {
+        where: { user: { id: hostUserId } },
+        relations: { lobby: true },
+      });
+      const current = existing
+        ? await manager.findOne(Lobby, {
+            where: { id: existing.lobby.id },
+            lock: { mode: 'pessimistic_write' },
+          })
+        : null;
+      // A leave or host transfer can finish while waiting for the lobby lock.
+      const membership = current
+        ? await manager.findOne(LobbyMember, {
+            where: { lobby: { id: current.id }, user: { id: hostUserId } },
+          })
+        : null;
+      if (current && membership) {
+        await this.switchMembership(
+          manager,
+          current,
+          membership,
+          confirmation,
+        );
+      } else if (confirmation) {
+        throw new ConflictException({
+          code: 'LOBBY_MEMBERSHIP_CHANGED',
+          message: 'You are no longer in that lobby. Select Create Lobby to continue.',
+        });
       }
       // Construct the lobby entity
       const lobby = manager.create(Lobby, {
@@ -428,16 +451,13 @@ export class LobbiesService {
       }
 
       if (existingMembership) {
-        const current = existingMembership.lobby;
-        const consequence = existingMembership.role !== LobbyMemberRole.HOST ? 'leave'
-          : await manager.count(LobbyMember, { where: { lobby: { id: current.id } } }) > 1 ? 'transfer' : 'close';
-        if (confirmation?.currentLobbyId !== current.id || confirmation.consequence !== consequence) {
-          throw new ConflictException({
-            message: 'You already belong to an active lobby.',
-            confirmation: { currentLobbyId: current.id, currentLobbyName: current.lobbyName, destinationName: lobby.lobbyName, consequence },
-          });
-        }
-        await this.leaveMembership(manager, current, existingMembership);
+        await this.switchMembership(
+          manager,
+          existingMembership.lobby,
+          existingMembership,
+          confirmation,
+          lobby.lobbyName,
+        );
       }
 
       // Create the new membership
@@ -490,6 +510,47 @@ export class LobbiesService {
 
       await this.leaveMembership(manager, lobby, membership);
     });
+  }
+
+  private async switchMembership(
+    manager: EntityManager,
+    currentLobby: Lobby,
+    membership: LobbyMember,
+    confirmation?: SwitchLobbyDto,
+    destinationName?: string,
+  ): Promise<void> {
+    const consequence = await this.departureConsequence(
+      manager,
+      currentLobby,
+      membership,
+    );
+    if (
+      confirmation?.currentLobbyId !== currentLobby.id ||
+      confirmation.consequence !== consequence
+    ) {
+      throw new ConflictException({
+        message: 'You already belong to an active lobby.',
+        confirmation: {
+          currentLobbyId: currentLobby.id,
+          currentLobbyName: currentLobby.lobbyName,
+          ...(destinationName !== undefined ? { destinationName } : {}),
+          consequence,
+        },
+      });
+    }
+    await this.leaveMembership(manager, currentLobby, membership);
+  }
+
+  private async departureConsequence(
+    manager: EntityManager,
+    lobby: Lobby,
+    membership: LobbyMember,
+  ): Promise<SwitchLobbyDto['consequence']> {
+    if (membership.role !== LobbyMemberRole.HOST) return 'leave';
+    const count = await manager.count(LobbyMember, {
+      where: { lobby: { id: lobby.id } },
+    });
+    return count > 1 ? 'transfer' : 'close';
   }
 
   private async leaveMembership(manager: EntityManager, lobby: Lobby, membership: LobbyMember) {

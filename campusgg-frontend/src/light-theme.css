@@ -37,6 +37,7 @@
 [data-theme="light"] .profile-success { color: var(--success); }
 [data-theme="light"] .community-logo img[src*="dota2-dark"] { content: url('./assets/game-icons/dota2-light.png'); }
 [data-theme="light"] .community-logo img[src*="overwatch-2-icon-light"] { content: url('./assets/game-icons/overwatch-2-icon.webp'); }
+[data-theme="light"] .community-logo img[src*="apex-legends-icon-light"] { content: url('./assets/game-icons/apex-legends-icon.webp'); }
 
 
 [data-theme="light"] .lobby-page {

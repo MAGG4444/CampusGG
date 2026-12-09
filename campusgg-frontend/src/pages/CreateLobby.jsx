@@ -1,11 +1,12 @@
 import { apiFetch } from '../api/request.js'
 import { draftEditorReturnTo } from '../utils/myContentNavigation.js'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowLeft, FilePenLine } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth.js'
 import { useDraftEditor } from '../hooks/useDraftEditor.js'
 import DraftNavigationDialog from '../components/DraftNavigationDialog.jsx'
+import ConfirmationModal from '../components/ConfirmationModal.jsx'
 import LobbyFormFields from '../components/LobbyFormFields.jsx'
 import { validateLobbyForm } from '../utils/lobbyForm.js'
 import './CreateLobby.css'
@@ -16,6 +17,11 @@ import {
   rolesForGame,
 } from '../utils/profile.js'
 
+const departureMessages = {
+  leave: 'You can return to that lobby or leave it to create this one.',
+  transfer: 'If you leave to create this lobby, host ownership will transfer to another member.',
+  close: 'You’re the last member. Creating this lobby will close your current lobby and delete its chat history.',
+}
 
 function CreateLobby() {
   const navigate = useNavigate()
@@ -27,6 +33,10 @@ function CreateLobby() {
 
   const [errors, setErrors] = useState({})
   const [isPublishing, setIsPublishing] = useState(false)
+  const publishPending = useRef(false)
+  const publishButton = useRef(null)
+  const [activeLobby, setActiveLobby] = useState(null)
+  const [dialogError, setDialogError] = useState('')
   const [prefill] = useState(() => {
     const params = new URLSearchParams(location.search)
     const game = canonicalGameName(params.get('game')?.trim() ?? '')
@@ -44,7 +54,7 @@ function CreateLobby() {
   })
   const {
     formData, setFormData, statusMessage, setStatusMessage, blocked,
-    hasSavedDraft, save: handleSave, discard, completePublish,
+    hasSavedDraft, save: handleSave, saveAndNavigate, discard, completePublish,
     navigationBlocker,
   } = useDraftEditor('lobby', isPublishing, prefill)
 
@@ -115,18 +125,8 @@ function CreateLobby() {
     setStatusMessage('')
   }
 
-  // ============================================================
-  // PUBLISH LOBBY TO POSTGRESQL
-  // ============================================================
-
-  async function handlePublish(event) {
-    event.preventDefault()
-
-    if (blocked) return
-
-    if (isPublishing) {
-      return
-    }
+  async function publishLobby(confirmation) {
+    if (blocked || publishPending.current) return
 
     const validationErrors = validateLobbyForm(formData)
 
@@ -143,6 +143,8 @@ function CreateLobby() {
 
     setErrors({})
     setStatusMessage('')
+    setDialogError('')
+    publishPending.current = true
     setIsPublishing(true)
 
     try {
@@ -151,7 +153,6 @@ function CreateLobby() {
         (tag) => tag !== 'All Categories',
       )
 
-      // Map existing frontend fields to the backend CreateLobbyDto.
       const lobbyData = {
         lobbyName: formData.lobbyName.trim(),
         ...(formData.details.trim() ? { details: formData.details.trim() } : {}),
@@ -175,6 +176,7 @@ function CreateLobby() {
 
         // Omit participantLimit for unlimited lobbies.
         ...participantLimitPayload(formData.participantLimit),
+        ...(confirmation ? { confirmation } : {}),
       }
 
       // The backend identifies the host from the JWT.
@@ -187,6 +189,18 @@ function CreateLobby() {
       const data = await response.json().catch(() => ({}))
 
       if (!response.ok) {
+        const conflict = data?.confirmation
+        if (response.status === 409 && typeof conflict?.currentLobbyId === 'string'
+          && typeof conflict.currentLobbyName === 'string'
+          && Object.hasOwn(departureMessages, conflict.consequence)) {
+          setActiveLobby({ ...conflict, returnFocus: publishButton.current })
+          return
+        }
+        if (response.status === 409 && data?.code === 'LOBBY_MEMBERSHIP_CHANGED') {
+          setActiveLobby(null)
+          setStatusMessage(data.message)
+          return
+        }
         if (response.status === 401) {
           throw new Error(
             'Your login session has expired. Please sign in again.',
@@ -202,19 +216,24 @@ function CreateLobby() {
 
       completePublish()
 
-      // Lobby was successfully created in PostgreSQL.
       setStatusMessage('Lobby published successfully.')
-
-      // Return to the lobby feed, which fetches real database records.
       navigate('/lobby')
     } catch (error) {
-      setStatusMessage(
-        error instanceof Error
-          ? error.message
-          : 'Unable to publish lobby. Please try again.',
-      )
+      const message = error instanceof Error
+        ? error.message
+        : 'Unable to publish lobby. Please try again.'
+      if (confirmation) setDialogError(message)
+      else setStatusMessage(message)
     } finally {
+      publishPending.current = false
       setIsPublishing(false)
+    }
+  }
+
+  function viewCurrentLobby() {
+    if (publishPending.current) return
+    if (!saveAndNavigate(() => navigate(`/lobby/${encodeURIComponent(activeLobby.currentLobbyId)}`))) {
+      setDialogError('Unable to save your draft. Your changes are still in the form.')
     }
   }
 
@@ -226,7 +245,28 @@ function CreateLobby() {
   return (
     <div className="create-lobby-wrapper create-post-wrapper page-enter">
       <DraftNavigationDialog blocker={navigationBlocker} />
-      <form className="create-lobby-page create-post-page create-lobby-editor-page" onSubmit={handlePublish}>
+      {activeLobby && (
+        <ConfirmationModal
+          title="Already in a lobby"
+          message={<>You’re currently in <strong>{activeLobby.currentLobbyName}</strong>. {departureMessages[activeLobby.consequence]}</>}
+          cancelLabel="Keep Editing"
+          confirmLabel={activeLobby.consequence === 'close' ? 'Close & Create Lobby' : 'Leave & Create Lobby'}
+          destructive={activeLobby.consequence === 'close'}
+          busy={isPublishing}
+          error={dialogError}
+          returnFocus={activeLobby.returnFocus}
+          onCancel={() => { if (!publishPending.current) setActiveLobby(null) }}
+          secondaryAction={{ label: 'Save Draft & View Lobby', onClick: viewCurrentLobby }}
+          onConfirm={() => publishLobby({
+            currentLobbyId: activeLobby.currentLobbyId,
+            consequence: activeLobby.consequence,
+          })}
+        />
+      )}
+      <form className="create-lobby-page create-post-page create-lobby-editor-page" onSubmit={(event) => {
+        event.preventDefault()
+        if (!activeLobby) void publishLobby()
+      }}>
         <LobbyFormFields
           formData={formData} errors={errors} updateField={updateField} changeGame={changeGame}
           toggleTag={toggleTag} toggleNeededRole={toggleNeededRole}
@@ -269,6 +309,7 @@ function CreateLobby() {
           </button>
 
           <button
+            ref={publishButton}
             className="footer-action footer-publish"
             type="submit"
             disabled={isPublishing || blocked}

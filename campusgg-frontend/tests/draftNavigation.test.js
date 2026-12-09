@@ -72,11 +72,11 @@ test('saved forms and successful publishing do not block intended navigation', a
 test('save/delete URL replacements bypass only their own navigation, including on failure', async () => {
   const { router, guard, blocker } = setup()
   try {
-    await guard.replaceDraftUrl(() => router.navigate('/create-post?draftId=saved', { replace: true }))
+    await guard.allowDraftNavigation(() => router.navigate('/create-post?draftId=saved', { replace: true }))
     assert.equal(router.state.location.search, '?draftId=saved')
-    await guard.replaceDraftUrl(() => router.navigate('/create-post', { replace: true }))
+    await guard.allowDraftNavigation(() => router.navigate('/create-post', { replace: true }))
     assert.equal(router.state.location.search, '')
-    assert.throws(() => guard.replaceDraftUrl(() => { throw new Error('failed') }))
+    assert.throws(() => guard.allowDraftNavigation(() => { throw new Error('failed') }))
     await router.navigate('/drafts')
     assert.equal(blocker().state, 'blocked')
   } finally {
