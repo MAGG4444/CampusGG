@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, FolderOpen, PencilLine } from 'lucide-react'
-import VersionLabel from '../components/VersionLabel.jsx'
+import { ArrowUpRight, Gamepad2, PencilLine, Plus } from 'lucide-react'
+import ThemeLamp from '../components/ThemeLamp.jsx'
+import ChannelLogo from '../components/ChannelLogo.jsx'
+import { useForumChannels } from '../context/forumChannelsContext.js'
+import { channelForGame } from '../utils/channelPresentation.js'
 import { useAuth } from '../context/useAuth.js'
 import ProfileEditor, { ProfileLeaveDialog } from '../components/ProfileEditor.jsx'
 import SteamCard from '../components/SteamCard.jsx'
@@ -16,6 +19,9 @@ function ProfileContent({ user }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [steamNotice] = useState(() => steamLinkFeedback(searchParams))
+  const [section, setSection] = useState(() => searchParams.has('steam') ? 'Game services' : 'Gaming')
+  const channels = useForumChannels()?.channels ?? []
+  const games = user.gamingProfiles ?? []
   const profileName = user.displayName || user.username
   const avatarInitial = profileName.charAt(0).toUpperCase()
 
@@ -37,23 +43,24 @@ function ProfileContent({ user }) {
   return (
     <div className="profile-page page-enter">
       <ProfileLeaveDialog blocker={editor.blocker} />
-      <section className="profile-card" aria-labelledby="profile-title">
+      <section className="profile-shell" aria-labelledby="profile-title">
         <header className="profile-header">
-          <div className="profile-avatar" role="img"
-            aria-label={`${profileName}'s profile avatar`}>
+          <ThemeLamp />
+          <div className="profile-avatar" role="img" aria-label={`${profileName}'s profile avatar`}>
             {user.profilePictureVersion ? <img src={`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/users/${encodeURIComponent(user.id)}/avatar?v=${encodeURIComponent(user.profilePictureVersion)}`} alt="" /> : avatarInitial}
           </div>
           <div className="profile-identity">
-            <p className="profile-eyebrow">Player Profile</p>
             <h1 id="profile-title">{profileName}</h1>
             <p className="profile-username">@{user.username}</p>
+            {user.bio && <p className="profile-bio">{user.bio}</p>}
+            {!editor.editing && <div className="profile-identity-actions">
+              <button className="profile-edit-button" type="button" onClick={editor.begin}>
+                <PencilLine size={15} aria-hidden="true" /> Edit Profile
+              </button>
+              <Link className="profile-content" to="/my-content">My Content <ArrowUpRight size={16} aria-hidden="true" /></Link>
+              <button className="profile-signout" type="button" onClick={handleSignOut}>Sign Out</button>
+            </div>}
           </div>
-          {!editor.editing && (
-            <button className="profile-edit-button profile-edit-trigger"
-              type="button" onClick={editor.begin}>
-              <PencilLine size={18} aria-hidden="true" /> Edit Profile
-            </button>
-          )}
         </header>
 
         <div aria-live="polite" aria-atomic="true">
@@ -75,73 +82,41 @@ function ProfileContent({ user }) {
           )}
         </div>
 
-        <div className="profile-grid">
-          {editor.editing ? <ProfileEditor editor={editor} user={user} /> : (
-            <>
-              <section className="profile-section" aria-labelledby="contact-heading">
-                <h2 id="contact-heading">Account</h2>
-                <dl className="profile-details">
-                  <div><dt>Username</dt><dd>{user.username}</dd></div>
-                  <div><dt>Email</dt><dd>{user.email}</dd></div>
-                  {user.displayName ? (
-                    <div><dt>Display Name</dt><dd>{user.displayName}</dd></div>
-                  ) : null}
-                </dl>
-              </section>
-
-              <section className="profile-section" aria-labelledby="gaming-heading">
-                <h2 id="gaming-heading">Gaming Profile</h2>
-                <div className="profile-field">
-                  {user.gamingProfiles?.length ? (
-                    <ul className="profile-game-profiles">
-                      {user.gamingProfiles.map((profile) => (
-                        <li key={profile.game}>
-                          <div className="profile-game-summary">
-                            <strong>{profile.game}</strong>
-                            <span>{profile.experienceLevel}</span>
-                          </div>
-                          <div className="profile-role-chips"
-                            aria-label={`Preferred roles for ${profile.game}`}>
-                            {profile.preferredRoles.length
-                              ? profile.preferredRoles.map((role) => (
-                                <span key={role}>{role}</span>
-                              ))
-                              : <em>No preferred roles</em>}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : <p>Not provided</p>}
-                </div>
-              </section>
-
-              <section className="profile-section profile-about"
-                aria-labelledby="about-heading">
-                <h2 id="about-heading">About Me</h2>
-                <p>{user.bio || 'No bio added yet.'}</p>
-              </section>
-
-              <SteamCard token={token} />
-              <RiotDemoCard token={token} />
-            </>
-          )}
-
-          <Link className="profile-section profile-content" to="/my-content"
-            aria-labelledby="profile-content-title">
-            <FolderOpen size={28} aria-hidden="true" />
-            <div>
-              <h2 id="profile-content-title">My Content</h2>
-              <p>Manage your posts, lobbies, and drafts.</p>
-            </div>
-            <ArrowRight size={22} aria-hidden="true" />
-          </Link>
-        </div>
-
-        <div className="profile-actions">
-          <VersionLabel />
-          <button className="profile-signout" type="button"
-            onClick={handleSignOut} disabled={editor.isSaving}>Sign Out</button>
-        </div>
+        {editor.editing ? <ProfileEditor editor={editor} user={user} /> : <>
+          <nav className="profile-sections" aria-label="Profile sections">
+            {['Gaming', 'Game services', 'Account'].map(item => <button key={item} type="button"
+              aria-current={section === item ? 'page' : undefined} onClick={() => setSection(item)}>{item}</button>)}
+          </nav>
+          <div key={section} className="profile-panel page-enter">
+            {section === 'Gaming' && <section aria-labelledby="gaming-heading">
+              <div className="profile-section-heading"><h2 id="gaming-heading">Gaming profile</h2>
+                <button className="profile-text-action" type="button" onClick={() => { editor.begin(); editor.setActiveSection('gaming') }}>
+                  {games.length ? <PencilLine size={15} /> : <Plus size={16} />} {games.length ? 'Edit games' : 'Add game'}
+                </button>
+              </div>
+              {games.length ? <ul className="profile-games">
+                {games.map(game => <li key={game.game}>
+                  <ChannelLogo channel={channelForGame(channels, game.game)} />
+                  <div className="profile-game-info">
+                    <div className="profile-game-heading">
+                      <strong>{game.game}</strong>
+                      {game.experienceLevel && <span className="profile-level">{game.experienceLevel}</span>}
+                    </div>
+                    {game.preferredRoles?.length > 0 && <span>{game.preferredRoles.join(' \u00b7 ')}</span>}
+                  </div>
+                </li>)}
+              </ul> : <p className="profile-empty"><Gamepad2 size={22} /> No games added yet.</p>}
+            </section>}
+            {section === 'Game services' && <><SteamCard token={token} /><RiotDemoCard token={token} /></>}
+            {section === 'Account' && <section aria-labelledby="account-heading">
+              <h2 id="account-heading">Account details</h2>
+              <dl className="profile-details">
+                <div><dt>Username</dt><dd>@{user.username}</dd></div>
+                <div><dt>Email</dt><dd>{user.email}</dd></div>
+              </dl>
+            </section>}
+          </div>
+        </>}
       </section>
     </div>
   )

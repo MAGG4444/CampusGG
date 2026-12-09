@@ -45,7 +45,7 @@ export class ForumLikeStatusController {
       throw new NotFoundException('Forum post not found');
     }
 
-    const liked = await this.likes.exists({
+    const reaction = await this.likes.findOne({
       where: {
         post: { id: postId },
         user: { id: userId },
@@ -54,7 +54,8 @@ export class ForumLikeStatusController {
 
     return {
       postId,
-      liked,
+      liked: reaction?.isDislike === false,
+      disliked: reaction?.isDislike === true,
     };
   }
 }

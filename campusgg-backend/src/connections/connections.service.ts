@@ -287,7 +287,7 @@ export class ConnectionsService {
           `SELECT count(*)::int AS total, coalesce(bool_or(viewer_id=$2),false) AS endorsed FROM ${table} WHERE target_id=$1`,
           parameters,
         );
-        return { ...this.publicPerson(target, 'friend'), ...feedback };
+        return { ...this.publicPerson(target, 'friend'), steamLinked: Boolean(target.steamId), ...feedback };
       },
     );
   }

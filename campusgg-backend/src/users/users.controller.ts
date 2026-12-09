@@ -30,8 +30,11 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   private sanitizeUser(user: Partial<User>) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { verificationToken, tokenExpiresAt, password, profilePicture, ...safeUser } = user;
+    const safeUser = { ...user };
+    delete safeUser.verificationToken;
+    delete safeUser.tokenExpiresAt;
+    delete safeUser.password;
+    delete safeUser.profilePicture;
     return safeUser;
   }
 
@@ -83,7 +86,9 @@ export class UsersController {
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   async avatar(@Param('id', ParseUUIDPipe) id: string) {
-    return new StreamableFile(await this.usersService.getProfilePicture(id), { type: 'image/png' });
+    return new StreamableFile(await this.usersService.getProfilePicture(id), {
+      type: 'image/png',
+    });
   }
 
   @Get(':id')

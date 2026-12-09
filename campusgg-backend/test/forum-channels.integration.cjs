@@ -50,6 +50,14 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.equal(new Set(aliases).size, aliases.length);
   await assert.rejects(migration.down(), /cannot be reverted safely/);
   await new FollowMigration().up(runner);
+  const Replacement = load('database/migrations/replace-it-takes-two-channel', 'ReplaceItTakesTwoChannel1792368018000');
+  const replacement = new Replacement();
+  await replacement.up(runner);
+  await replacement.down(runner);
+  assert.deepEqual(await db.getRepository(Channel).find({ order: { id: 'ASC' } }), firstCatalog);
+  await replacement.up(runner);
+  const DotaMigration = load('database/migrations/rename-dota-channel', 'RenameDotaChannel1792368019000');
+  await new DotaMigration().up(runner);
   await new RankIndexes().up(runner);
   await new RankIndexes().up(runner);
   // Development schema synchronization must not remove migration-owned indexes.
@@ -59,7 +67,7 @@ test('persistent channels filter historical posts and paginate deterministically
   await runner.release();
   const module = await Test.createTestingModule({
     imports: [JwtModule.register({ secret: 'integration-test-secret' })],
-    controllers: [load('forum/forum.controller', 'ForumController'), load('forum/forum-channels.controller', 'ForumChannelsController'), load('forum/forum-follows.controller', 'ForumFollowsController'), load('forum/forum-ranking.controller', 'ForumRankingController'), load('forum/forum-post-follows.controller', 'ForumPostFollowsController')],
+    controllers: [load('forum/forum-like-status.controller', 'ForumLikeStatusController'), load('forum/forum.controller', 'ForumController'), load('forum/forum-channels.controller', 'ForumChannelsController'), load('forum/forum-follows.controller', 'ForumFollowsController'), load('forum/forum-ranking.controller', 'ForumRankingController'), load('forum/forum-post-follows.controller', 'ForumPostFollowsController')],
     providers: [load('forum/forum.service', 'ForumService'), load('forum/forum-channels.service', 'ForumChannelsService'), load('forum/forum-follows.service', 'ForumFollowsService'), load('forum/forum-ranking.service', 'ForumRankingService'), load('forum/forum-post-follows.service', 'ForumPostFollowsService'), ...entities.map(entity => ({ provide: getRepositoryToken(entity), useValue: db.getRepository(entity) }))],
   }).compile();
   app = module.createNestApplication({ logger: false });
@@ -71,6 +79,13 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.equal(allSearch.status, 200);
   assert.equal(allSearch.body.total, 1);
   assert.equal(allSearch.body.posts[0].id, saved[0].id);
+  const detail = await get('/forum/posts/' + saved[0].id);
+  assert.equal(detail.status, 200);
+  assert.equal(allSearch.body.posts[0].createdAt, detail.body.createdAt);
+  const chicago = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago', dateStyle: 'short', timeStyle: 'medium',
+  });
+  assert.equal(chicago.format(new Date(allSearch.body.posts[0].createdAt)), chicago.format(saved[0].createdAt));
   assert.equal(allSearch.body.posts[0].replyCount, 1);
   assert.equal(allSearch.body.posts[0].likeCount, 0);
   assert.equal((await get('/forum/feed/all?search=nonexistent')).body.total, 0);
@@ -82,6 +97,8 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.equal((await get('/forum/feed/all?channel=missing')).status, 404);
   const channels = await get('/forum/channels');
   assert.equal(channels.status, 200);
+  assert.ok(!channels.body.some(channel => channel.slug === 'it-takes-two'));
+  assert.equal(channels.body.find(channel => channel.slug === 'stardew-valley').category, 'Farming Sim');
   assert.equal(channels.body.find(channel => channel.slug === 'counter-strike-2').category, 'FPS');
   assert.equal(channels.body.find(channel => channel.slug === 'minecraft').category, 'Sandbox');
   assert.ok(channels.body.every(channel => channel.followerCount === 0));
@@ -100,6 +117,26 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.ok(home.posts.some(post => post.id === saved[2].id && post.game === null));
   assert.ok(home.posts.some(post => post.id === saved[3].id));
   const token = module.get(JwtService).sign({ sub: user.id });
+  const postPath = '/forum/posts/' + saved[0].id;
+  const vote = async (path, method) => {
+    const response = await fetch((await app.getUrl()) + postPath + path, {
+      method, headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.ok(response.ok);
+    return response.json();
+  };
+  await vote('/like', 'POST');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const counts = await vote('/dislike', 'POST');
+    assert.equal(counts.likeCount, 0);
+    assert.equal(counts.dislikeCount, 1);
+  }
+  assert.equal((await get(postPath)).body.dislikeCount, 1);
+  assert.deepEqual(await vote('/likes/me', 'GET'), { postId: saved[0].id, liked: false, disliked: true });
+  assert.equal((await vote('/dislike', 'DELETE')).dislikeCount, 0);
+  await vote('/dislike', 'POST');
+  assert.equal((await vote('/like', 'POST')).dislikeCount, 0);
+  assert.equal((await vote('/like', 'DELETE')).likeCount, 0);
   const create = async (body, authenticated = true) => {
     const response = await fetch((await app.getUrl()) + '/forum/posts', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(authenticated ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() };
@@ -234,4 +271,12 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.ok((await get('/forum/channels/valorant/posts?search=Updated%20refresh')).body.posts.some(post => post.id === mutation.body.id));
   assert.equal((await call(`/forum/posts/${mutation.body.id}`, 'DELETE')).status, 200);
   assert.equal((await get('/forum/feed/all?search=Updated%20refresh')).body.total, 0);
+  const dotaPost = await create({ ...input, game: 'Dota' });
+  assert.equal(dotaPost.status, 201);
+  assert.equal(dotaPost.body.game, 'Dota 2');
+  assert.ok((await get('/forum/channels/dota/posts')).body.posts.some(post => post.id === dotaPost.body.id));
+  const farmPost = await create({ ...input, channelSlug: 'stardew-valley' });
+  assert.equal(farmPost.status, 201);
+  assert.equal(farmPost.body.game, 'Stardew Valley');
+  assert.ok((await get('/forum/channels/stardew-valley/posts')).body.posts.some(post => post.id === farmPost.body.id));
 });

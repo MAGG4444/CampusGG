@@ -24,10 +24,10 @@ export class CreateLobbyDto {
   @MaxLength(160)
   subtitle?: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(500)
-  details!: string;
+  details?: string;
 
   @IsOptional()
   @IsArray()

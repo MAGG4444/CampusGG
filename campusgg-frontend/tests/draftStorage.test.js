@@ -166,3 +166,28 @@ test('post drafts retain channel slugs and restore legacy drafts without one', (
   assert.equal(restored.game, 'Unknown old game')
   assert.equal(restored.content, 'Saved text')
 })
+
+test('old lobby drafts restore the short description only if no description was saved', () => {
+  const storage = memoryStorage()
+  const draft = saveDraft('alice', 'lobby', draftDefaults.lobby, null, storage)
+  for (const [details, expected] of [['', 'Legacy summary'], ['Full description', 'Full description']]) {
+    storage.setItem(storage.key(0), JSON.stringify({
+      ...draft,
+      formData: { ...draft.formData, subtitle: ' Legacy summary ', details },
+    }))
+    const restored = getDraft('alice', draft.id, 'lobby', storage)
+    assert.equal(restored.formData.details, expected)
+    assert.equal(Object.hasOwn(restored.formData, 'subtitle'), false)
+  }
+})
+
+test('legacy lobby drafts ignore administrator fields and retain saved settings', () => {
+  const storage = memoryStorage()
+  const draft = saveDraft('alice', 'lobby', draftDefaults.lobby, null, storage)
+  const settings = { ...draft.formData, visibility: 'friends', participantLimit: 50 }
+  storage.setItem(storage.key(0), JSON.stringify({
+    ...draft,
+    formData: { ...settings, administratorInput: 'Sam', administrators: ['Pat'] },
+  }))
+  assert.deepEqual(getDraft('alice', draft.id, 'lobby', storage).formData, settings)
+})

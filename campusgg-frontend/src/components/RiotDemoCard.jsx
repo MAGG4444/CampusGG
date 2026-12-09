@@ -4,7 +4,7 @@ import { request } from '../api/request.js'
 
 const queueLabel = (queue) => ({ RANKED_SOLO_5x5: 'Ranked Solo/Duo', RANKED_FLEX_SR: 'Ranked Flex' }[queue] || queue)
 
-export default function RiotDemoCard({ token }) {
+export default function RiotDemoCard({ token, compact = false }) {
   const [enabled, setEnabled] = useState(false)
   const [stats, setStats] = useState(null)
   const [error, setError] = useState('')
@@ -33,12 +33,8 @@ export default function RiotDemoCard({ token }) {
 
   if (!token || !enabled) return null
 
-  return (
-    <section className="profile-section profile-steam" aria-labelledby="riot-demo-heading">
-      <div className="steam-heading-row">
-        <Gamepad2 size={24} aria-hidden="true" />
-        <h2 id="riot-demo-heading">Riot Games — League of Legends</h2>
-      </div>
+  const content = (
+    <>
       <p className="steam-copy">Development demo · Live Riot API statistics for a configured test account. Account ownership is not verified.</p>
       {error && <p className="profile-error" role="alert">{error}</p>}
       {stats && (
@@ -73,6 +69,21 @@ export default function RiotDemoCard({ token }) {
       <button className="steam-action steam-action-primary" type="button" onClick={loadStats} disabled={loading}>
         <RefreshCw size={16} aria-hidden="true" /> {loading ? 'Loading…' : stats ? 'Refresh stats' : 'Load Riot stats'}
       </button>
+    </>
+  )
+  if (compact) return (
+    <details className="friend-service">
+      <summary>League of Legends <small>Demo account</small></summary>
+      {content}
+    </details>
+  )
+  return (
+    <section className="profile-section profile-steam" aria-labelledby="riot-demo-heading">
+      <div className="steam-heading-row">
+        <Gamepad2 size={24} aria-hidden="true" />
+        <h2 id="riot-demo-heading">Riot Games — League of Legends</h2>
+      </div>
+      {content}
     </section>
   )
 }

@@ -132,6 +132,7 @@ export function gameMatchKeys(game?: string | null): string[] {
 
 /** Canonical roles for a game; unknown games use the generic role list. */
 export function rolesForGame(game?: string | null): readonly string[] {
+  if (!game?.trim()) return [];
   const definition = findGameDefinition(game);
   return definition ? definition.roles : GENERIC_ROLE_OPTIONS;
 }

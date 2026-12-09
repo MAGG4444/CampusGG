@@ -37,6 +37,7 @@ const session = {
 
 test('gaming profiles validate per-game roles and independent experience', () => {
   assert.deepEqual(validateProfile(fields), {})
+  assert.deepEqual(rolesForGame(''), [])
   assert.deepEqual(rolesForGame('valorant'), [
     'Duelist', 'Initiator', 'Controller', 'Sentinel',
   ])

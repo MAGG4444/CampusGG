@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle } from 'lucide-react'
 import './ConfirmationModal.css'
 
-export default function ConfirmationModal({ title, message, confirmLabel, destructive, busy, error, onCancel, onConfirm, returnFocus }) {
+export default function ConfirmationModal({ title, message, confirmLabel, cancelLabel = 'Cancel', destructive, busy, error, onCancel, onConfirm, returnFocus }) {
   const dialogRef = useRef(null)
   const cancelRef = useRef(null)
   const returnFocusRef = useRef(returnFocus)
@@ -43,7 +43,7 @@ export default function ConfirmationModal({ title, message, confirmLabel, destru
       <p id={descriptionId}>{message}</p>
       {error && <p className="confirmation-modal-error" role="alert">{error}</p>}
       <div className="confirmation-modal-actions">
-        <button ref={cancelRef} type="button" className="confirmation-modal-cancel" disabled={busy} onClick={onCancel}>Cancel</button>
+        <button ref={cancelRef} type="button" className="confirmation-modal-cancel" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
         <button type="button" className={`confirmation-modal-confirm ${destructive ? 'confirmation-modal-danger' : ''}`}
           disabled={busy} onClick={onConfirm}>{busy ? 'Processing...' : confirmLabel}</button>
       </div>

@@ -11,7 +11,12 @@ function lineObserver(page) {
     const now = performance.now()
     nextStart = Math.max(now, nextStart)
     visible.forEach(({ target }) => {
-      target.style.setProperty('--reveal-delay', (nextStart - now) + 'ms')
+      const delay = (nextStart - now) + 'ms'
+      target.style.setProperty('--reveal-delay', delay)
+      if (target.matches('.home-hero .page-kicker .reveal-mask') && !page.dataset.heroVisible) {
+        page.style.setProperty('--hero-reveal-delay', delay)
+        page.dataset.heroVisible = 'true'
+      }
       nextStart += 120
       target.dataset.visible = 'true'
       observer.unobserve(target)

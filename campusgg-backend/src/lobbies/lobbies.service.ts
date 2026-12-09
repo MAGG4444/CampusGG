@@ -296,7 +296,7 @@ export class LobbiesService {
       const lobby = manager.create(Lobby, {
         lobbyName: createLobbyDto.lobbyName,
         subtitle: createLobbyDto.subtitle ?? null,
-        details: createLobbyDto.details,
+        details: createLobbyDto.details?.trim() ?? '',
         tags: createLobbyDto.tags ?? [],
         game,
         skillLevel: createLobbyDto.skillLevel ?? null,
@@ -507,8 +507,8 @@ export class LobbiesService {
       });
       if (!host) throw new ForbiddenException('Only the current host can edit this lobby.');
       const lobbyName = dto.lobbyName.trim();
-      const details = dto.details.trim();
-      if (!lobbyName || !details) throw new BadRequestException('Lobby name and description are required.');
+      const details = dto.details?.trim() ?? '';
+      if (!lobbyName) throw new BadRequestException('Lobby name is required.');
       const game = dto.game?.trim() ? canonicalGameName(dto.game.trim()) : null;
       const neededRoles = (dto.neededRoles ?? []).map(role => {
         const canonical = canonicalRole(game, role);
@@ -520,7 +520,7 @@ export class LobbiesService {
         throw new ConflictException('Maximum players cannot be below the current member count.');
       const updated = await manager.save(Lobby, Object.assign(lobby, {
         lobbyName, details, game, neededRoles,
-        subtitle: dto.subtitle?.trim() || null,
+        ...(dto.subtitle !== undefined && { subtitle: dto.subtitle?.trim() || null }),
         skillLevel: dto.skillLevel?.trim() || null,
         tags: [...new Set((dto.tags ?? []).map(tag => tag.trim()).filter(Boolean))],
         participantLimit: dto.participantLimit ?? null,

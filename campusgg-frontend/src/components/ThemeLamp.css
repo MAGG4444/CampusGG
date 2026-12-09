@@ -1,0 +1,22 @@
+.profile-page .theme-lamp {
+  position: absolute; top: 0; right: 0; width: 116px; height: 155px;
+  display: grid; place-items: start; padding: 0; background: transparent;
+  border: 0; color: var(--gold-soft); touch-action: none; user-select: none; cursor: grab;
+}
+.profile-page .theme-lamp:active { cursor: grabbing; }
+.profile-page .theme-lamp:hover { transform: none; }
+.theme-lamp svg { overflow: visible; }
+.theme-lamp:focus-visible { border-radius: 14px; outline-offset: -2px; }
+.lamp-bulb { fill: #998864; }
+.lamp-halo { opacity: .12; }
+[data-theme="light"] .lamp-bulb { fill: #fff3bf; }
+[data-theme="light"] .lamp-halo { opacity: .95; }
+.lamp-reveal::view-transition { pointer-events: none; }
+.lamp-reveal::view-transition-old(root), .lamp-reveal::view-transition-new(root) {
+  animation: none; mix-blend-mode: normal;
+}
+.lamp-reveal::view-transition-new(root) { animation: lamp-spread 560ms cubic-bezier(.2,.7,.2,1) both; }
+@keyframes lamp-spread {
+  from { clip-path: circle(0 at var(--lamp-origin)); }
+  to { clip-path: circle(var(--lamp-radius) at var(--lamp-origin)); }
+}

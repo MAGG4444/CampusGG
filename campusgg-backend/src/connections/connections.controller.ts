@@ -3,6 +3,8 @@ import {
   Put,
   Optional,
   Controller,
+  ForbiddenException,
+  Header,
   Delete,
   Get,
   Param,
@@ -18,6 +20,7 @@ import { ReportDto } from '../forum/report.dto';
 import { IsBoolean, IsString, MaxLength, MinLength } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
+import { SteamService } from '../steam/steam.service';
 import { ConnectionsService } from './connections.service';
 
 export class SearchConnectionsQueryDto {
@@ -35,7 +38,7 @@ class SetEndorsementDto {
 @Controller('connections')
 @UseGuards(JwtAuthGuard)
 export class ConnectionsController {
-  constructor(private readonly service: ConnectionsService, @Optional() private readonly events?: DirectMessageEvents) {}
+  constructor(private readonly service: ConnectionsService, private readonly steam: SteamService, @Optional() private readonly events?: DirectMessageEvents) {}
 
   private async notifyChange<T>(viewer: string, target: string, mutation: Promise<T>) {
     const result = await mutation;
@@ -82,6 +85,21 @@ export class ConnectionsController {
   @Get(':userId/profile')
   profile(@Req() req: AuthenticatedRequest, @Param('userId', ParseUUIDPipe) id: string) {
     return this.service.profile(req.user!.id, id);
+  }
+
+  @Get(':userId/steam')
+  @Header('Cache-Control', 'private, no-store')
+  async steamPlaytime(@Req() req: AuthenticatedRequest, @Param('userId', ParseUUIDPipe) id: string) {
+    const target = await this.service.status(req.user!.id, id);
+    if (target.relationship !== 'friend')
+      throw new ForbiddenException('An accepted friendship is required.');
+
+    const stats = await this.steam.getStats(target.userId, { top: 10, refresh: false });
+    return {
+      status: stats.status,
+      games: (stats.topGames ?? []).map(({ appId, name, playtimeForeverMinutes }) =>
+        ({ appId, name, minutes: playtimeForeverMinutes })),
+    };
   }
 
   @Put(':userId/endorsement')

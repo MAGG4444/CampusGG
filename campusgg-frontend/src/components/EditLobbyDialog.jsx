@@ -1,45 +1,128 @@
-import { useEffect, useRef, useState } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import { request } from '../api/request.js'
-import GameSelect from './GameSelect.jsx'
-import { experienceLevels, rolesForGame } from '../utils/profile.js'
+import { validateLobbyForm } from '../utils/lobbyForm.js'
+import { participantLimitPayload } from '../utils/lobbyCapacity.js'
+import { rolesForGame } from '../utils/profile.js'
+import ConfirmationModal from './ConfirmationModal.jsx'
+import LobbyFormFields from './LobbyFormFields.jsx'
+import '../pages/CreateLobby.css'
+import '../pages/CreatePost.css'
 import './EditLobbyDialog.css'
+
+function initialForm(lobby) {
+  return {
+    lobbyName: lobby.lobbyName,
+    details: lobby.details ?? '',
+    game: lobby.game ?? '',
+    skillLevel: lobby.skillLevel ?? '',
+    neededRoles: lobby.neededRoles ?? [],
+    tags: lobby.tags?.length ? lobby.tags : ['All Categories'],
+    participantLimit: lobby.participantLimit ?? 'unlimited',
+    visibility: lobby.visibility,
+  }
+}
+
+function hasChanges(initial, form) {
+  return Object.entries(form).some(([field, value]) => {
+    const original = initial[field]
+    if (Array.isArray(value)) {
+      return value.length !== original.length || value.some(item => !original.includes(item))
+    }
+    return value !== original
+  })
+}
 
 export default function EditLobbyDialog({ lobby, token, memberCount, onClose, onSaved }) {
   const dialog = useRef(null)
   const lock = useRef(false)
-  const [form, setForm] = useState(() => ({ lobbyName: lobby.lobbyName, subtitle: lobby.subtitle ?? '', details: lobby.details, game: lobby.game ?? '', skillLevel: lobby.skillLevel ?? '', neededRoles: lobby.neededRoles ?? [], tags: (lobby.tags ?? []).join(', '), participantLimit: lobby.participantLimit == null ? '' : String(lobby.participantLimit), visibility: lobby.visibility }))
+  const [initial] = useState(() => initialForm(lobby))
+  const [form, setForm] = useState(initial)
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => { const node = dialog.current; node.showModal(); return () => node.close() }, [])
-  const change = (field, value) => setForm(current => ({ ...current, [field]: value }))
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+
+  useEffect(() => {
+    const node = dialog.current
+    node.showModal()
+    return () => node.close()
+  }, [])
+
+  function cancel() {
+    if (lock.current) return
+    if (hasChanges(initial, form)) setConfirmDiscard(true)
+    else onClose()
+  }
+
+  function change(field, value) {
+    setForm(current => ({ ...current, [field]: value }))
+    setErrors(current => ({ ...current, [field]: undefined }))
+    setError('')
+  }
+
+  function toggle(field, item) {
+    const selected = form[field]
+    change(field, selected.includes(item) ? selected.filter(value => value !== item) : [...selected, item])
+  }
+
+  function changeGame(game) {
+    const allowed = rolesForGame(game)
+    change('game', game)
+    change('neededRoles', form.neededRoles.filter(role => allowed.includes(role)))
+  }
+
   async function save(event) {
     event.preventDefault()
-    if (lock.current) return
-    const participantLimit = form.participantLimit === '' ? undefined : Number(form.participantLimit)
-    if (participantLimit !== undefined && (!Number.isSafeInteger(participantLimit) || participantLimit < Math.max(1, memberCount))) { setError('Maximum players cannot be below the current member count.'); return }
-    lock.current = true; setBusy(true); setError('')
+    if (lock.current || confirmDiscard) return
+    const nextErrors = validateLobbyForm(form)
+    if (typeof form.participantLimit === 'number' && form.participantLimit < memberCount) {
+      nextErrors.participantLimit = 'Maximum players cannot be below the current member count.'
+    }
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length) return
+    lock.current = true
+    setBusy(true)
+    setError('')
     try {
-      const updated = await request(`/lobbies/${encodeURIComponent(lobby.id)}`, { method: 'PATCH', token, body: JSON.stringify({ ...form, tags: form.tags.split(',').map(tag => tag.trim()).filter(Boolean), participantLimit }) })
+      const { participantLimit, ...fields } = form
+      const updated = await request(`/lobbies/${encodeURIComponent(lobby.id)}`, {
+        method: 'PATCH', token,
+        body: JSON.stringify({
+          ...fields,
+          lobbyName: form.lobbyName.trim(),
+          details: form.details.trim(),
+          tags: form.tags.filter(tag => tag !== 'All Categories'),
+          ...participantLimitPayload(participantLimit),
+        }),
+      })
       onSaved(updated)
-    } catch (err) { setError(err.message || 'Could not save lobby.') }
-    finally { lock.current = false; setBusy(false) }
+    } catch (err) {
+      setError(err.message || 'Could not save lobby.')
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
   }
-  return <dialog ref={dialog} className="edit-lobby-dialog" aria-labelledby="edit-lobby-title" onCancel={event => { event.preventDefault(); if (!busy) onClose() }}>
-    <form onSubmit={save}>
+
+  return <>
+    <dialog ref={dialog} className="edit-lobby-dialog" aria-labelledby="edit-lobby-title"
+      onCancel={event => { event.preventDefault(); cancel() }}>
       <h2 id="edit-lobby-title">Edit Lobby</h2>
-      <fieldset disabled={busy}>
-        <label>Lobby name<input required maxLength={60} value={form.lobbyName} onChange={event => change('lobbyName', event.target.value)} /></label>
-        <label>Short description<input maxLength={160} value={form.subtitle} onChange={event => change('subtitle', event.target.value)} /></label>
-        <label>Description<textarea required maxLength={500} rows={4} value={form.details} onChange={event => change('details', event.target.value)} /></label>
-        <label htmlFor="edit-lobby-game">Game</label><GameSelect id="edit-lobby-game" value={form.game} onChange={game => setForm(current => ({ ...current, game, neededRoles: [] }))} />
-        <label>Skill level<select value={form.skillLevel} onChange={event => change('skillLevel', event.target.value)}><option value="">Any skill</option>{experienceLevels.map(level => <option key={level}>{level}</option>)}</select></label>
-        {rolesForGame(form.game).length > 0 && <div className="edit-lobby-roles"><strong>Roles needed</strong>{rolesForGame(form.game).map(role => <label key={role}><input type="checkbox" checked={form.neededRoles.includes(role)} onChange={event => change('neededRoles', event.target.checked ? [...form.neededRoles, role] : form.neededRoles.filter(item => item !== role))} />{role}</label>)}</div>}
-        <label>Tags (comma-separated)<input value={form.tags} onChange={event => change('tags', event.target.value)} /></label>
-        <label>Maximum players (blank for unlimited)<input type="number" min={Math.max(1, memberCount)} step={1} value={form.participantLimit} onChange={event => change('participantLimit', event.target.value)} /></label>
-        <label>Visibility<select value={form.visibility} onChange={event => change('visibility', event.target.value)}><option value="public">Public</option><option value="private">Private</option><option value="friends">Visible to Friends</option></select></label>
-      </fieldset>
-      {error && <p role="alert">{error}</p>}
-      <div className="edit-lobby-actions"><button type="button" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save Changes'}</button></div>
-    </form>
-  </dialog>
+      <form onSubmit={save}>
+        <fieldset disabled={busy} className="create-lobby-page create-post-page create-lobby-editor-page">
+          <LobbyFormFields formData={form} errors={errors} updateField={change} changeGame={changeGame}
+            toggleTag={tag => toggle('tags', tag)} toggleNeededRole={role => toggle('neededRoles', role)}
+            savedTags={initial.tags} memberCount={memberCount} />
+          {error && <p className="field-error" role="alert">{error}</p>}
+          <div className="create-actions create-post-actions">
+            <button type="button" className="footer-action footer-save" onClick={cancel}>Cancel</button>
+            <button type="submit" className="footer-action footer-publish">{busy ? 'Saving…' : 'Save Changes'}</button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
+    {confirmDiscard && <ConfirmationModal title="Discard changes?" message="Your edits to this lobby will be lost."
+      cancelLabel="Keep editing" confirmLabel="Discard changes" destructive
+      onCancel={() => setConfirmDiscard(false)} onConfirm={onClose} />}
+  </>
 }
