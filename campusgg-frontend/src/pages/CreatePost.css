@@ -61,3 +61,12 @@
   .create-post-title-main { flex: 1 1 calc(100% - 60px); }
   .create-post-channel-control { margin-left: auto; flex: 0 1 190px; }
 }
+
+
+.post-image-upload { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--border, #8885); border-radius: 10px; margin: 14px 0; }
+.post-image-upload label { font-weight: 700; }
+.post-image-upload p { font-size: .85rem; color: var(--muted, #777); margin: 0; }
+.post-image-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.post-image-preview img { width: 100%; max-width: 320px; max-height: 240px; object-fit: contain; border-radius: 8px; }
+.post-image-preview span { overflow-wrap: anywhere; }
+.post-image-preview button { padding: 6px 12px; color: inherit; background: transparent; border: 1px solid var(--border, #8885); border-radius: 6px; }

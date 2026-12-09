@@ -28,6 +28,45 @@ function CreatePostEditor() {
   const [errors, setErrors] = useState({})
   const [isPublishing, setIsPublishing] = useState(false)
   const publishingRef = useRef(false)
+  const [attachment, setAttachment] = useState(null)
+  const [imageBusy, setImageBusy] = useState(false)
+  const [imageError, setImageError] = useState('')
+  const imagePending = useRef(false)
+
+  async function chooseImage(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || imagePending.current || publishingRef.current) return
+    setImageError('')
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      setImageError('Choose a PNG, JPEG or WebP image no larger than 8 MB.')
+      return
+    }
+    imagePending.current = true; setImageBusy(true)
+    let bitmap
+    try {
+      bitmap = await createImageBitmap(file)
+      if (!bitmap.width || !bitmap.height) throw new Error('Invalid image')
+      const scale = Math.min(1, 480 / Math.max(bitmap.width, bitmap.height))
+      const width = Math.max(1, Math.round(bitmap.width * scale))
+      const height = Math.max(1, Math.round(bitmap.height * scale))
+      const canvas = document.createElement('canvas')
+      canvas.width = width; canvas.height = height
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Image processing unavailable')
+      context.drawImage(bitmap, 0, 0, width, height)
+      const pixels = context.getImageData(0, 0, width, height).data
+      const data = new Uint8Array(8 + pixels.length)
+      const header = new DataView(data.buffer)
+      header.setUint32(0, width); header.setUint32(4, height)
+      data.set(pixels, 8)
+      setAttachment({ blob: new Blob([data], { type: 'application/octet-stream' }), preview: canvas.toDataURL('image/png'), name: file.name })
+    } catch {
+      setImageError('Unable to read this image. Try another file.')
+    } finally {
+      bitmap?.close(); imagePending.current = false; setImageBusy(false)
+    }
+  }
   const {
     formData, setFormData, statusMessage, setStatusMessage, blocked,
     hasSavedDraft, save: handleSave, discard, completePublish,
@@ -76,7 +115,7 @@ function CreatePostEditor() {
   async function handlePublish(event) {
     event.preventDefault()
 
-    if (blocked || publishingRef.current) return
+    if (blocked || publishingRef.current || imagePending.current) return
 
     const nextErrors = validateForm()
 
@@ -104,7 +143,8 @@ function CreatePostEditor() {
           content: formData.content.trim(),
           channelSlug: channel.slug,
         },
-        token
+        token,
+        attachment?.blob
       )
 
       invalidateForumFeedCache()
@@ -125,6 +165,8 @@ function CreatePostEditor() {
 
   function handleDelete() {
     if (!discard()) return
+    setAttachment(null)
+    setImageError('')
     setErrors({})
   }
 
@@ -205,6 +247,15 @@ function CreatePostEditor() {
           )}
         </div>
 
+        <div className="post-image-upload">
+          <label htmlFor="post-image">Attach an image (optional)</label>
+          <input id="post-image" type="file" accept="image/png,image/jpeg,image/webp" disabled={isPublishing || imageBusy || blocked} onChange={chooseImage} />
+          <p>PNG, JPEG or WebP up to 8 MB. Images are resized for display and attached only when publishing; saved drafts contain text only.</p>
+          {imageBusy && <p role="status">Preparing image…</p>}
+          {imageError && <p role="alert" className="field-error">{imageError}</p>}
+          {attachment && <div className="post-image-preview"><img src={attachment.preview} alt="Selected image preview" /><span>{attachment.name}</span><button type="button" disabled={isPublishing || imageBusy} onClick={() => { setAttachment(null); setImageError('') }}>Remove image</button></div>}
+        </div>
+
         <div className="create-actions create-post-actions">
           {hasSavedDraft && (
             <button
@@ -228,7 +279,7 @@ function CreatePostEditor() {
           <button
             className="footer-action footer-publish"
             type="submit"
-            disabled={isPublishing || blocked || !canPublishChannel}
+            disabled={isPublishing || imageBusy || blocked || !canPublishChannel}
           >
             {isPublishing
               ? 'Publishing...'

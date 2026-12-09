@@ -14,6 +14,7 @@ import { Repository } from 'typeorm';
 
 import { User } from '../users/user.entity';
 import { ForumPost } from './forum-post.entity';
+import { encodePostImage } from './post-image';
 import { ForumChannel } from './forum-channel.entity';
 import { ForumComment } from './forum-comment.entity';
 import { ForumPostLike } from './forum-post-like.entity';
@@ -75,6 +76,7 @@ export class ForumService {
         'post.id',
         'post.title',
         'post.content',
+        'post.hasImage',
         'post.game',
         'post.createdAt',
         'post.updatedAt',
@@ -114,7 +116,13 @@ export class ForumService {
     }
   }
 
-  async create(dto: CreateForumPostDto, userId: string) {
+  async getPostImage(id: string): Promise<Buffer> {
+    const post = await this.posts.createQueryBuilder('post').select('post.id').addSelect('post.image').where('post.id = :id AND post.has_image = true', { id }).getOne();
+    if (!post?.image) throw new NotFoundException('Post image not found');
+    return post.image;
+  }
+
+  async create(dto: CreateForumPostDto, userId: string, image?: Buffer) {
     const author = await this.users.findOneBy({
       id: userId,
       eduVerified: true,
@@ -142,6 +150,7 @@ export class ForumService {
       content: dto.content.trim(),
       game: channel.name,
       author,
+      ...(image !== undefined ? { image: encodePostImage(image), hasImage: true } : {}),
     });
 
     const saved = await this.posts.save(post);

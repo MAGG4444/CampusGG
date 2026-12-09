@@ -74,6 +74,7 @@ function SignUp() {
   const [values, setValues] = useState(initialValues)
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
   const { signUp } = useAuth()
   const navigate = useNavigate()
   const from = useLocation().state?.from
@@ -107,6 +108,7 @@ function SignUp() {
       return
     }
 
+    if (!acceptedTerms) { setFormError('Confirm your student eligibility and accept the Terms of Service.'); return }
     setFormError('')
     setIsSubmitting(true)
 
@@ -177,6 +179,10 @@ function SignUp() {
             })}
           </div>
 
+          <label className="signup-terms-consent">
+            <input type="checkbox" checked={acceptedTerms} required disabled={isSubmitting} onChange={event => { setAcceptedTerms(event.target.checked); setFormError('') }} />
+            <span>I confirm that I am a currently enrolled college or university student and agree to the <a href="/terms.html" target="_blank" rel="noopener noreferrer">CampusGG Terms of Service</a>.</span>
+          </label>
           {formError && (
             <p className="signin-error" id="signup-error" role="alert">
               {formError}

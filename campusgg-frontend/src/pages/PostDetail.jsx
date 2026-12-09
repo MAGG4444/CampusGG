@@ -827,6 +827,7 @@ function PostDetailContent({ postId, token, user }) {
               {post.content}
             </p>
           )}
+          {post.hasImage && <img className="post-attached-image" src={`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/forum/posts/${encodeURIComponent(post.id)}/image`} alt="Image attached to this forum post" loading="lazy" />}
         </article>
 
         {!isEditingPost && <div

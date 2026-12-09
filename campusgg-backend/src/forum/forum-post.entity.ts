@@ -25,6 +25,12 @@ export class ForumPost {
   @Column({ type: 'text' })
   content!: string;
 
+  @Column({ type: 'bytea', nullable: true, select: false })
+  image?: Buffer | null;
+
+  @Column({ name: 'has_image', type: 'boolean', default: false })
+  hasImage?: boolean;
+
   @Column({
     type: 'varchar',
     length: 50,

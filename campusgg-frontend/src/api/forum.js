@@ -16,12 +16,16 @@ export function getForumPost(postId, signal) {
   })
 }
 
-export function createForumPost(payload, token) {
-  return request('/forum/posts', {
-    method: 'POST',
-    token,
-    body: JSON.stringify(payload),
-  })
+export function createForumPost(payload, token, image) {
+  let body = JSON.stringify(payload)
+  if (image) {
+    body = new FormData()
+    for (const [key, value] of Object.entries(payload)) {
+      if (value !== undefined && value !== null) body.append(key, String(value))
+    }
+    body.append('image', image, 'pixels.rgba')
+  }
+  return request('/forum/posts', { method: 'POST', token, body })
 }
 
 export function updateForumPost(postId, payload, token) {
