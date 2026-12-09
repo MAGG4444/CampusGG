@@ -182,7 +182,7 @@ export class ForumRankingService {
       FROM ${p} p JOIN ${u} a ON a.id = p.author_id ${whereSql}
     ), candidates AS (${candidates}
     ), likes AS (
-      SELECT x.post_id, COUNT(*)::int AS count FROM ${l} x JOIN candidates e ON e.id = x.post_id GROUP BY x.post_id
+      SELECT x.post_id, COUNT(*)::int AS count FROM ${l} x JOIN candidates e ON e.id = x.post_id WHERE NOT x.is_dislike GROUP BY x.post_id
     ), replies AS (
       SELECT x.post_id, COUNT(*)::int AS count FROM ${m} x JOIN candidates e ON e.id = x.post_id GROUP BY x.post_id
     ) ${followCounts}, ranked AS (
@@ -190,11 +190,19 @@ export class ForumRankingService {
       FROM candidates p LEFT JOIN likes ON likes.post_id = p.id LEFT JOIN replies ON replies.post_id = p.id ${followJoin}
     ), selected AS (
       ${selection}
-    ) SELECT (SELECT COUNT(*)::int FROM eligible) AS total,
-      COALESCE((SELECT json_agg(json_build_object('id', id, 'title', title, 'content', content, 'game', game, 'createdAt', created_at, 'author', json_build_object('username', username, 'displayName', display_name), 'likeCount', "likeCount", 'replyCount', "replyCount") ORDER BY ${order}) FROM selected), '[]'::json) AS posts`;
+    ) SELECT totals.total, selected.created_at AS "createdAt",
+      json_build_object('id', id, 'title', title, 'content', content, 'game', game,
+        'author', json_build_object('username', username, 'displayName', display_name),
+        'likeCount', "likeCount", 'replyCount', "replyCount") AS post
+      FROM (SELECT COUNT(*)::int AS total FROM eligible) totals
+      LEFT JOIN selected ON TRUE ORDER BY ${order}`;
+    // Return the timestamp through the same PostgreSQL date parser as the detail query.
     const rows = await this.posts.manager.query<
-      Array<{ total: number; posts: unknown[] }>
+      Array<{ total: number; createdAt: Date | null; post: Record<string, unknown> }>
     >(sql, params);
-    return { posts: rows[0].posts, total: rows[0].total, page, limit };
+    const posts = rows.flatMap(({ createdAt, post }) =>
+      createdAt ? [{ ...post, createdAt }] : [],
+    );
+    return { posts, total: rows[0].total, page, limit };
   }
 }

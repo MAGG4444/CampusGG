@@ -67,7 +67,7 @@ test('persistent channels filter historical posts and paginate deterministically
   await runner.release();
   const module = await Test.createTestingModule({
     imports: [JwtModule.register({ secret: 'integration-test-secret' })],
-    controllers: [load('forum/forum.controller', 'ForumController'), load('forum/forum-channels.controller', 'ForumChannelsController'), load('forum/forum-follows.controller', 'ForumFollowsController'), load('forum/forum-ranking.controller', 'ForumRankingController'), load('forum/forum-post-follows.controller', 'ForumPostFollowsController')],
+    controllers: [load('forum/forum-like-status.controller', 'ForumLikeStatusController'), load('forum/forum.controller', 'ForumController'), load('forum/forum-channels.controller', 'ForumChannelsController'), load('forum/forum-follows.controller', 'ForumFollowsController'), load('forum/forum-ranking.controller', 'ForumRankingController'), load('forum/forum-post-follows.controller', 'ForumPostFollowsController')],
     providers: [load('forum/forum.service', 'ForumService'), load('forum/forum-channels.service', 'ForumChannelsService'), load('forum/forum-follows.service', 'ForumFollowsService'), load('forum/forum-ranking.service', 'ForumRankingService'), load('forum/forum-post-follows.service', 'ForumPostFollowsService'), ...entities.map(entity => ({ provide: getRepositoryToken(entity), useValue: db.getRepository(entity) }))],
   }).compile();
   app = module.createNestApplication({ logger: false });
@@ -79,6 +79,13 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.equal(allSearch.status, 200);
   assert.equal(allSearch.body.total, 1);
   assert.equal(allSearch.body.posts[0].id, saved[0].id);
+  const detail = await get('/forum/posts/' + saved[0].id);
+  assert.equal(detail.status, 200);
+  assert.equal(allSearch.body.posts[0].createdAt, detail.body.createdAt);
+  const chicago = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago', dateStyle: 'short', timeStyle: 'medium',
+  });
+  assert.equal(chicago.format(new Date(allSearch.body.posts[0].createdAt)), chicago.format(saved[0].createdAt));
   assert.equal(allSearch.body.posts[0].replyCount, 1);
   assert.equal(allSearch.body.posts[0].likeCount, 0);
   assert.equal((await get('/forum/feed/all?search=nonexistent')).body.total, 0);
@@ -110,6 +117,26 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.ok(home.posts.some(post => post.id === saved[2].id && post.game === null));
   assert.ok(home.posts.some(post => post.id === saved[3].id));
   const token = module.get(JwtService).sign({ sub: user.id });
+  const postPath = '/forum/posts/' + saved[0].id;
+  const vote = async (path, method) => {
+    const response = await fetch((await app.getUrl()) + postPath + path, {
+      method, headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.ok(response.ok);
+    return response.json();
+  };
+  await vote('/like', 'POST');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const counts = await vote('/dislike', 'POST');
+    assert.equal(counts.likeCount, 0);
+    assert.equal(counts.dislikeCount, 1);
+  }
+  assert.equal((await get(postPath)).body.dislikeCount, 1);
+  assert.deepEqual(await vote('/likes/me', 'GET'), { postId: saved[0].id, liked: false, disliked: true });
+  assert.equal((await vote('/dislike', 'DELETE')).dislikeCount, 0);
+  await vote('/dislike', 'POST');
+  assert.equal((await vote('/like', 'POST')).dislikeCount, 0);
+  assert.equal((await vote('/like', 'DELETE')).likeCount, 0);
   const create = async (body, authenticated = true) => {
     const response = await fetch((await app.getUrl()) + '/forum/posts', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(authenticated ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() };

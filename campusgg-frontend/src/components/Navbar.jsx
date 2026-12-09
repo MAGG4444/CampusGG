@@ -1,7 +1,7 @@
+import campusLogo from '../assets/campusgg_logo.svg'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
-  Gamepad2,
   LogIn,
   MailCheck,
   MessageCircle,
@@ -70,7 +70,7 @@ function Navbar({ headerRef }) {
       <div className="topbar-inner">
         <Link className="brand" onPointerEnter={scramble} to="/" aria-label="CampusGG home">
           <span className="brand-mark" aria-hidden="true">
-            <Gamepad2 size={21} strokeWidth={2.2} />
+            <img src={campusLogo} alt="" />
           </span>
           <span className="brand-word" aria-hidden="true">{Array.from('CampusGG', (letter, i) =>
             <i key={i} className="brand-letter" data-final={i >= 6}>{letter}<b>{word[i]}</b></i>)}</span>

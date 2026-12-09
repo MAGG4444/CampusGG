@@ -63,7 +63,7 @@
 .reply-content time { color: var(--muted); font-size: .75rem; white-space: nowrap; }
 .reply-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .reply-actions button, .reply-like { min-height: 40px; padding: 0 8px; display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 8px; background: transparent; color: var(--text-soft); }
-.reply-actions button:hover, .reply-like:hover, .reply-like[aria-pressed="true"] { color: var(--gold-bright); background: rgba(213,178,82,.08); }
+.reply-actions button[aria-pressed="true"], .reply-actions button:hover, .reply-like:hover, .reply-like[aria-pressed="true"] { color: var(--gold-bright); background: rgba(213,178,82,.08); }
 .reply-actions button:focus-visible, .reply-like:focus-visible { outline: 2px solid var(--gold-bright); }
 .reply-menu { position: relative; }
 .reply-edit textarea { display: block; box-sizing: border-box; width: 100%; min-width: 0; padding: 0; resize: vertical; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--text); font: inherit; line-height: 1.6; }

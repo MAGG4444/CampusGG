@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth.js'
 import './SignIn.css'
 import './SignUp.css'
@@ -76,6 +76,7 @@ function SignUp() {
   const [formError, setFormError] = useState('')
   const { signUp } = useAuth()
   const navigate = useNavigate()
+  const from = useLocation().state?.from
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const normalizedEmail = values.email.trim().toLowerCase()
@@ -118,7 +119,7 @@ function SignUp() {
 
       // Keep only the pending email in this browser tab, never the password or OTP.
       sessionStorage.setItem(PENDING_EMAIL_KEY, normalizedEmail)
-      navigate('/verify-email', { state: { email: normalizedEmail } })
+      navigate('/verify-email', { state: { email: normalizedEmail, from } })
     } catch (err) {
       setFormError(
         err instanceof Error
@@ -193,12 +194,12 @@ function SignUp() {
 
         <p className="auth-switch">
           Already started signing up?{' '}
-          <Link to="/verify-email" state={{ email: normalizedEmail }}>
+          <Link to="/verify-email" state={{ email: normalizedEmail, from }}>
             Continue Email Verification
           </Link>
         </p>
         <p className="auth-switch">
-          Already have an account? <Link to="/signin">Sign In</Link>
+          Already have an account? <Link to="/signin" state={{ from }}>Sign In</Link>
         </p>
       </section>
     </div>

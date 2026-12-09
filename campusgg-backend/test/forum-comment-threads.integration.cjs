@@ -9,6 +9,7 @@ const { ForumPostLike } = require('../dist/forum/forum-post-like.entity');
 const { ForumComment } = require('../dist/forum/forum-comment.entity');
 const { ForumCommentLike } = require('../dist/forum/forum-comment-like.entity');
 const { ForumCommentsService } = require('../dist/forum/forum-comments.service');
+const { AddCommentDislikes1792368021000 } = require('../dist/database/migrations/add-comment-dislikes');
 const { AddForumCommentThreads1792368010000 } = require('../dist/database/migrations/add-forum-comment-threads');
 const { AddForumCommentTombstones1792368012000 } = require('../dist/database/migrations/add-forum-comment-tombstones');
 
@@ -27,6 +28,7 @@ test('comment threads preserve parents, isolate posts, and enforce likes and own
   const runner = db.createQueryRunner();
   await new AddForumCommentThreads1792368010000().up(runner);
   await new AddForumCommentTombstones1792368012000().up(runner);
+  await new AddCommentDislikes1792368021000().up(runner);
   await runner.release();
   const users = db.getRepository(User), posts = db.getRepository(ForumPost), comments = db.getRepository(ForumComment), likes = db.getRepository(ForumCommentLike);
   const a = await users.save({ email: 'a@example.edu', username: 'usera', displayName: 'Player A', eduVerified: true });
@@ -44,8 +46,18 @@ test('comment threads preserve parents, isolate posts, and enforce likes and own
   assert.equal((await service.setLike(p.id, root.id, b.id, true)).likeCount, 1);
   assert.deepEqual((await service.likedIds(p.id, b.id)).ids, [root.id]);
   assert.deepEqual((await service.likedIds(p.id, a.id)).ids, []);
+  const dislike = () => service.setLike(p.id, root.id, b.id, true, true);
+  assert.deepEqual(await dislike(), { liked: false, disliked: true, likeCount: 0, dislikeCount: 1 });
+  assert.equal((await dislike()).dislikeCount, 1);
+  assert.deepEqual(await service.likedIds(p.id, b.id), { ids: [], dislikedIds: [root.id] });
+  assert.equal((await service.setLike(p.id, child.id, a.id, true, true)).dislikeCount, 1);
+  await assert.rejects(service.setLike(other.id, child.id, a.id, true, true));
+  assert.equal((await service.setLike(p.id, root.id, b.id, false, true)).dislikeCount, 0);
+  await dislike();
+  assert.equal((await service.setLike(p.id, root.id, b.id, true)).dislikeCount, 0);
   const listed = await service.findAll(p.id, 1, 50);
   assert.equal(listed.comments.find(c => c.id === root.id).likeCount, 1);
+  assert.equal(listed.comments.find(c => c.id === child.id).dislikeCount, 1);
   assert.equal(listed.comments.find(c => c.id === child.id).parentReplyId, root.id);
   await assert.rejects(service.update(p.id, root.id, { content: 'No' }, b.id));
   await assert.rejects(service.remove(p.id, root.id, b.id));

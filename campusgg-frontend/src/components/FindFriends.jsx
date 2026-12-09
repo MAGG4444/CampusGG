@@ -24,8 +24,8 @@ function RequestActions({ person, actions }) {
     }
   }
   return <>
-    {actions.map(([label, onAction]) =>
-      <button key={label} type="button" disabled={!onAction || busy} aria-busy={busy || undefined} onClick={() => submit(onAction)}>{label}</button>
+    {actions.map(([label, onAction, className]) =>
+      <button key={label} className={className} type="button" disabled={!onAction || busy} aria-busy={busy || undefined} onClick={() => submit(onAction)}>{label}</button>
     )}
     {error && <small role="alert" className="request-error">{error}</small>}
   </>
@@ -88,7 +88,7 @@ export default function FindFriends({ viewerId, onRequest, onCancel, onAccept, p
   }
   function actions(person, requestPanel = false) {
     if (person.relationship === 'friend') return <><button type="button" disabled={!onMessage} onClick={() => onMessage?.(person)}>Message</button><button type="button" disabled={!onViewFriend} onClick={() => onViewFriend?.(person)}>View Profile</button></>
-    if (person.relationship === 'incoming') return <RequestActions person={person} actions={[['Accept', onAccept], ['Decline', onDecline]]} />
+    if (person.relationship === 'incoming') return <RequestActions person={person} actions={[['Accept', onAccept, 'accept-request'], ['Decline', onDecline]]} />
     if (requestPanel && person.relationship === 'outgoing') return <RequestActions person={person} actions={[['Cancel Request', onCancel]]} />
     const sent = person.relationship === 'outgoing'
     const state = requests[person.id]

@@ -40,10 +40,10 @@ test('post detail renders compact discussion, permissions and navigation', async
     replace('/node_modules/react/index.js', import.meta.resolve('react'))
     replace('/node_modules/react/jsx-dev-runtime.js', import.meta.resolve('react/jsx-dev-runtime'))
     replace('/node_modules/lucide-react/dist/esm/lucide-react.mjs', import.meta.resolve('lucide-react'))
-    replace('/node_modules/react-router-dom/dist/index.mjs', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export const useParams=()=>({postId:'p1'}); export const useLocation=()=>({state:globalThis.__detail.locationState||null}); export const useNavigate=()=>path=>globalThis.__detail.navigation.push(path); export const useBlocker=()=>({state:'unblocked'}); export const Link=p=>React.createElement('a',{href:p.to,className:p.className},p.children)`))
+    replace('/node_modules/react-router-dom/dist/index.mjs', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export const useParams=()=>({postId:'p1'}); export const useLocation=()=>({pathname:'/forum/p1',search:'',hash:'',state:globalThis.__detail.locationState||null}); export const useNavigate=()=>(path,options)=>{globalThis.__detail.lastOptions=options;globalThis.__detail.navigation.push(path)}; export const useBlocker=()=>({state:'unblocked'}); export const Link=p=>React.createElement('a',{href:p.to,className:p.className},p.children)`))
     replace('/src/components/DraftNavigationDialog.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default function Dialog({blocker}){return blocker.state==='blocked'?React.createElement('div',null,React.createElement('button',{onClick:()=>blocker.reset()},'Keep Editing'),React.createElement('button',{onClick:()=>blocker.proceed()},'Discard Changes')):null}`))
-    replace('/src/components/ConfirmationModal.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default p=>React.createElement('div',{'data-confirmation':p.title},p.error,React.createElement('button',{onClick:p.onCancel},'Cancel deletion'),React.createElement('button',{onClick:p.onConfirm,disabled:p.busy},p.confirmLabel))`))
-    replace('/src/context/useAuth.js', moduleUrl("export const useAuth=()=>({token:'token',user:{id:globalThis.__detail.owner?'owner':'other'}})"))
+    replace('/src/components/ConfirmationModal.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default p=>React.createElement('div',{'data-confirmation':p.title},p.error,React.createElement('button',{onClick:p.onCancel},p.cancelLabel||'Cancel deletion'),React.createElement('button',{onClick:p.onConfirm,disabled:p.busy},p.confirmLabel))`))
+    replace('/src/context/useAuth.js', moduleUrl("export const useAuth=()=>({token:globalThis.__detail.guest?null:'token',user:globalThis.__detail.guest?null:{id:globalThis.__detail.owner?'owner':'other'}})"))
     replace('/src/components/notifications/useNotifications.js', moduleUrl("export const useNotifications=()=>({addNotification:notification=>globalThis.__detail.notification=notification})"))
     replace('/src/context/forumChannelsContext.js', moduleUrl("export const useForumChannels=()=>({channels:[{name:'Valorant',slug:'valorant',aliases:['valorant']}]})"))
     replace('/src/utils/myContentNavigation.js', moduleUrl("export const myContentReturnTo=(_state,fallback)=>fallback"))
@@ -51,7 +51,7 @@ test('post detail renders compact discussion, permissions and navigation', async
     replace('/src/components/PostFollowButton.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default function Follow(){return React.createElement('button',null,'Following')}`))
     replace('/src/components/ReportDialog.jsx', moduleUrl('export default function ReportDialog(){return null}'))
     replace('/src/components/ReplyItem.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default function Reply({reply,replies,onReply,onDelete,replyTarget,renderComposer}){return React.createElement('article',null,reply.content,React.createElement('button',{onClick:()=>onReply(reply)},'Reply to '+reply.author),React.createElement('button',{onClick:()=>onDelete(reply)},'Delete reply '+reply.id),replyTarget?.id===reply.id&&renderComposer(),replies.filter(child=>child.parentReplyId===reply.id).map(child=>React.createElement('div',{key:child.id},React.createElement('button',{onClick:()=>onReply(child)},'Reply to '+child.author),replyTarget?.id===child.id&&renderComposer())))}`))
-    replace('/src/api/forum.js', moduleUrl(`export const getForumPost=async()=>({id:'p1',title:'A title',game:'Valorant',content:globalThis.__detail.content,author:{id:'owner',displayName:'Author'},likeCount:2}); export const getAllForumComments=async()=>globalThis.__detail.comments; export const getMyForumLike=async()=>{globalThis.__detail.likeReads=(globalThis.__detail.likeReads||0)+1;if(globalThis.__detail.likePending)await globalThis.__detail.likePending;return {liked:true}}; export const getMyCommentLikes=async()=>({ids:[]}); export const setCommentLike=async()=>({likeCount:1}); export const reportForumContent=async()=>({submitted:true}); export const getForumRecommendations=async()=>{globalThis.__detail.recommendationRequests++; return []}; export const likeForumPost=async()=>({likeCount:3}); export const unlikeForumPost=async()=>({likeCount:1}); export const createForumComment=async(_post,content,_token,parent)=>{globalThis.__detail.calls=(globalThis.__detail.calls||[]).concat([{content,parent}]); if(globalThis.__detail.pending) await globalThis.__detail.pending; return {id:'new',content,author:{id:'owner',username:'Author'}}}; export const updateForumComment=async()=>({}); export const deleteForumComment=async(_post,id)=>{globalThis.__detail.deletedReplies=(globalThis.__detail.deletedReplies||[]).concat(id);if(globalThis.__detail.replyDeleteError)throw new Error(globalThis.__detail.replyDeleteError);return {tombstone:false}}; export const updateForumPost=async(id,body)=>{globalThis.__detail.updates=(globalThis.__detail.updates||[]).concat([{id,body}]); if(globalThis.__detail.updateError) throw new Error(globalThis.__detail.updateError); if(globalThis.__detail.updatePending) await globalThis.__detail.updatePending; return {id,title:body.title,content:body.content,game:"Valorant",author:{id:"owner",displayName:"Author"},likeCount:2}}; export const deleteForumPost=async()=>{globalThis.__detail.deletes=(globalThis.__detail.deletes||0)+1;if(globalThis.__detail.deleteError)throw new Error(globalThis.__detail.deleteError);if(globalThis.__detail.deletePending)await globalThis.__detail.deletePending}`))
+    replace('/src/api/forum.js', moduleUrl(`export const getForumPost=async()=>({id:'p1',title:'A title',game:'Valorant',content:globalThis.__detail.content,author:{id:'owner',displayName:'Author'},likeCount:2}); export const getAllForumComments=async()=>globalThis.__detail.comments; export const getMyForumLike=async()=>{globalThis.__detail.likeReads=(globalThis.__detail.likeReads||0)+1;if(globalThis.__detail.likePending)await globalThis.__detail.likePending;return globalThis.__detail.voteStatus || {liked:true}}; export const getMyCommentLikes=async()=>({ids:[]}); export const setCommentLike=async()=>({likeCount:1}); export const reportForumContent=async()=>({submitted:true}); export const getForumRecommendations=async()=>{globalThis.__detail.recommendationRequests++; return []}; export const likeForumPost=async(_id,_token,reaction)=>({likeCount:reaction === "like" ? 3 : 1,dislikeCount:reaction === "dislike" ? 1 : 0}); export const unlikeForumPost=async()=>({likeCount:1}); export const createForumComment=async(_post,content,_token,parent)=>{globalThis.__detail.calls=(globalThis.__detail.calls||[]).concat([{content,parent}]); if(globalThis.__detail.pending) await globalThis.__detail.pending; return {id:'new',content,author:{id:'owner',username:'Author'}}}; export const updateForumComment=async()=>({}); export const deleteForumComment=async(_post,id)=>{globalThis.__detail.deletedReplies=(globalThis.__detail.deletedReplies||[]).concat(id);if(globalThis.__detail.replyDeleteError)throw new Error(globalThis.__detail.replyDeleteError);return {tombstone:false}}; export const updateForumPost=async(id,body)=>{globalThis.__detail.updates=(globalThis.__detail.updates||[]).concat([{id,body}]); if(globalThis.__detail.updateError) throw new Error(globalThis.__detail.updateError); if(globalThis.__detail.updatePending) await globalThis.__detail.updatePending; return {id,title:body.title,content:body.content,game:"Valorant",author:{id:"owner",displayName:"Author"},likeCount:2}}; export const deleteForumPost=async()=>{globalThis.__detail.deletes=(globalThis.__detail.deletes||0)+1;if(globalThis.__detail.deleteError)throw new Error(globalThis.__detail.deleteError);if(globalThis.__detail.deletePending)await globalThis.__detail.deletePending}`))
     source = source.replace(/import ".*?\.css";/g, '')
     const { default: PostDetail } = await import(moduleUrl(source))
     await act(async () => { renderer = TestRenderer.create(React.createElement(PostDetail), rendererOptions); await tick(); await tick() })
@@ -90,6 +90,17 @@ test('post detail renders compact discussion, permissions and navigation', async
     assert.equal(renderer.root.findByProps({ className: 'post-detail-box' }).findByType('p').children[0], 'Short post\nSecond line')
     assert.equal(renderer.root.findByType('a').props.href, '/forum/channel/valorant')
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Unlike post' }).props['aria-pressed'], true)
+    const reactionButton = label => renderer.root.findByProps({ 'aria-label': label })
+    assert.equal(reactionButton('Dislike post').props.disabled, false)
+    await act(async () => reactionButton('Dislike post').props.onClick())
+    assert.equal(reactionButton('Remove dislike').props['aria-pressed'], true)
+    assert.deepEqual(reactionButton('Remove dislike').findByType('span').children, ['1'])
+    assert.equal(reactionButton('Like post').props['aria-pressed'], false)
+    globalThis.__detail.voteStatus = { disliked: true }
+    await act(async () => reactionButton('Remove dislike').props.onClick())
+    assert.deepEqual(reactionButton('Dislike post').findByType('span').children, ['0'])
+    await act(async () => reactionButton('Like post').props.onClick())
+    delete globalThis.__detail.voteStatus
     let resolveLike
     globalThis.__detail.likePending = new Promise(resolve => { resolveLike = resolve })
     const likeReads = globalThis.__detail.likeReads
@@ -98,6 +109,7 @@ test('post detail renders compact discussion, permissions and navigation', async
     assert.equal(globalThis.__detail.likeReads, likeReads + 1)
     await act(async () => { resolveLike(); await globalThis.__detail.likePending })
     globalThis.__detail.likePending = null
+    const reactionInvalidations = globalThis.__detail.invalidations
     assert.equal(renderer.root.findAllByProps({ className: 'similar-section' }).length, 0)
     assert.equal(renderer.root.findAllByProps({ className: 'post-detail-pagination' }).length, 0)
     assert.equal(renderer.root.findAllByProps({ className: 'post-replies-empty' }).length, 1)
@@ -157,7 +169,7 @@ test('post detail renders compact discussion, permissions and navigation', async
     assert.deepEqual(globalThis.__detail.updates.at(-1), { id: 'p1', body: { title: 'Updated title', content: 'Short post\nSecond line' } })
     await act(async () => { resolveUpdate(); await tick() })
     assert.equal(renderer.root.findByType('h1').children[0], 'Updated title')
-    assert.equal(globalThis.__detail.invalidations, 1)
+    assert.equal(globalThis.__detail.invalidations, reactionInvalidations + 1)
     const deletePost = () => renderer.root.findAllByType('button').find(button => button.children.some(child => typeof child === 'string' && child.trim() === 'Delete'))
     await act(async () => deletePost().props.onClick())
     assert.equal(renderer.root.findByProps({ 'data-confirmation': 'Delete this post?' }).type, 'div')
@@ -176,7 +188,7 @@ test('post detail renders compact discussion, permissions and navigation', async
     assert.equal(globalThis.__detail.deletes, 2)
     await act(async () => { resolveDelete(); await globalThis.__detail.deletePending; await tick() })
     assert.equal(renderer.root.findAllByProps({ 'data-confirmation': 'Delete this post?' }).length, 0)
-    assert.equal(globalThis.__detail.invalidations, 2)
+    assert.equal(globalThis.__detail.invalidations, reactionInvalidations + 2)
     await act(async () => renderer.root.findByProps({ 'aria-label': 'Back to Forum' }).props.onClick())
     assert.equal(globalThis.__detail.navigation.at(-1), '/forum')
     await act(async () => renderer.unmount())
@@ -237,6 +249,37 @@ test('post detail renders compact discussion, permissions and navigation', async
     await act(async () => renderer.unmount())
     renderer = null
     assert.equal(disconnected, 2)
+    globalThis.__detail.guest = true
+    const mountDetail = () => act(async () => {
+      renderer = TestRenderer.create(React.createElement(PostDetail), rendererOptions)
+      await tick()
+    })
+    const clickLabel = label => act(async () => renderer.root.findByProps({ 'aria-label': label }).props.onClick())
+    const clickText = text => act(async () => renderer.root.findAllByType('button').find(button => button.children.includes(text)).props.onClick())
+    await mountDetail()
+    for (const action of ['Like post', 'Dislike post', 'Reply to post']) {
+      await clickLabel(action)
+      assert.equal(renderer.root.findAllByProps({ className: 'reply-form' }).length, 0)
+      await clickText('Continue reading')
+      assert.equal(renderer.root.findAllByProps({ confirmLabel: 'Sign In' }).length, 0)
+    }
+    await clickText('Reply to Nested Reader')
+    await clickText('Sign In')
+    const destination = globalThis.__detail.lastOptions.state.from
+    assert.equal(globalThis.__detail.navigation.at(-1), '/signin')
+    assert.equal(destination.pathname, '/forum/p1')
+    assert.deepEqual(destination.state.resumePostReply, { postId: 'p1', replyId: 'c3' })
+    await act(async () => renderer.unmount())
+    globalThis.__detail.guest = false
+    globalThis.__detail.locationState = destination.state
+    await mountDetail()
+    assert.equal(renderer.root.findAllByProps({ className: 'reply-form' }).length, 1)
+    assert.equal(renderer.root.findByProps({ 'aria-label': 'Reply to post' }).props.disabled, false)
+    assert.equal(globalThis.__detail.lastOptions.state.resumePostReply, undefined)
+    assert.equal(globalThis.__detail.lastOptions.state.fromForum, destination.state.fromForum)
+    const resumedThread = renderer.root.findAllByType('article').find(article => article.children.includes('A reply'))
+    assert.equal(resumedThread.findAllByType('div').find(node => node.findAllByProps({ className: 'reply-form' }).length)?.findByType('textarea').props.id, 'post-reply')
+
   } finally {
     if (renderer) await act(async () => renderer.unmount())
     globalThis.IS_REACT_ACT_ENVIRONMENT = oldAct

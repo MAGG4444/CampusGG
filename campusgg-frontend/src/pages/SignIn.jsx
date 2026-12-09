@@ -8,6 +8,7 @@ const PENDING_EMAIL_KEY = 'campusgg-pending-email'
 function SignIn() {
   const navigate = useNavigate()
   const location = useLocation()
+  const from = location.state?.from
   const { signIn } = useAuth()
 
   const [email, setEmail] = useState(location.state?.email ?? '')
@@ -39,8 +40,7 @@ function SignIn() {
       sessionStorage.removeItem(PENDING_EMAIL_KEY)
 
       // Return to where the user was trying to go (e.g., /lobby).
-      const from = location.state?.from
-      navigate(from?.pathname ? { pathname: from.pathname, search: from.search, hash: from.hash } : '/', { replace: true })
+      navigate(from?.pathname ? { pathname: from.pathname, search: from.search, hash: from.hash } : '/', { replace: true, state: from?.state })
     } catch (err) {
       const message = err instanceof Error
         ? err.message
@@ -51,7 +51,7 @@ function SignIn() {
       if (message.toLowerCase().includes('verify your .edu email')) {
         const normalizedEmail = email.trim().toLowerCase()
         sessionStorage.setItem(PENDING_EMAIL_KEY, normalizedEmail)
-        navigate('/verify-email', { state: { email: normalizedEmail } })
+        navigate('/verify-email', { state: { email: normalizedEmail, from } })
         return
       }
 
@@ -71,7 +71,11 @@ function SignIn() {
         <h1 id="signin-title">Sign In</h1>
 
         <p className="signin-intro">
-          Welcome back. Your next squad is waiting.
+          {from?.pathname === '/create-lobby'
+            ? 'Sign in to create a lobby.'
+            : from?.pathname?.endsWith('/create-post')
+              ? 'Sign in to create a post.'
+              : 'Welcome back. Your next squad is waiting.'}
         </p>
 
         {location.state?.verified && (
@@ -130,12 +134,12 @@ function SignIn() {
 
         <p className="auth-switch">
           Haven&apos;t verified your account?{' '}
-          <Link to="/verify-email" state={{ email: email.trim().toLowerCase() }}>
+          <Link to="/verify-email" state={{ email: email.trim().toLowerCase(), from }}>
             Verify Email
           </Link>
         </p>
         <p className="auth-switch">
-          Don&apos;t have an account? <Link to="/signup">Sign Up</Link>
+          Don&apos;t have an account? <Link to="/signup" state={{ from }}>Sign Up</Link>
         </p>
       </section>
     </div>

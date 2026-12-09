@@ -29,7 +29,7 @@ export default function ContentCreateAction({ tab, returnTo }) {
   }, [open])
 
   if (tab !== 'drafts') return (
-    <Link className="my-content-button my-content-create" to={tab === 'posts' ? '/create-post' : '/create-lobby'} state={{ from: returnTo }}>
+    <Link viewTransition className="my-content-button my-content-create" to={tab === 'posts' ? '/create-post' : '/create-lobby'} state={{ from: returnTo }}>
       <Plus size={18} aria-hidden="true" />{tab === 'posts' ? 'New Post' : 'New Lobby'}
     </Link>
   )

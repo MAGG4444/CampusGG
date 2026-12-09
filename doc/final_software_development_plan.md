@@ -425,7 +425,7 @@ It will guide us to write better requirements before coding begins. This will he
 
 ### 3. Digital Identity Guidelines: Authentication and Authenticator Management
 
-https://csrc.nist.gov/pubs/sp/800/63/b/4/final?utm_source=chatgpt.com
+https://csrc.nist.gov/pubs/sp/800/63/b/4/final
 
 Because the platform includes account registration, login, university email verification, and user account protection. It will affect how we design login, verification, and password protection. We will review our registration, email verification flows against the standard and test whether passwords are stored securely.
 

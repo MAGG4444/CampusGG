@@ -46,8 +46,10 @@ function Layout() {
     let frame = 0
     const update = () => {
       frame = 0
-      const bottom = Math.max(0, Math.min(window.innerHeight, header.getBoundingClientRect().bottom))
+      const { bottom: headerBottom, height } = header.getBoundingClientRect()
+      const bottom = Math.max(0, Math.min(window.innerHeight, headerBottom))
       workspace.style.setProperty('--connection-sidebar-top', `${bottom}px`)
+      workspace.style.setProperty('--topbar-height', `${height}px`)
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update)

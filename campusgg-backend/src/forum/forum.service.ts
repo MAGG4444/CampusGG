@@ -91,20 +91,24 @@ export class ForumService {
       .createQueryBuilder('like')
       .innerJoin('like.post', 'post')
       .select('post.id', 'postId')
-      .addSelect('COUNT(like.id)', 'likeCount')
+      .addSelect('COUNT(*) FILTER (WHERE NOT like.isDislike)', 'likeCount')
+      .addSelect('COUNT(*) FILTER (WHERE like.isDislike)', 'dislikeCount')
       .where('post.id IN (:...postIds)', { postIds })
       .groupBy('post.id')
       .getRawMany<{
         postId: string;
         likeCount: string;
+        dislikeCount: string;
       }>();
 
     const counts = new Map(
-      results.map((row) => [row.postId, Number(row.likeCount)]),
+      results.map((row) => [row.postId, row]),
     );
 
     for (const post of posts) {
-      post.likeCount = counts.get(post.id) ?? 0;
+      const totals = counts.get(post.id);
+      post.likeCount = Number(totals?.likeCount ?? 0);
+      post.dislikeCount = Number(totals?.dislikeCount ?? 0);
     }
   }
 
@@ -267,7 +271,7 @@ export class ForumService {
     };
   }
 
-  async likePost(postId: string, userId: string) {
+  async likePost(postId: string, userId: string, isDislike = false) {
     const post = await this.posts.findOneBy({
       id: postId,
     });
@@ -285,7 +289,6 @@ export class ForumService {
       throw new ForbiddenException('A verified account is required');
     }
 
-    // Ignore duplicate likes from the same user.
     await this.likes
       .createQueryBuilder()
       .insert()
@@ -293,14 +296,15 @@ export class ForumService {
       .values({
         post: { id: postId },
         user: { id: userId },
+        isDislike,
       })
-      .orIgnore()
+      .orUpdate(['is_dislike'], ['post_id', 'user_id'])
       .execute();
 
     return this.getLikeCount(postId);
   }
 
-  async unlikePost(postId: string, userId: string) {
+  async unlikePost(postId: string, userId: string, isDislike = false) {
     const post = await this.posts.findOneBy({
       id: postId,
     });
@@ -315,6 +319,7 @@ export class ForumService {
       .from(ForumPostLike)
       .where('post_id = :postId', { postId })
       .andWhere('user_id = :userId', { userId })
+      .andWhere('is_dislike = :isDislike', { isDislike })
       .execute();
 
     return this.getLikeCount(postId);
@@ -329,15 +334,14 @@ export class ForumService {
       throw new NotFoundException('Forum post not found');
     }
 
-    const likeCount = await this.likes.count({
-      where: {
-        post: { id: postId },
-      },
-    });
+    const count = (isDislike: boolean) =>
+      this.likes.count({ where: { post: { id: postId }, isDislike } });
+    const [likeCount, dislikeCount] = await Promise.all([count(false), count(true)]);
 
     return {
       postId,
       likeCount,
+      dislikeCount,
     };
   }
 }

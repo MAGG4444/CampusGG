@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth.js'
 import { getMyForumPosts } from '../api/forum.js'
@@ -7,40 +7,41 @@ import { getMyLobbies } from '../api/lobbies.js'
 import { myContentLocation } from '../utils/myContentNavigation.js'
 import DraftList from '../components/DraftList.jsx'
 import ContentCreateAction from '../components/ContentCreateAction.jsx'
-import './Profile.css'
 import './MyContent.css'
 
 const PAGE_SIZE = 10
 const TABS = [['posts', 'My Posts'], ['lobbies', 'My Lobbies'], ['drafts', 'My Drafts']]
 
-function ContentList({ tab, page, token, changePage, refresh, returnTo, onSettled }) {
-  const [result, setResult] = useState({ loading: true, error: '', data: null })
+function ContentList({ tab, page, token, changePage, returnTo, pages }) {
+  const [data, setData] = useState(() => pages.get(returnTo))
+  const [retry, setRetry] = useState(0)
+  const [error, setError] = useState('')
 
   useEffect(() => {
+    if (data) return
     const controller = new AbortController()
     const fetchPage = tab === 'posts' ? getMyForumPosts : getMyLobbies
     fetchPage(token, { page, limit: PAGE_SIZE, signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return
-      setResult({ loading: false, error: '', data })
+      pages.set(returnTo, data)
+      setData(data)
     }).catch(error => {
       // Unmounted/account-switched requests cannot update state.
       if (controller.signal.aborted) return
-      setResult({ loading: false, error: error.message || 'Unable to load your content.', data: null })
-    }).finally(() => {
-      if (!controller.signal.aborted) onSettled()
+      setError(error.message || 'Unable to load your content.')
     })
     return () => controller.abort()
-  }, [tab, page, token, onSettled])
+  }, [tab, page, token, pages, returnTo, retry, data])
 
-  if (result.loading) return <p role="status">Loading your {tab}…</p>
-  if (result.error) return (
+  if (error) return (
     <div className="my-content-state">
-      <p role="alert">{result.error}</p>
-      <button type="button" className="my-content-button" onClick={refresh}>Retry</button>
+      <p role="alert">{error}</p>
+      <button type="button" className="my-content-button" onClick={() => { setError(''); setRetry(value => value + 1) }}>Retry</button>
     </div>
   )
 
-  const { items, total } = result.data
+  if (!data) return <p role="status">Loading your {tab}...</p>
+  const { items, total } = data
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   return (
     <>
@@ -48,12 +49,13 @@ function ContentList({ tab, page, token, changePage, refresh, returnTo, onSettle
         <ul className="my-content-list">
           {items.map(item => (
             <li key={item.id}>
-              <Link className="profile-section my-content-card"
+              <Link className="my-content-card"
                 to={`/${tab === 'posts' ? 'forum' : 'lobby'}/${encodeURIComponent(item.id)}`}
                 state={{ from: returnTo }} aria-labelledby={`content-title-${item.id}`}>
-                <h2 id={`content-title-${item.id}`}>{item.title}<ArrowRight size={20} aria-hidden="true" /></h2>
+                <h2 id={`content-title-${item.id}`}>{item.title}</h2>
                 <p className="my-content-date">Created <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString()}</time></p>
                 <p className="my-content-preview">{item.preview || 'No description provided.'}</p>
+                <ArrowRight size={18} aria-hidden="true" />
               </Link>
             </li>
           ))}
@@ -61,7 +63,7 @@ function ContentList({ tab, page, token, changePage, refresh, returnTo, onSettle
       ) : (
         <div className="my-content-state" role="status">
           <h2>{total > 0 ? 'No items on this page' : tab === 'posts' ? 'No published posts yet' : 'No hosted lobbies yet'}</h2>
-          <p>{total > 0 ? 'Your content may have changed. Return to the first page or refresh.' : tab === 'posts' ? 'Posts you publish in the Forum will appear here.' : 'Lobbies you create will appear here. Lobbies you only join are not included.'}</p>
+          <p>{total > 0 ? 'Your content may have changed. Return to the first page.' : tab === 'posts' ? 'Posts you publish in the Forum will appear here.' : 'Lobbies you create will appear here. Lobbies you only join are not included.'}</p>
           {page > 1 && <button className="my-content-button" type="button" onClick={() => changePage(1)}>First page</button>}
         </div>
       )}
@@ -80,18 +82,10 @@ function MyContentPage({ user, token }) {
   const location = useLocation()
   const [, setParams] = useSearchParams()
   const { tab, page } = myContentLocation(location.search)
-  const [revision, setRevision] = useState(0)
+  const [pages] = useState(() => new Map())
+  const [draftFilter, setDraftFilter] = useState('all')
   const returnTo = `/my-content?tab=${tab}&page=${page}`
   const changePage = value => setParams({ tab, page: String(value) })
-  const draftList = useRef(null)
-  const requestKey = `${tab}:${page}:${revision}:${location.key}`
-  const [completedRequest, setCompletedRequest] = useState(null)
-  const refreshing = tab !== 'drafts' && completedRequest !== requestKey
-  const onSettled = useCallback(() => setCompletedRequest(requestKey), [requestKey])
-  const refresh = () => {
-    if (tab === 'drafts') draftList.current?.refresh()
-    else setRevision(value => value + 1)
-  }
 
   function switchTabWithKeyboard(event) {
     const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
@@ -106,45 +100,34 @@ function MyContentPage({ user, token }) {
   }
 
   return (
-    <div className="profile-page page-enter">
-      <section className="profile-card my-content-page" aria-labelledby="my-content-title">
-        <Link className="my-content-back" to="/profile" aria-label="Back to Profile"><ArrowLeft size={28} strokeWidth={2.2} aria-hidden="true" /></Link>
-        <header className="my-content-heading">
-          <p className="profile-eyebrow">Your campus activity</p>
-          <h1 id="my-content-title">My Content</h1>
-          <p>Manage your posts, lobbies, and drafts.</p>
-        </header>
-        <div className="my-content-toolbar">
-          <div className="my-content-tabs" role="tablist" aria-label="My Content">
-            {TABS.map(([value, label]) => (
-              <Link key={value} id={`my-content-tab-${value}`} role="tab" aria-selected={tab === value}
-                aria-controls="my-content-panel" tabIndex={tab === value ? 0 : -1}
-                onKeyDown={switchTabWithKeyboard} to={`/my-content?tab=${value}`}>{label}</Link>
-            ))}
-          </div>
-          <div className="my-content-actions">
-            <ContentCreateAction tab={tab} returnTo={returnTo} />
-            <button className="my-content-button my-content-refresh" type="button" onClick={refresh}
-              aria-label="Refresh content" title="Refresh content" disabled={refreshing} aria-busy={refreshing}>
-              <RefreshCw size={20} className={refreshing ? 'my-content-spin' : undefined} aria-hidden="true" />
-            </button>
-          </div>
+    <section className="my-content-page page-enter" aria-labelledby="my-content-title">
+      <header className="my-content-heading">
+        <Link className="my-content-back" to="/profile" aria-label="Back to Profile"><ArrowLeft size={20} aria-hidden="true" /></Link>
+        <h1 id="my-content-title">My Content</h1>
+        <div className="my-content-actions">
+          <ContentCreateAction key={tab} tab={tab} returnTo={returnTo} />
         </div>
-        <section id="my-content-panel" role="tabpanel" aria-labelledby={`my-content-tab-${tab}`} tabIndex={0}>
-          {tab === 'drafts' ? <DraftList key={user.id} userId={user.id} refreshRef={draftList} /> : (
-            <ContentList key={requestKey}
-              tab={tab} page={page} token={token} changePage={changePage}
-              refresh={refresh} returnTo={returnTo} onSettled={onSettled} />
-          )}
-        </section>
+      </header>
+      <div className="my-content-tabs" style={{ '--tab-index': TABS.findIndex(([value]) => tab === value) }} role="tablist" aria-label="My Content">
+        {TABS.map(([value, label]) => (
+          <Link key={value} id={`my-content-tab-${value}`} role="tab" aria-selected={tab === value}
+            aria-controls="my-content-panel" tabIndex={tab === value ? 0 : -1}
+            onKeyDown={switchTabWithKeyboard} to={`/my-content?tab=${value}`}>{label}</Link>
+        ))}
+      </div>
+      <section key={tab} id="my-content-panel" role="tabpanel" aria-labelledby={`my-content-tab-${tab}`} tabIndex={0}>
+        {tab === 'drafts' ? <DraftList userId={user.id} filter={draftFilter} setFilter={setDraftFilter} /> : (
+          <ContentList key={returnTo}
+            tab={tab} page={page} token={token} changePage={changePage}
+            pages={pages} returnTo={returnTo} />
+        )}
       </section>
-    </div>
+    </section>
   )
 }
 
 export default function MyContent() {
-  const location = useLocation()
   const { user, token, isAuthenticated } = useAuth()
   if (!isAuthenticated || !token) return <Navigate to="/signin" replace />
-  return <MyContentPage key={`${user.id}:${token}:${location.key}`} user={user} token={token} />
+  return <MyContentPage key={`${user.id}:${token}`} user={user} token={token} />
 }

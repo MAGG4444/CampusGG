@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, MessageCircle, MoreHorizontal, ThumbsUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, MessageCircle, MoreHorizontal, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useId, useLayoutEffect } from 'react'
 import { useBatchReveal } from '../hooks/useBatchReveal.js'
 import { createPortal } from 'react-dom'
@@ -16,7 +16,7 @@ function formatTime(value) {
   return `${date.getFullYear() === new Date().getFullYear() ? '' : `${date.getFullYear()}/`}${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, onDelete, onReport, currentUserId, liked, likeReady, onLike, activeComposer, renderComposer, expansionControl, editDraft, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }) {
+function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, onDelete, onReport, currentUserId, liked, disliked, likeReady, onLike, activeComposer, renderComposer, expansionControl, editDraft, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }) {
   const [menu, setMenu] = useState(false)
   const editing = Boolean(editDraft)
   const text = editDraft?.text ?? reply.content
@@ -75,8 +75,12 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
     </form> : <p className="reply-content">{reply.content}{subreply && reply.createdAt && <> <time dateTime={reply.createdAt} title={new Date(reply.createdAt).toLocaleString()}>{formatTime(reply.createdAt)}</time></>}</p>}
     {!editing && error && <p role="alert">{error}</p>}
     {!reply.deletedAt && !editing && <div className="reply-actions"><button type="button" onClick={() => onReply(reply)}><MessageCircle size={15} aria-hidden="true" /> Reply</button>
+      <button className="reply-dislike" type="button" aria-label={disliked ? 'Remove reply dislike' : 'Dislike reply'}
+        aria-pressed={disliked} disabled={busy || !likeReady} onClick={() => perform(() => onLike(reply, 'dislike'))}>
+        <ThumbsDown size={16} aria-hidden="true" /><span>{Number(reply.dislikeCount) || 0}</span>
+      </button>
       <div className="reply-menu" ref={menuRef}><button type="button" aria-label={`More actions for ${reply.author}'s reply`} aria-expanded={menu} onClick={() => setMenu(!menu)}><MoreHorizontal size={18} aria-hidden="true" /></button>
-        {menu && createPortal(<div ref={popupRef} className="post-more-options reply-menu-popup" role="group" aria-label="Reply actions"><button type="button" disabled title="Comment dislikes are not supported yet">Dislike</button><button type="button" onClick={() => { onReport(reply, menuRef.current?.querySelector('button')); setMenu(false) }}>Report</button>{owner && <><button type="button" onClick={() => { setMenu(false); onBeginEdit(reply) }}>Edit</button><button type="button" disabled={busy} onClick={() => { onDelete(reply, menuRef.current?.querySelector('button')); setMenu(false) }}>Delete</button></>}</div>, document.body)}
+        {menu && createPortal(<div ref={popupRef} className="post-more-options reply-menu-popup" role="group" aria-label="Reply actions"><button type="button" onClick={() => { onReport(reply, menuRef.current?.querySelector('button')); setMenu(false) }}>Report</button>{owner && <><button type="button" onClick={() => { setMenu(false); onBeginEdit(reply) }}>Edit</button><button type="button" disabled={busy} onClick={() => { onDelete(reply, menuRef.current?.querySelector('button')); setMenu(false) }}>Delete</button></>}</div>, document.body)}
       </div>
       {expansionControl}
     </div>}
@@ -85,7 +89,7 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
   </article>
 }
 
-function ReplyItem({ reply, replies, onReply, onEdit, onDelete, onReport, currentUserId, liked, likeReady, onLike, replyTarget, renderComposer, newReplyId, editDrafts = {}, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }) {
+function ReplyItem({ reply, replies, onReply, onEdit, onDelete, onReport, currentUserId, liked, dislikedIds = [], likeReady, onLike, replyTarget, renderComposer, newReplyId, editDrafts = {}, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }) {
   const [visibleCount, setVisibleCount] = useState(0)
   const [dismissedReplyId, setDismissedReplyId] = useState(null)
   const childrenRef = useBatchReveal({ replayOnRemount: true })
@@ -145,17 +149,17 @@ function ReplyItem({ reply, replies, onReply, onEdit, onDelete, onReport, curren
       preference.removeEventListener('change', finishCollapse)
     }
   }, [closing, exitDuration, finishCollapse])
-  const common = { onReply, onEdit, onDelete, onReport, currentUserId, renderComposer, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }
+  const common = { likeReady, onLike, onReply, onEdit, onDelete, onReport, currentUserId, renderComposer, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }
   const expansionControl = descendants.length > 0 && <button ref={expansionRef} className="reply-collapse-button" type="button" aria-label={closing ? 'Expand replies' : isExpanded ? 'Collapse replies' : undefined} aria-expanded={isExpanded} aria-controls={childrenId} onClick={toggleReplies}>{isExpanded ? <ChevronUp size={16} aria-hidden="true" /> : <>{!closing && <span>Show all {descendants.length} replies</span>}<ChevronDown size={16} aria-hidden="true" /></>}</button>
   return <div className="reply-thread" ref={threadRef}>
-    <ReplyEntry {...common} editDraft={editDrafts[reply.id]} reply={reply} liked={liked} likeReady={likeReady} onLike={onLike} activeComposer={replyTarget?.id === reply.id} expansionControl={expansionControl} />
+    <ReplyEntry {...common} editDraft={editDrafts[reply.id]} reply={reply} liked={liked} disliked={dislikedIds.includes(reply.id)} activeComposer={replyTarget?.id === reply.id} expansionControl={expansionControl} />
     {descendants.length > 0 && <div className="reply-children-frame" data-closing={closing}
       style={{ '--exit-duration': exitDuration + 'ms' }}
       onTransitionEnd={event => {
         if (closing && event.target === event.currentTarget && event.propertyName === 'grid-template-rows') finishCollapse()
       }}>
       <div className="reply-children" ref={childrenRef} id={childrenId} hidden={!shownCount} inert={closing}>{shownCount > 0 && <>
-      {descendants.slice(0, shownCount).map((item, index) => <ReplyEntry exitDelay={(shownCount - 1 - index) * REPLY_STAGGER_MS} {...common} key={item.id} editDraft={editDrafts[item.id]} reply={item} subreply targetName={byId.get(item.parentReplyId)?.deletedAt ? 'deleted reply' : byId.get(item.parentReplyId)?.author} activeComposer={replyTarget?.id === item.id} />)}
+      {descendants.slice(0, shownCount).map((item, index) => <ReplyEntry exitDelay={(shownCount - 1 - index) * REPLY_STAGGER_MS} {...common} key={item.id} editDraft={editDrafts[item.id]} reply={item} disliked={dislikedIds.includes(item.id)} subreply targetName={byId.get(item.parentReplyId)?.deletedAt ? 'deleted reply' : byId.get(item.parentReplyId)?.author} activeComposer={replyTarget?.id === item.id} />)}
       <div className="reply-pagination">
         {shownCount < descendants.length && <button type="button" className="reply-collapse-button" aria-controls={childrenId} aria-expanded="true" onClick={() => setVisibleCount(Math.min(shownCount + MORE_REPLIES, descendants.length))}><span>Show 5 more replies</span><ChevronDown size={16} aria-hidden="true" /></button>}
         <button type="button" className="reply-collapse-button" aria-label="Collapse replies" aria-controls={childrenId} aria-expanded="true" onClick={collapse}><ChevronUp size={16} aria-hidden="true" /></button>

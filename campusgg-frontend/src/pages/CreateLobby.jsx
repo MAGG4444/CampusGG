@@ -6,33 +6,16 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth.js'
 import { useDraftEditor } from '../hooks/useDraftEditor.js'
 import DraftNavigationDialog from '../components/DraftNavigationDialog.jsx'
-import GameSelect from '../components/GameSelect.jsx'
+import LobbyFormFields from '../components/LobbyFormFields.jsx'
+import { validateLobbyForm } from '../utils/lobbyForm.js'
 import './CreateLobby.css'
 import './CreatePost.css'
-import { participantLimitOptions, participantLimitPayload } from '../utils/lobbyCapacity.js'
+import { participantLimitPayload } from '../utils/lobbyCapacity.js'
 import {
   canonicalGameName,
-  experienceLevels,
   rolesForGame,
 } from '../utils/profile.js'
 
-
-const tagOptions = [
-  'All Categories',
-  'Strategy',
-  'LFG',
-  'Meta Analysis',
-  'Tournaments',
-]
-
-const visibilityOptions = [
-  { label: 'Public', value: 'public' },
-  { label: 'Private', value: 'private' },
-  { label: 'Visible to Friends', value: 'friends' },
-]
-
-const maxLobbyNameLength = 60
-const maxDetailsLength = 500
 
 function CreateLobby() {
   const navigate = useNavigate()
@@ -132,40 +115,6 @@ function CreateLobby() {
     setStatusMessage('')
   }
 
-  function validateForm() {
-    const nextErrors = {}
-
-    if (!formData.lobbyName.trim()) {
-      nextErrors.lobbyName = 'Lobby name is required.'
-    } else if (formData.lobbyName.trim().length > maxLobbyNameLength) {
-      nextErrors.lobbyName =
-        `Lobby name must be ${maxLobbyNameLength} characters or fewer.`
-    }
-
-    if (formData.details.trim().length > maxDetailsLength) {
-      nextErrors.details =
-        `Description must be ${maxDetailsLength} characters or fewer.`
-    }
-
-    if (formData.game.trim().length > 50) {
-      nextErrors.game = 'Game must be at most 50 characters.'
-    }
-
-    if (formData.tags.length === 0) {
-      nextErrors.tags = 'Please select at least one tag.'
-    }
-
-    if (!formData.participantLimit) {
-      nextErrors.participantLimit = 'Please choose a participant limit.'
-    }
-
-    if (!formData.visibility) {
-      nextErrors.visibility = 'Please choose a visibility option.'
-    }
-
-    return nextErrors
-  }
-
   // ============================================================
   // PUBLISH LOBBY TO POSTGRESQL
   // ============================================================
@@ -179,7 +128,7 @@ function CreateLobby() {
       return
     }
 
-    const validationErrors = validateForm()
+    const validationErrors = validateLobbyForm(formData)
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors)
@@ -278,211 +227,26 @@ function CreateLobby() {
     <div className="create-lobby-wrapper create-post-wrapper page-enter">
       <DraftNavigationDialog blocker={navigationBlocker} />
       <form className="create-lobby-page create-post-page create-lobby-editor-page" onSubmit={handlePublish}>
-        <header className="create-post-header">
-          <button
-            className="back-button create-post-back-button"
-            type="button"
-            aria-label={fromDrafts ? 'Back to My Drafts' : backPath.startsWith('/my-content?') ? 'Back to My Content' : 'Back to Lobby'}
-            onClick={() => navigate(backPath)}
-          >
-            <ArrowLeft size={28} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-          <div className="create-post-title-main">
-            <label className="sr-only" htmlFor="lobby-name">Lobby name</label>
-            <input
-              className="create-title-input"
-              id="lobby-name"
-              type="text"
-              placeholder="Lobby name"
-              value={formData.lobbyName}
-              maxLength={maxLobbyNameLength}
-              aria-describedby={errors.lobbyName ? 'lobby-name-error' : undefined}
-              aria-invalid={Boolean(errors.lobbyName)}
-              onChange={(event) => updateField('lobbyName', event.target.value)}
-            />
-            {errors.lobbyName && <div className="field-error" id="lobby-name-error" role="alert">{errors.lobbyName}</div>}
-          </div>
-          <div className="create-post-channel-control">
-            <label className="sr-only" htmlFor="lobby-game">Game (optional)</label>
-            <GameSelect
-              id="lobby-game"
-              value={formData.game}
-              invalid={Boolean(errors.game)}
-              describedBy={errors.game ? 'lobby-game-error' : undefined}
-              onChange={changeGame}
-            />
-          </div>
-          <Link className="editor-drafts-link" to="/my-content?tab=drafts">
-            <FilePenLine size={17} aria-hidden="true" />
-            My Drafts
-          </Link>
-        </header>
-
-        {errors.game && <div className="field-error" id="lobby-game-error" role="alert">{errors.game}</div>}
-
-        <div className="create-form-group create-post-content-group">
-          <label
-            className="sr-only"
-            htmlFor="lobby-details"
-          >
-            Description (optional)
-          </label>
-
-          <textarea
-            className="create-post-content-input"
-            id="lobby-details"
-            placeholder="Description (optional)"
-            maxLength={maxDetailsLength}
-            value={formData.details}
-            aria-describedby={
-              errors.details ? 'lobby-details-error' : undefined
-            }
-            aria-invalid={Boolean(errors.details)}
-            onChange={(event) =>
-              updateField('details', event.target.value)
-            }
-          />
-
-          {errors.details ? (
-            <div
-              className="field-error"
-              id="lobby-details-error"
+        <LobbyFormFields
+          formData={formData} errors={errors} updateField={updateField} changeGame={changeGame}
+          toggleTag={toggleTag} toggleNeededRole={toggleNeededRole}
+          beforeTitle={(
+            <button
+              className="back-button create-post-back-button"
+              type="button"
+              aria-label={fromDrafts ? 'Back to My Drafts' : backPath.startsWith('/my-content?') ? 'Back to My Content' : 'Back to Lobby'}
+              onClick={() => navigate(backPath)}
             >
-              {errors.details}
-            </div>
-          ) : null}
-        </div>
-
-        <section className="create-lobby-settings-panel" aria-label="Lobby settings">
-          <div className="create-form-group create-settings-section">
-            <label className="create-label" htmlFor="participant-limit">Max players</label>
-            <select
-              className="game-select"
-              id="participant-limit"
-              value={formData.participantLimit}
-              aria-invalid={Boolean(errors.participantLimit)}
-              aria-describedby={errors.participantLimit ? 'participant-limit-error' : undefined}
-              onChange={(event) => updateField('participantLimit', event.target.value === 'unlimited' ? 'unlimited' : Number(event.target.value))}
-            >
-              {[20, 50, 100].includes(formData.participantLimit) && (
-                <option value={formData.participantLimit}>{formData.participantLimit}</option>
-              )}
-              {participantLimitOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-            {errors.participantLimit && (
-              <div className="field-error" id="participant-limit-error">{errors.participantLimit}</div>
-            )}
-          </div>
-
-          <div className="create-form-group create-settings-section">
-            <label className="create-label" htmlFor="visibility">Visibility</label>
-            <select
-              className="game-select"
-              id="visibility"
-              value={formData.visibility}
-              aria-invalid={Boolean(errors.visibility)}
-              aria-describedby={errors.visibility ? 'visibility-error' : undefined}
-              onChange={(event) => updateField('visibility', event.target.value)}
-            >
-              {visibilityOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-            {errors.visibility && (
-              <div className="field-error" id="visibility-error">{errors.visibility}</div>
-            )}
-          </div>
-
-          <div className="create-form-group create-settings-section create-lobby-tags">
-            <span className="create-label">Tags</span>
-
-            <div
-              className="tag-row"
-              aria-describedby={
-                errors.tags ? 'tags-error' : undefined
-              }
-              aria-label="Choose Tags"
-            >
-              {tagOptions.map((tag) => (
-                <button
-                  className={`mini-chip ${
-                    formData.tags.includes(tag)
-                      ? 'mini-chip-dark'
-                      : ''
-                  }`}
-                  key={tag}
-                  type="button"
-                  aria-pressed={formData.tags.includes(tag)}
-                  onClick={() => toggleTag(tag)}
-                >
-                  {formData.tags.includes(tag) ? '▽ ' : ''}
-                  {tag}
-                </button>
-              ))}
-            </div>
-
-            {errors.tags ? (
-              <div className="field-error" id="tags-error">
-                {errors.tags}
-              </div>
-            ) : null}
-          </div>
-        </section>
-
-        <details className="create-lobby-more-options">
-          <summary className="create-lobby-options-summary"><span>More options</span></summary>
-          <div className="create-lobby-optional-settings">
-            <div className="create-form-group create-settings-section">
-              <span className="create-label">Skill level</span>
-              <div className="tag-row" aria-label="Skill level">
-                <button
-                  className={`mini-chip ${formData.skillLevel === '' ? 'mini-chip-dark' : ''}`}
-                  type="button"
-                  aria-pressed={formData.skillLevel === ''}
-                  onClick={() => updateField('skillLevel', '')}
-                >
-                  {formData.skillLevel === '' ? '▽ ' : ''}Any skill
-                </button>
-                {experienceLevels.map((level) => (
-                  <button
-                    className={`mini-chip ${formData.skillLevel === level ? 'mini-chip-dark' : ''}`}
-                    key={level}
-                    type="button"
-                    aria-pressed={formData.skillLevel === level}
-                    onClick={() => updateField('skillLevel', level)}
-                  >
-                    {formData.skillLevel === level ? '▽ ' : ''}
-                    {level}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {rolesForGame(formData.game).length > 0 ? (
-              <div className="create-form-group create-settings-section">
-                <span className="create-label">
-                  Roles needed <span>(optional)</span>
-                </span>
-                <div className="tag-row" aria-label="Roles needed">
-                  {rolesForGame(formData.game).map((role) => (
-                    <button
-                      className={`mini-chip ${formData.neededRoles.includes(role) ? 'mini-chip-dark' : ''}`}
-                      key={role}
-                      type="button"
-                      aria-pressed={formData.neededRoles.includes(role)}
-                      onClick={() => toggleNeededRole(role)}
-                    >
-                      {formData.neededRoles.includes(role) ? '▽ ' : ''}
-                      {role}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </details>
+              <ArrowLeft size={28} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          )}
+          afterGame={(
+            <Link className="editor-drafts-link" to="/my-content?tab=drafts">
+              <FilePenLine size={17} aria-hidden="true" />
+              My Drafts
+            </Link>
+          )}
+        />
 
         <div className="create-actions create-post-actions">
           {hasSavedDraft && (

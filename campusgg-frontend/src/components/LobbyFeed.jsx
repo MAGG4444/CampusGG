@@ -4,7 +4,7 @@ import { apiFetch } from '../api/request.js'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Gamepad2, Zap } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useJoinedLobbies } from '../context/useJoinedLobbies.js'
 import LobbyFilters, { ActiveLobbyFilters } from './LobbyFilters.jsx'
 import LobbyCard from './LobbyCard.jsx'
@@ -17,6 +17,7 @@ import { quickJoin } from '../api/recommendations.js'
 import CurrentLobbyDialog from './CurrentLobbyDialog.jsx'
 
 const LOBBY_BATCH_SIZE = 6
+const filterDefaults = { game: 'All Games', role: '', skill: 'Any Skill', capacity: 'any', visibility: 'all' }
 
 function LobbyFeed({ restore, onRemember }) {
   const navigate = useNavigate()
@@ -29,13 +30,15 @@ function LobbyFeed({ restore, onRemember }) {
   const [error, setError] = useState(null)
 
   // Existing frontend UI state
-  const [selectedGame, setSelectedGame] = useState(restore?.selectedGame ?? 'All Games')
-  const [selectedRole, setSelectedRole] = useState(restore?.selectedRole ?? '')
-  const [selectedSkill, setSelectedSkill] = useState(restore?.selectedSkill ?? 'Any Skill')
-  const [capacity, setCapacity] = useState(restore?.capacity ?? 'any')
-  const [visibility, setVisibility] = useState(restore?.visibility ?? 'all')
+  const location = useLocation()
+  const [params, setParams] = useSearchParams()
+  const selectedGame = params.get('game') || filterDefaults.game
+  const selectedRole = params.get('role') || filterDefaults.role
+  const selectedSkill = params.get('skill') || filterDefaults.skill
+  const capacity = params.get('capacity') || filterDefaults.capacity
+  const visibility = params.get('visibility') || filterDefaults.visibility
+  const searchValue = params.get('q') || ''
   const [filtersOpen, setFiltersOpen] = useState(restore?.filtersOpen ?? true)
-  const [searchValue, setSearchValue] = useState(restore?.searchValue ?? '')
   const [visibleCount, setVisibleCount] = useState(restore?.visibleCount ?? LOBBY_BATCH_SIZE)
   const [loadingMore, setLoadingMore] = useState(false)
   const pageRef = useRef(null)
@@ -223,14 +226,18 @@ function LobbyFeed({ restore, onRemember }) {
   }, [])
 
   function openLobby(id) {
-    onRemember?.({ scrollY: window.scrollY, lobbies, selectedGame, selectedRole, selectedSkill, capacity,
-      visibility, filtersOpen, searchValue, visibleCount })
+    onRemember?.({ scrollY: window.scrollY, lobbies, filtersOpen, visibleCount })
     navigate(`/lobby/${id}`, { state: { fromLobbyFeed: true } })
+  }
+
+  function signInFromFeed() {
+    const { pathname, search, hash } = location
+    navigate('/signin', { state: { from: { pathname, search, hash } } })
   }
 
   async function handleJoin(lobby) {
     if (!isAuthenticated) {
-      navigate('/signin')
+      signInFromFeed()
       return
     }
 
@@ -274,7 +281,7 @@ function LobbyFeed({ restore, onRemember }) {
 
   async function handleFindSquad() {
     if (!isAuthenticated) {
-      navigate('/signin')
+      signInFromFeed()
       return
     }
     if (currentId) {
@@ -316,30 +323,33 @@ function LobbyFeed({ restore, onRemember }) {
     }
   }
 
-  function handleFilterChange(key, value) {
-    if (key === 'game' && value !== selectedGame) setSelectedRole('')
-    const setters = { role: setSelectedRole, game: setSelectedGame, skill: setSelectedSkill, capacity: setCapacity, visibility: setVisibility }
-    setters[key](value)
+  function updateFilters(changes) {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(changes)) {
+      if (!value || value === filterDefaults[key]) next.delete(key)
+      else next.set(key, value)
+    }
+    setParams(next, { replace: true, preventScrollReset: true, state: location.state })
     resetResults()
   }
 
-  function clearFilters() {
-    setSelectedRole('')
-    setSelectedGame('All Games')
-    setSelectedSkill('Any Skill')
-    setCapacity('any')
-    setVisibility('all')
-    resetResults()
+  function handleFilterChange(key, value) {
+    const changes = { [key]: value }
+    if (key === 'game' && value !== selectedGame) changes.role = ''
+    updateFilters(changes)
   }
+
+  function clearFilters() {
+    updateFilters(filterDefaults)
+  }
+
   function handleSearchChange(value) {
-    setSearchValue(value)
-    resetResults()
+    updateFilters({ q: value })
   }
   const hasConstraints = Boolean(searchValue.trim()) || selectedGame !== 'All Games' || selectedSkill !== 'Any Skill' || Boolean(selectedRole) || capacity !== 'any' || visibility !== 'all'
   const recommendationsHidden = Boolean(searchValue.trim()) || selectedSkill !== 'Any Skill' || Boolean(selectedRole) || capacity !== 'any' || visibility !== 'all' || Boolean(currentId)
   function clearAllConstraints() {
-    setSearchValue('')
-    clearFilters()
+    updateFilters({ ...filterDefaults, q: '' })
   }
 
   // ============================================================

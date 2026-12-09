@@ -1,4 +1,5 @@
 import {
+  Column,
   Entity,
   PrimaryGeneratedColumn,
   ManyToOne,
@@ -17,6 +18,9 @@ export class ForumCommentLike {
   @ManyToOne(() => ForumComment, { nullable: false, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'comment_id' })
   comment!: ForumComment;
+
+  @Column({ name: 'is_dislike', default: false })
+  isDislike!: boolean;
 
   @ManyToOne(() => User, { nullable: false, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
