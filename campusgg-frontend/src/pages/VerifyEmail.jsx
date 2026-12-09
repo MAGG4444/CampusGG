@@ -49,7 +49,7 @@ function VerifyEmail() {
       sessionStorage.removeItem(PENDING_EMAIL_KEY)
       navigate('/signin', {
         replace: true,
-        state: { verified: true, email: email.trim().toLowerCase() },
+        state: { from: location.state?.from, verified: true, email: email.trim().toLowerCase() },
       })
     } catch (err) {
       setError(
@@ -177,7 +177,7 @@ function VerifyEmail() {
           </p>
 
           <p className="auth-switch">
-            Already verified? <Link to="/signin">Sign In</Link>
+            Already verified? <Link to="/signin" state={{ from: location.state?.from }}>Sign In</Link>
           </p>
         </form>
       </section>

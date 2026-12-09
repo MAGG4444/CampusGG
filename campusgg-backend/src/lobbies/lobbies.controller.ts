@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -20,6 +21,7 @@ import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 
 import { CreateLobbyDto } from './dto/create-lobby.dto';
+import { SwitchLobbyDto } from './dto/switch-lobby.dto';
 import { SearchLobbiesDto } from './dto/search-lobbies.dto';
 import { LobbiesService } from './lobbies.service';
 import { LobbyChatService } from './lobby-chat.service';
@@ -188,6 +190,19 @@ export class LobbiesController {
     return { message: 'Successfully joined lobby' };
   }
 
+  @Post(':id/invitations/:messageId/switch')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async switchByInvitation(
+    @Param('id', ParseUUIDPipe) lobbyId: string,
+    @Param('messageId', ParseUUIDPipe) messageId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() confirmation: SwitchLobbyDto,
+  ) {
+    await this.lobbiesService.joinLobby(lobbyId, this.getAuthenticatedUserId(request), messageId, confirmation);
+    return { message: 'Successfully joined lobby' };
+  }
+
   @Post(':id/leave')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
@@ -208,6 +223,16 @@ export class LobbiesController {
   @UseGuards(JwtAuthGuard)
   async getLobbyMembers(@Param('id', ParseUUIDPipe) lobbyId: string) {
     return this.lobbiesService.findMembers(lobbyId);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  async editLobby(
+    @Param('id', ParseUUIDPipe) lobbyId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: CreateLobbyDto,
+  ) {
+    return this.lobbiesService.editLobby(lobbyId, this.getAuthenticatedUserId(request), dto);
   }
 
   @Delete(':id')

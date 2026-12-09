@@ -6,7 +6,6 @@ import { User } from '../users/user.entity';
 import { DirectMessage } from './direct-message.entity';
 import { DirectMessagesController } from './direct-messages.controller';
 import { DirectMessagesService } from './direct-messages.service';
-import { DirectMessageEvents } from './direct-message-events';
 import { DirectMessagesGateway } from './direct-messages.gateway';
 import { ConnectionsModule } from '../connections/connections.module';
 import { PresenceService } from '../presence/presence.service';
@@ -21,7 +20,6 @@ import { PresenceController } from '../presence/presence.controller';
   controllers: [DirectMessagesController, PresenceController],
   providers: [
     DirectMessagesService,
-    DirectMessageEvents,
     DirectMessagesGateway,
     PresenceService,
   ],

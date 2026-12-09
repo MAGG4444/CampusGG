@@ -131,3 +131,13 @@ test('returning to the feed refreshes immediately and retry recovers without par
   assert.equal(calls, 4)
   stop()
 })
+
+test('role filtering returns only lobbies requesting that role in the selected game', () => {
+  const lobbies = [
+    { game: 'CS2', neededRoles: ['Support', 'IGL'] },
+    { game: 'CS2' },
+    { game: 'CS2', neededRoles: ['Entry'] },
+    { game: 'Overwatch 2', neededRoles: ['Support'] },
+  ]
+  assert.deepEqual(filterLobbyFeed(lobbies, '', 'CS2', 'Any Skill', 'any', 'all', 'Support'), [lobbies[0]])
+})

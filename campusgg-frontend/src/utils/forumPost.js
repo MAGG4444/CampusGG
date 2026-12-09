@@ -10,6 +10,7 @@ export function normalizePost(post, replyCount) {
   return {
     id: post.id,
     title: post.title,
+    detail: post,
 
     author:
       post.author?.username ||

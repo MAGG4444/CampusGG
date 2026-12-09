@@ -50,4 +50,5 @@ export class ForumPost {
 
   // Populated by our query; not stored as a column.
   likeCount?: number;
+  dislikeCount?: number;
 }

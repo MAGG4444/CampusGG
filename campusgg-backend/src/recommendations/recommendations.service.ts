@@ -143,6 +143,8 @@ export class RecommendationsService {
             username: item.user.username,
             displayName: item.user.displayName || item.user.username,
             bio: item.user.bio ?? '',
+            ...(item.user.profilePictureVersion !== undefined ? { profilePictureVersion: item.user.profilePictureVersion } : {}),
+            profileGames: (item.user.gamingProfiles ?? []).map(({ game }) => game),
             campusDomain: campusDomainFromEmail(item.user.email),
             game: profile?.game ?? canonicalGameName(game),
             experienceLevel: profile?.experienceLevel ?? null,

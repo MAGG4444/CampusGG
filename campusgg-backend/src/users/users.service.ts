@@ -8,6 +8,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { User } from './user.entity';
+import { randomUUID } from 'node:crypto';
+import { encodeAvatarPng } from './profile-picture';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import {
@@ -45,9 +47,21 @@ export class UsersService {
     return user;
   }
 
+  async getProfilePicture(id: string): Promise<Buffer> {
+    const user = await this.usersRepository.createQueryBuilder('user')
+      .select('user.id').addSelect('user.profilePicture')
+      .where('user.id = :id AND user.eduVerified = true', { id }).getOne();
+    if (!user?.profilePicture) throw new NotFoundException('Profile picture not found.');
+    return user.profilePicture;
+  }
+
   async updateProfile(id: string, dto: UpdateProfileDto): Promise<User> {
     await this.findOne(id);
     const changes: Partial<User> = {};
+    if (dto.avatarPixels !== undefined) {
+      changes.profilePicture = dto.avatarPixels === null ? null : encodeAvatarPng(dto.avatarPixels);
+      changes.profilePictureVersion = dto.avatarPixels === null ? null : randomUUID();
+    }
 
     if (dto.displayName !== undefined) changes.displayName = dto.displayName;
     if (dto.bio !== undefined) changes.bio = dto.bio.trim();
@@ -97,6 +111,7 @@ export class UsersService {
         'user.username',
         'user.displayName',
         'user.bio',
+        'user.profilePictureVersion',
         'user.email',
         'user.eduVerified',
         'user.gamingProfiles',

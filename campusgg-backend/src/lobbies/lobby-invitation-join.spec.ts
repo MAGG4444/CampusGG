@@ -5,6 +5,7 @@ import { Lobby, LobbyVisibility } from './lobby.entity';
 import { LobbyMember } from './lobby-member.entity';
 import { Connection } from '../connections/connection.entity';
 import { DirectMessage } from '../direct-messages/direct-message.entity';
+import { User } from '../users/user.entity';
 import type { UsersService } from '../users/users.service';
 
 const lobbyId = '11111111-1111-4111-8111-111111111111';
@@ -41,6 +42,7 @@ function fixture(
     .fn()
     .mockImplementation(
       (entity: unknown, query: { where: { user?: { id: string } } }) => {
+        if (entity === User) return user;
         if (entity === Lobby) return lobby;
         if (entity === DirectMessage)
           return options.invalid ? null : invitation;
@@ -52,14 +54,14 @@ function fixture(
               ? null
               : { joinedAt: new Date(createdAt.getTime() - 1000) }
             : options.member
-              ? { id: 'existing' }
+              ? { id: 'existing', lobby: { id: 'other' }, role: 'member' }
               : null;
         return null;
       },
     );
   const manager = {
     findOne,
-    findOneOrFail: jest.fn().mockResolvedValue(user),
+    remove: jest.fn(),
     count: jest.fn().mockResolvedValue(options.full ? 2 : 1),
     create: jest.fn().mockReturnValue({}),
     save: jest.fn().mockResolvedValue({}),
@@ -90,9 +92,45 @@ describe('Lobby invitation acceptance', () => {
     });
     expect(manager.save).toHaveBeenCalledTimes(1);
     expect(manager.update).toHaveBeenCalledWith(DirectMessage, messageId, {
-      inviteAcceptedAt: expect.any(Date) as Date,
+      inviteAcceptedAt: expect.any(Date) as unknown,
     });
   });
+  it('requires confirmation for the actual source lobby and departure consequence', async () => {
+    const { service, manager } = fixture({ member: true });
+    for (const confirmation of [
+      undefined,
+      { currentLobbyId: 'old', consequence: 'leave' as const },
+      { currentLobbyId: 'other', consequence: 'close' as const },
+    ]) {
+      await expect(
+        service.joinLobby(lobbyId, receiver, messageId, confirmation),
+      ).rejects.toMatchObject({
+        response: {
+          confirmation: { currentLobbyId: 'other', consequence: 'leave' },
+        },
+      });
+    }
+    expect(manager.remove).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
+    await service.joinLobby(lobbyId, receiver, messageId, {
+      currentLobbyId: 'other',
+      consequence: 'leave',
+    });
+    expect(manager.remove).toHaveBeenCalledTimes(1);
+    expect(manager.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a fresh direct join if the confirmed source membership has ended', async () => {
+    const { service, manager } = fixture();
+    await expect(
+      service.joinLobby(lobbyId, receiver, messageId, {
+        currentLobbyId: 'old',
+        consequence: 'close',
+      }),
+    ).rejects.toThrow('previous lobby membership ended');
+    expect(manager.save).not.toHaveBeenCalled();
+  });
+
   const invalidCases = [
     [{ age: 3600000 }, ConflictException],
     [{ used: true }, ConflictException],

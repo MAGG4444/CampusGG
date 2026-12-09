@@ -1,3 +1,5 @@
+import DelayedPlaceholder from './DelayedPlaceholder.js'
+import { useBatchReveal } from '../hooks/useBatchReveal.js'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Plus, Sparkles } from 'lucide-react'
@@ -16,6 +18,7 @@ function RecommendedLobbies({
   joiningLobbyId,
   isLobbyJoined,
 }) {
+  const revealList = useBatchReveal()
   const recommendationGame = game && game !== 'All Games'
     ? game
     : viewerGames[0]
@@ -63,10 +66,9 @@ function RecommendedLobbies({
 
   const loaded = result?.key === requestKey
   const items = loaded ? result.items : []
-  const needsProfile = loaded ? result.needsProfile : false
-  const failed = loaded ? result.failed : false
+  const needsProfile = loaded && result.needsProfile
+  const failed = loaded && result.failed
   const responseGame = loaded ? result.game : recommendationGame ?? null
-  const isLoading = !loaded
 
   const gameOptions = [...new Set([
     ...viewerGames,
@@ -144,18 +146,17 @@ function RecommendedLobbies({
         </div>
       ) : (
         <div
+          ref={revealList}
           className="lobby-grid recommended-lobbies-grid"
-          {...(isLoading ? { role: 'status', 'aria-label': 'Loading recommendations' } : {})}
         >
-          {isLoading
-            ? [0, 1, 2].map((index) => (
-                <div className="lobby-skeleton" aria-hidden="true" key={index}>
-                  <span /><span /><span />
-                </div>
-              ))
-            : items.map(({ lobby, reasons }) => (
+          {!loaded && <DelayedPlaceholder key={requestKey}>
+            <span className="sr-only" role="status">Loading recommendations</span>
+            {[0, 1, 2].map(index => <div className="lobby-skeleton" aria-hidden="true" key={index}><span /><span /><span /></div>)}
+          </DelayedPlaceholder>}
+          {items.map(({ lobby, reasons }) => (
                 <LobbyCard
                   key={lobby.id}
+                  id={lobby.id}
                   lobbyName={lobby.lobbyName}
                   userName={lobby.host?.username ?? 'Unknown host'}
                   details={lobby.details}
@@ -170,7 +171,7 @@ function RecommendedLobbies({
                   reasons={reasons}
                 />
               ))}
-          {!isLoading && items.length === 0 ? (
+          {loaded && items.length === 0 ? (
             <div className="recommended-empty">
               <p>
                 No compatible {responseGame ?? 'lobbies'} yet. Be the first to

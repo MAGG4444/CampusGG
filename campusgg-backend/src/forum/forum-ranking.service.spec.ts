@@ -43,7 +43,7 @@ describe('ForumRankingService', () => {
     channels.findOneBy.mockResolvedValue({
       aliases: ['cs2', 'counter-strike 2'],
     });
-    query.mockResolvedValue([{ posts: [], total: 0 }]);
+    query.mockResolvedValue([{ createdAt: null, post: {}, total: 0 }]);
     await service.rank({
       sort: 'new',
       window: 'all',
@@ -62,7 +62,7 @@ describe('ForumRankingService', () => {
     );
   });
   it('passes pagination and personal identity as bound parameters', async () => {
-    query.mockResolvedValue([{ posts: [], total: 0 }]);
+    query.mockResolvedValue([{ createdAt: null, post: {}, total: 0 }]);
     await expect(
       service.rank({
         sort: 'hot',

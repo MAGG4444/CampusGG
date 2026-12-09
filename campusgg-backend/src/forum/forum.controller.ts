@@ -129,6 +129,36 @@ export class ForumController {
     return this.forumService.unlikePost(id, userId);
   }
 
+  @Post(':id/dislike')
+  @UseGuards(JwtAuthGuard)
+  dislikePost(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const userId = request.user?.id;
+
+    if (!userId) {
+      throw new UnauthorizedException();
+    }
+
+    return this.forumService.likePost(id, userId, true);
+  }
+
+  @Delete(':id/dislike')
+  @UseGuards(JwtAuthGuard)
+  removeDislike(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const userId = request.user?.id;
+
+    if (!userId) {
+      throw new UnauthorizedException();
+    }
+
+    return this.forumService.unlikePost(id, userId, true);
+  }
+
   @Get(':id/likes')
   getLikeCount(@Param('id', ParseUUIDPipe) id: string) {
     return this.forumService.getLikeCount(id);

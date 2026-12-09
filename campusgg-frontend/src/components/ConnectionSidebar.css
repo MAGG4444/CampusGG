@@ -14,26 +14,28 @@
 
 .app-main { min-width: 0; }
 
-.connection-sidebar {
+.connection-sidebar-motion {
   position: fixed;
   z-index: 25;
   top: var(--connection-sidebar-top, 77px);
   right: 0;
   bottom: 0;
-  width: var(--connection-sidebar-active-width);
-  min-width: 0;
-  min-height: 0;
-  overflow: clip;
-  border-left: 1px solid transparent;
-  background: linear-gradient(180deg, rgba(18, 36, 59, 0.98), rgba(8, 21, 37, 0.99));
-  visibility: hidden;
-  transition: width var(--transition), border-color var(--transition), visibility 0s linear var(--transition);
+  width: clamp(260px, 25vw, 360px);
+  transform: translateX(100%);
+  transition: transform 480ms linear(0,.1,.36,.66,.9,1.035,1.055,1.02,.994,1);
 }
 
-.app-workspace-sidebar-open .connection-sidebar {
-  border-left-color: var(--border-strong);
-  visibility: visible;
-  transition-delay: 0s;
+.app-workspace-sidebar-open .connection-sidebar-motion {
+  transform: translate(0);
+  transition: transform 560ms linear(0,.15,.5,.85,1.02,1.045,1.025,1,.995,1);
+}
+
+.connection-sidebar {
+  position: relative;
+  height: 100%;
+  overflow: clip;
+  border-left: 1px solid var(--border-strong);
+  background: linear-gradient(180deg, rgba(18, 36, 59, 0.98), rgba(8, 21, 37, 0.99));
 }
 
 .connection-sidebar-header {
@@ -78,10 +80,10 @@
 .connection-chat:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: -3px; }
 
 .connection-sidebar-toggle {
-  position: fixed;
+  position: absolute;
   z-index: 30;
   top: 50%;
-  right: var(--connection-sidebar-active-width);
+  right: 100%;
   width: 30px;
   height: 46px;
   padding: 0;
@@ -94,7 +96,7 @@
   color: var(--gold-bright);
   box-shadow: -8px 8px 24px rgba(0, 0, 0, 0.2);
   transform: translateY(-50%);
-  transition: right var(--transition), background var(--transition-fast), color var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
 
 .connection-sidebar-toggle:hover {
@@ -133,35 +135,31 @@
     --connection-sidebar-active-height: min(70dvh, 600px);
   }
 
-  .connection-sidebar {
-    position: fixed;
-    z-index: 25;
-    right: 0;
+  .connection-sidebar-motion {
+    width: 100%;
+    height: min(70dvh, 600px);
     top: auto;
-    bottom: 0;
-    left: 0;
-    width: auto;
-    height: var(--connection-sidebar-active-height);
-    border-top: 1px solid transparent;
-    border-left: 0;
-    transition: height var(--transition), visibility 0s linear var(--transition);
+    transform: translateY(100%);
   }
 
-  .app-workspace-sidebar-open .connection-sidebar {
-    border-top-color: var(--border-strong);
-  }
-
-  .connection-sidebar-toggle {
-    top: 50%;
-    right: 0;
-  }
-
+  .connection-sidebar { border-left: 0; border-top: 1px solid var(--border-strong); }
   .connection-sidebar-header { min-width: 0; }
-  .connection-chat { position: static; height: 100%; }
+  .connection-sidebar-toggle {
+    top: auto;
+    bottom: 100%;
+    right: 0;
+    transform: none;
+    width: 46px;
+    height: 38px;
+    border-radius: 12px 0 0 0;
+  }
 }
 
+.sidebar-viewport { position: relative; min-height: 0; flex: 1; overflow: clip; }
+.sidebar-screen { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.sidebar-snapshot { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: var(--bg); }
+
 @media (prefers-reduced-motion: reduce) {
-  .app-workspace,
-  .connection-sidebar,
+  .app-workspace, .connection-sidebar-motion, .app-workspace-sidebar-open .connection-sidebar-motion,
   .connection-sidebar-toggle { transition: none; }
 }

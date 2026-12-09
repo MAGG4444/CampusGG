@@ -11,6 +11,11 @@ export function rememberForumFeed(snapshot) {
   saved = snapshot
 }
 
+export function cachedFeedPost(account, route, id) {
+  return saved?.account === account && saved.route === route && saved.detail?.id === id
+    ? saved.detail : null
+}
+
 export function takeForumFeed(account, route, returning) {
   if (!saved) return null
   if (!returning || saved.account !== account || saved.route !== route) { saved = null; return null }

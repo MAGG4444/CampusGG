@@ -68,13 +68,14 @@ describe('ForumService', () => {
       id: postId,
     });
 
-    likesRepositoryMock.count.mockResolvedValue(3);
+    likesRepositoryMock.count.mockResolvedValueOnce(3).mockResolvedValueOnce(1);
 
     const result = await service.getLikeCount(postId);
 
     expect(result).toEqual({
       postId,
       likeCount: 3,
+      dislikeCount: 1,
     });
 
     expect(postsRepositoryMock.findOneBy).toHaveBeenCalledWith({
@@ -83,6 +84,7 @@ describe('ForumService', () => {
 
     expect(likesRepositoryMock.count).toHaveBeenCalledWith({
       where: {
+        isDislike: false,
         post: {
           id: postId,
         },

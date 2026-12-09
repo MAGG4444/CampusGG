@@ -7,6 +7,7 @@ import {
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { User } from '../users/user.entity';
+import { DirectMessage } from '../direct-messages/direct-message.entity';
 import { Connection } from './connection.entity';
 import {
   connectionPairKey,
@@ -41,8 +42,15 @@ describe('ConnectionsService', () => {
   let rows: Connection[];
   let people: User[];
   let insert: jest.Mock;
-  let update: jest.Mock;
-  let remove: jest.Mock;
+  let insertGreeting: jest.Mock<
+    Promise<object>,
+    [unknown, Partial<DirectMessage>]
+  >;
+  let update: jest.Mock<
+    Promise<{ affected: number }>,
+    [Partial<Connection>, Partial<Connection>]
+  >;
+  let remove: jest.Mock<Promise<{ affected: number }>, [Partial<Connection>]>;
   let queryBuilder: {
     where: jest.Mock;
     andWhere: jest.Mock;
@@ -54,6 +62,9 @@ describe('ConnectionsService', () => {
 
   beforeEach(async () => {
     rows = [];
+    insertGreeting = jest
+      .fn<Promise<object>, [unknown, Partial<DirectMessage>]>()
+      .mockResolvedValue({});
     people = [
       person(A, 'alpha'),
       person(B, 'beta'),
@@ -81,7 +92,10 @@ describe('ConnectionsService', () => {
       return Promise.resolve({});
     });
     update = jest
-      .fn()
+      .fn<
+        Promise<{ affected: number }>,
+        [Partial<Connection>, Partial<Connection>]
+      >()
       .mockImplementation(
         (filter: Partial<Connection>, data: Partial<Connection>) => {
           const row = rows.find((r) => matches(r, filter));
@@ -89,11 +103,13 @@ describe('ConnectionsService', () => {
           return Promise.resolve({ affected: row ? 1 : 0 });
         },
       );
-    remove = jest.fn().mockImplementation((filter: Partial<Connection>) => {
-      const before = rows.length;
-      rows = rows.filter((row) => !matches(row, filter));
-      return Promise.resolve({ affected: before - rows.length });
-    });
+    remove = jest
+      .fn<Promise<{ affected: number }>, [Partial<Connection>]>()
+      .mockImplementation((filter: Partial<Connection>) => {
+        const before = rows.length;
+        rows = rows.filter((row) => !matches(row, filter));
+        return Promise.resolve({ affected: before - rows.length });
+      });
     queryBuilder = {
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
@@ -129,6 +145,22 @@ describe('ConnectionsService', () => {
             insert,
             update,
             delete: remove,
+            manager: {
+              transaction: (work: (manager: unknown) => Promise<unknown>) =>
+                work({
+                  update: (
+                    _entity: unknown,
+                    where: Partial<Connection>,
+                    values: Partial<Connection>,
+                  ) => update(where, values),
+                  insert: (entity: unknown, values: Partial<DirectMessage>) =>
+                    insertGreeting(entity, values),
+                  delete: (entity: unknown, where: Partial<Connection>) =>
+                    entity === Connection
+                      ? remove(where)
+                      : Promise.resolve({ affected: 0 }),
+                }),
+            },
             findOneBy: jest
               .fn()
               .mockImplementation((filter: Partial<Connection>) =>
@@ -219,6 +251,23 @@ describe('ConnectionsService', () => {
     );
   });
 
+  it('creates one unread greeting only after the intended recipient accepts', async () => {
+    await service.request(A, B);
+    expect(insertGreeting).not.toHaveBeenCalled();
+    await expect(service.accept(A, B)).rejects.toThrow(NotFoundException);
+    expect(insertGreeting).not.toHaveBeenCalled();
+    await service.accept(B, A);
+    expect(insertGreeting).toHaveBeenCalledWith(DirectMessage, {
+      senderId: B,
+      recipientId: A,
+      pairKey: connectionPairKey(A, B),
+      content: 'Hey! Thanks for connecting on CampusGG!',
+      readAt: null,
+    });
+    await expect(service.accept(B, A)).rejects.toThrow(NotFoundException);
+    expect(insertGreeting).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects duplicates in both directions and existing friendships', async () => {
     await service.request(A, B);
     await expect(service.request(A, B)).rejects.toThrow(ConflictException);
@@ -274,6 +323,7 @@ describe('ConnectionsService', () => {
         displayName: 'beta',
         bio: '',
         game: null,
+        profileGames: [],
         experienceLevel: null,
         relationship: 'outgoing',
       },

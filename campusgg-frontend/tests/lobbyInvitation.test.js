@@ -17,6 +17,9 @@ test('invitation APIs send authenticated POSTs to recipient-specific routes', as
   const fetchImpl = async (url, options) => { calls.push({ url, options }); return { ok: true, json: async () => ({}) } }
   await sendLobbyInvitation('token', 'friend', 'lobby', { fetchImpl })
   await acceptLobbyInvitation('token', 'lobby', 'message', { fetchImpl })
+  await acceptLobbyInvitation('token', 'lobby', 'message', { fetchImpl, confirmation: { currentLobbyId: 'old', currentLobbyName: 'Old', consequence: 'transfer' } })
+  assert.ok(calls[2].url.endsWith('/lobbies/lobby/invitations/message/switch'))
+  assert.deepEqual(JSON.parse(calls[2].options.body), { currentLobbyId: 'old', consequence: 'transfer' })
   assert.ok(calls[0].url.endsWith('/direct-messages/friend/invite'))
   assert.deepEqual(JSON.parse(calls[0].options.body), { lobbyId: 'lobby' })
   assert.ok(calls[1].url.endsWith('/lobbies/lobby/invitations/message/accept'))

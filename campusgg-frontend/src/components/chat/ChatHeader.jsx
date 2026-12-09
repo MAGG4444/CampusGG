@@ -10,14 +10,14 @@ function ChatHeader({ conversation, onBack, titleId = 'active-conversation-title
       <ChatAvatar
         name={conversation.username}
         avatar={conversation.avatar}
+        userId={conversation.id}
+        profilePictureVersion={conversation.profilePictureVersion}
         online={conversation.online}
         size="large"
       />
       <div className="active-chat-identity">
         <h2 id={titleId}>{conversation.username}</h2>
-        <p>
-          {typeof conversation.online === 'boolean' && <><span className={`status-dot ${conversation.online ? 'status-dot-online' : ''}`} aria-hidden="true" />{conversation.online ? 'Online' : 'Offline'} {conversation.handle && <span aria-hidden="true">·</span>}</>} {conversation.handle}
-        </p>
+        <p>{conversation.handle && `@${conversation.handle.replace(/^@+/, '')}`}</p>
       </div>
     </header>
   )

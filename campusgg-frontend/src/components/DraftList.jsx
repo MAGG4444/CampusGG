@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { deleteDraft, listDrafts } from '../utils/draftStorage.js'
 import '../pages/Profile.css'
@@ -14,14 +14,9 @@ function readDrafts(userId) {
   }
 }
 
-export default function DraftList({ userId, refreshRef }) {
+export default function DraftList({ userId, filter, setFilter }) {
   const [result, setResult] = useState(() => readDrafts(userId))
-  const [filter, setFilter] = useState('all')
   const [message, setMessage] = useState('')
-
-  useImperativeHandle(refreshRef, () => ({
-    refresh: () => setResult(readDrafts(userId)),
-  }), [userId])
 
   useEffect(() => {
     const refresh = () => setResult(readDrafts(userId))

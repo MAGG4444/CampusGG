@@ -1,4 +1,4 @@
-import { suggestedGames } from '../utils/profile.js'
+import { rolesForGame, suggestedGames } from '../utils/profile.js'
 
 const primaryGames = ['CS2', 'League of Legends', 'Valorant', 'Dota 2', 'Overwatch 2']
 const baseGames = [...new Set([...primaryGames, 'Apex', ...suggestedGames])]
@@ -12,23 +12,25 @@ function Choices({ label, values, selected, onSelect }) {
   </fieldset>
 }
 
-export function ActiveLobbyFilters({ game, skill, capacity, visibility, onChange, onClear }) {
+export function ActiveLobbyFilters({ game, role = '', skill, capacity, visibility, onChange, onClear }) {
   const items = [
     game !== 'All Games' && ['game', game],
+    role && ['role', role],
     skill !== 'Any Skill' && ['skill', skill],
     capacity !== 'any' && ['capacity', `Capacity: ${capacity === 'unlimited' ? '∞' : capacity}`],
     visibility !== 'all' && ['visibility', 'Public'],
   ].filter(Boolean)
   if (!items.length) return null
-  const defaults = { game: 'All Games', skill: 'Any Skill', capacity: 'any', visibility: 'all' }
+  const defaults = { game: 'All Games', role: '', skill: 'Any Skill', capacity: 'any', visibility: 'all' }
   return <div className="lobby-active-filters" aria-label="Active filters">
     {items.map(([key, text]) => <button type="button" key={key} onClick={() => onChange(key, defaults[key])} aria-label={`Remove ${text} filter`}>{text} ×</button>)}
     <button type="button" className="lobby-clear-filters" onClick={onClear}>Clear All</button>
   </div>
 }
 
-export default function LobbyFilters({ open, game, skill, capacity, visibility, onChange, availableGames = [] }) {
+export default function LobbyFilters({ open, game, role = '', skill, capacity, visibility, onChange, availableGames = [] }) {
   const games = [...new Set([...baseGames, ...availableGames.filter(Boolean)])]
+  const roles = game === 'All Games' ? [] : rolesForGame(game)
   const moreGames = games.filter(value => !primaryGames.includes(value))
   return <aside id="lobby-filters" className="lobby-filters" aria-label="Filters" aria-hidden={!open} inert={!open} tabIndex={open ? 0 : -1}>
     <h2 className="lobby-filters-title">Filters</h2>
@@ -37,6 +39,7 @@ export default function LobbyFilters({ open, game, skill, capacity, visibility, 
     {moreGames.length > 0 && <details className="lobby-more-games" open={moreGames.includes(game) || undefined}><summary>More games</summary>
       {moreGames.map(value => <button className={`lobby-filter-option ${game === value ? 'is-selected' : ''}`} type="button" key={value} aria-pressed={game === value} onClick={() => onChange('game', value)}>{value}</button>)}
     </details>}
+    {roles.length > 0 && <Choices label="Role needed" values={[['', 'Any role'], ...roles.map(value => [value, value])]} selected={role} onSelect={value => onChange('role', value)} />}
     <Choices label="Skill Level" values={skills.map(value => [value, value])} selected={skill} onSelect={value => onChange('skill', value)} />
     <details className="lobby-more-filters">
       <summary>More Filters</summary>

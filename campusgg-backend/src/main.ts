@@ -1,10 +1,11 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
   const production = config.get<string>('NODE_ENV') === 'production';
   const configured = config.get<string>('FRONTEND_BASE_URL')?.trim();
@@ -32,11 +33,7 @@ async function bootstrap() {
         ]),
       ];
   if (production && config.get<string>('TRUST_LOCAL_PROXY') === 'true') {
-    (
-      app.getHttpAdapter().getInstance() as {
-        set: (key: string, value: string) => void;
-      }
-    ).set('trust proxy', 'loopback');
+    app.set('trust proxy', 'loopback');
   }
   app.enableCors({ origin: origins });
   app.useGlobalPipes(

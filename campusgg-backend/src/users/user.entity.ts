@@ -61,6 +61,12 @@ export class User {
   })
   gamingProfiles?: GamingProfile[];
 
+  @Column({ name: 'profile_picture', type: 'bytea', nullable: true, select: false })
+  profilePicture?: Buffer | null;
+
+  @Column({ name: 'profile_picture_version', type: 'uuid', nullable: true })
+  profilePictureVersion?: string | null;
+
   @Column({ name: 'edu_verified', default: false })
   eduVerified!: boolean;
 

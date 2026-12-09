@@ -1,3 +1,5 @@
+import DelayedPlaceholder from '../components/DelayedPlaceholder.js'
+import { friendsPress } from '../utils/friendsPress.js'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Crown, Trash2, UserPlus, X } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -6,6 +8,7 @@ import { useJoinedLobbies } from '../context/useJoinedLobbies.js'
 import { myContentReturnTo } from '../utils/myContentNavigation.js'
 import LobbyChat from '../components/LobbyChat.jsx'
 import InviteFriendsDialog from '../components/InviteFriendsDialog.jsx'
+import EditLobbyDialog from '../components/EditLobbyDialog.jsx'
 import ConfirmationModal from '../components/ConfirmationModal.jsx'
 import CurrentLobbyDialog from '../components/CurrentLobbyDialog.jsx'
 import { attemptLobbyJoin } from '../utils/currentLobby.js'
@@ -20,12 +23,16 @@ function initials(name) {
 }
 
 function LobbyDetail() {
+  const { lobbyId } = useParams()
+  const { user, token } = useAuth()
+  return <LobbyDetailContent key={`${lobbyId}:${token ?? 'guest'}`} lobbyId={lobbyId} user={user} token={token} />
+}
+
+function LobbyDetailContent({ lobbyId, user, token }) {
   const navigate = useNavigate()
   const location = useLocation()
   const returnTo = myContentReturnTo(location.state, '/lobby')
   const returnLabel = returnTo === '/lobby' ? 'Lobby Feed' : 'My Content'
-  const { lobbyId } = useParams()
-  const { user, token } = useAuth()
   const { joinLobby, leaveLobby, deleteLobby, refreshLobbyMembers, refreshMemberships, forgetLobby } = useJoinedLobbies()
   const { addNotification } = useNotifications()
   const [lobby, setLobby] = useState(null)
@@ -36,6 +43,7 @@ function LobbyDetail() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
   const [confirmationError, setConfirmationError] = useState('')
   const [conflictLobby, setConflictLobby] = useState(null)
@@ -47,7 +55,10 @@ function LobbyDetail() {
   const currentRoleRef = useRef(null)
   const leavingRef = useRef(false)
   const joinRequestRef = useRef(null)
-  useEffect(() => () => joinRequestRef.current?.abort(), [])
+  useEffect(() => () => {
+    joinRequestRef.current?.abort()
+    requestRef.current = false
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -97,6 +108,15 @@ function LobbyDetail() {
         }
         currentRoleRef.current = role
         setParticipants(members)
+        // Other members see host edits on the existing polling cadence.
+        const response = await fetch(`${API_URL}/lobbies/${encodeURIComponent(lobbyId)}`, { signal: controller.signal })
+        if (response.ok && active && !leavingRef.current) {
+          const updated = await response.json()
+          if (active && !leavingRef.current) setLobby(current => {
+            if (updated.id !== current?.id || !updated.updatedAt || (current.updatedAt && Date.parse(updated.updatedAt) <= Date.parse(current.updatedAt))) return current
+            return updated
+          })
+        }
       } catch (error) {
         if (active && !leavingRef.current && error.status === 404) {
           addNotification({ type: 'warning', title: 'Lobby closed', message: 'This lobby is no longer available.' })
@@ -175,6 +195,7 @@ function LobbyDetail() {
     setFeedback('')
     try {
       await leaveLobby(lobby.id)
+      if (!requestRef.current) return
       addNotification({ type: 'success', title: 'Left lobby', message: 'You have left the lobby.' })
       navigate(returnTo)
     } catch (error) {
@@ -191,6 +212,7 @@ function LobbyDetail() {
     setFeedback('')
     try {
       await deleteLobby(lobby.id)
+      if (!requestRef.current) return
       addNotification({ type: 'success', title: 'Lobby deleted', message: 'The lobby has been deleted.' })
       navigate('/lobby', { replace: true })
     } catch (error) {
@@ -204,36 +226,55 @@ function LobbyDetail() {
     setConfirmation(action)
   }
 
-  if (isLoading) return <div className="lobby-detail-wrapper"><p role="status">Loading lobby...</p></div>
-  if (loadError || !lobby) return <div className="lobby-detail-wrapper"><section className="lobby-not-found">
+  const backButton = (
+    <button className="lobby-detail-back-button" type="button" aria-label={`Back to ${returnLabel}`} onClick={() => location.state?.fromLobbyFeed ? navigate(-1) : navigate(returnTo)}>
+      <ArrowLeft size={24} aria-hidden="true" />
+    </button>
+  )
+
+  if (isLoading) return <div {...friendsPress} className="lobby-detail-wrapper page-enter">
+    <header className="lobby-detail-header lobby-detail-placeholder">
+      {backButton}
+      <DelayedPlaceholder reserveSpace>
+        <div className="lobby-header-placeholder-lines" role="status" aria-label="Loading lobby">
+          <i className="lobby-title-placeholder" /><i className="lobby-action-placeholder" />
+          <div className="lobby-header-copy"><p className="lobby-meta"><i /></p><p className="lobby-description"><i /></p></div>
+        </div>
+      </DelayedPlaceholder>
+    </header>
+    <DelayedPlaceholder reserveSpace>
+      <div className="lobby-detail-content lobby-detail-placeholder"><div className="lobby-members"><span /></div><div className="lobby-chat"><span /><span /></div></div>
+    </DelayedPlaceholder>
+  </div>
+  if (loadError || !lobby) return <div {...friendsPress} className="lobby-detail-wrapper page-enter"><section className="lobby-not-found">
     <h1>{loadError || 'Lobby not found.'}</h1>
     <button className="lobby-return-button" type="button" onClick={() => navigate(missing ? '/lobby' : returnTo)}>Return to {missing ? 'Lobby Feed' : returnLabel}</button>
   </section></div>
 
-  return <div className="lobby-detail-wrapper page-enter">
-    <button className="lobby-detail-back-button" type="button" aria-label={`Back to ${returnLabel}`} onClick={() => navigate(returnTo)}>
-      <ArrowLeft size={24} aria-hidden="true" />
-    </button>
+  return <div {...friendsPress} className="lobby-detail-wrapper page-enter">
     <header className="lobby-detail-header">
-      <div className="lobby-title-row"><div><h1>{lobby.lobbyName}</h1></div>
-        {isJoined ? <div className="lobby-header-actions"><span className="lobby-status-badge">{isHost ? 'Host' : 'Joined'}</span>
-          <button type="button" className="lobby-leave-toggle" onClick={() => openConfirmation('leave')} disabled={isSubmitting}>{isSubmitting ? 'Processing...' : 'Leave Lobby'}</button></div> :
-          <button className="lobby-join-toggle" type="button" onClick={handleJoin}
-            disabled={isSubmitting || (token && (isFull || lobby.visibility !== 'public'))}>
-            {isSubmitting ? 'Joining...' : !token ? 'Sign In to Join' : lobby.visibility !== 'public' ? 'Invite Only' : isFull ? 'Lobby Full' : 'Join Lobby'}
-          </button>}
+      {backButton}
+      <h1>{lobby.lobbyName}</h1>
+      {isJoined ? <div className="lobby-header-actions"><span className="lobby-status-badge">{isHost ? 'Host' : 'Joined'}</span>
+        {isHost && <button type="button" className="lobby-invite-button" disabled={isSubmitting} onClick={() => setEditOpen(true)}>Edit Lobby</button>}
+        <button type="button" className="lobby-leave-toggle" onClick={() => openConfirmation('leave')} disabled={isSubmitting}>{isSubmitting ? 'Processing...' : 'Leave Lobby'}</button></div> :
+        <button className="lobby-join-toggle" type="button" onClick={handleJoin}
+          disabled={isSubmitting || (token && (isFull || lobby.visibility !== 'public'))}>
+          {isSubmitting ? 'Joining...' : !token ? 'Sign In to Join' : lobby.visibility !== 'public' ? 'Invite Only' : isFull ? 'Lobby Full' : 'Join Lobby'}
+        </button>}
+      <div className="lobby-header-copy">
+        <p className="lobby-meta">{lobby.game || 'Game not specified'} <span aria-hidden="true">·</span> {token ? `${participants.length} / ${lobby.participantLimit ?? 'Unlimited'} players` : 'Sign in to view members'} <span aria-hidden="true">·</span> {lobby.visibility}</p>
+        {lobby.subtitle && <p className="lobby-subtitle">{lobby.subtitle}</p>}
+        {lobby.details && <p className="lobby-description">{lobby.details}</p>}
+        {lobby.tags?.length > 0 && <div className="lobby-detail-tags" aria-label="Lobby tags">{lobby.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
       </div>
-      <p className="lobby-meta">{lobby.game || 'Game not specified'} <span aria-hidden="true">·</span> {token ? `${participants.length} / ${lobby.participantLimit ?? 'Unlimited'} players` : 'Sign in to view members'} <span aria-hidden="true">·</span> {lobby.visibility}</p>
-      {lobby.subtitle && <p className="lobby-subtitle">{lobby.subtitle}</p>}
-      {lobby.details && <p className="lobby-description">{lobby.details}</p>}
-      {lobby.tags?.length > 0 && <div className="lobby-detail-tags" aria-label="Lobby tags">{lobby.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
     </header>
     {feedback && <p className="lobby-detail-feedback" role="alert">{feedback}</p>}
     <div className="lobby-detail-content">
     <section className="lobby-members" aria-labelledby="lobby-members-title" ref={memberSectionRef}>
       <div className="lobby-members-heading">
         <h2 id="lobby-members-title">Members {token && <span>({participants.length})</span>}</h2>
-        {isJoined && <span className="lobby-invite-wrap"><button type="button" className="lobby-invite-button" disabled={isFull} onClick={() => setInviteOpen(true)}><UserPlus size={15} aria-hidden="true" /> Invite Friends</button></span>}
+        {isJoined && <button type="button" className="lobby-invite-button" disabled={isFull} onClick={() => setInviteOpen(true)}><UserPlus size={15} aria-hidden="true" /> Invite Friends</button>}
       </div>
       {!token ? <p className="lobby-muted">Sign in to view lobby members.</p> : participants.length === 0 ? <p className="lobby-muted">No members found.</p> :
         <div className="lobby-avatar-row">{visibleMembers.map((member) => <button
@@ -242,7 +283,7 @@ function LobbyDetail() {
           aria-label={`${member.username}, ${member.role === 'host' ? 'Host' : 'Member'}`}
           aria-expanded={selectedId === member.id} aria-controls={selectedId === member.id ? 'lobby-member-info' : undefined}
           onClick={() => setSelectedId((current) => current === member.id ? null : member.id)}>
-          {initials(member.username)}{member.role === 'host' && <Crown className="lobby-avatar-crown" size={14} aria-hidden="true" />}
+          {member.profilePictureVersion ? <img className="lobby-member-picture" src={`${API_URL}/users/${encodeURIComponent(member.id)}/avatar?v=${encodeURIComponent(member.profilePictureVersion)}`} alt="" /> : initials(member.username)}{member.role === 'host' && <Crown className="lobby-avatar-crown" size={14} aria-hidden="true" />}
         </button>)}
           {participants.length > INITIAL_MEMBERS && <button className="lobby-member-more" type="button"
             aria-expanded={expanded} onClick={() => { setExpanded(!expanded); if (expanded) setSelectedId(null) }}>
@@ -263,6 +304,10 @@ function LobbyDetail() {
       confirmLabel={confirmation === 'delete' ? 'Delete Lobby' : !isHost ? 'Leave Lobby' : participants.length > 1 ? 'Transfer & Leave' : 'Leave & Delete'}
       destructive={confirmation === 'delete' || (isHost && participants.length <= 1)} busy={isSubmitting} error={confirmationError}
       onCancel={() => setConfirmation(null)} onConfirm={confirmation === 'delete' ? handleDelete : handleLeave} />}
+    {editOpen && isHost && <EditLobbyDialog lobby={lobby} token={token} memberCount={participants.length} onClose={() => setEditOpen(false)} onSaved={updated => {
+      setLobby(current => ({ ...current, ...updated })); setEditOpen(false)
+      addNotification({ type: 'success', title: 'Lobby updated' })
+    }} />}
     {inviteOpen && isJoined && <InviteFriendsDialog key={lobbyId} lobbyId={lobbyId} lobbyName={lobby.lobbyName} token={token} participants={participants} onClose={() => setInviteOpen(false)} />}
     {conflictLobby && <CurrentLobbyDialog lobby={conflictLobby} onCancel={() => setConflictLobby(null)}
       onView={(id) => { setConflictLobby(null); navigate(`/lobby/${id}`) }} />}

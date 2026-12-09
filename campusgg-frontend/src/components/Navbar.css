@@ -51,6 +51,8 @@
   transition: transform var(--transition), box-shadow var(--transition);
 }
 
+.brand-mark img { display: block; width: 88%; height: auto; }
+
 .brand:hover .brand-mark {
   transform: rotate(-4deg) scale(1.04);
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.14), 0 0 26px rgba(213, 178, 82, 0.25);
@@ -148,3 +150,7 @@
 @media (max-width: 360px) {
   .login-button { font-size: 0; gap: 0; }
 }
+
+.brand-letter { position: relative; color: transparent; font-style: normal; }
+.brand-letter b { position: absolute; left: 50%; transform: translateX(-50%); font-weight: inherit; color: var(--text); }
+.brand-letter[data-final="true"] b { color: var(--gold-bright); }

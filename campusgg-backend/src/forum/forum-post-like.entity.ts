@@ -1,4 +1,5 @@
 import {
+  Column,
   Entity,
   PrimaryGeneratedColumn,
   ManyToOne,
@@ -29,6 +30,9 @@ export class ForumPostLike {
   })
   @JoinColumn({ name: 'user_id' })
   user!: User;
+
+  @Column({ name: 'is_dislike', default: false })
+  isDislike!: boolean;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

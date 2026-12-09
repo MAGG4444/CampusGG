@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import campusLogo from '../assets/campusgg_logo.svg'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
-  Gamepad2,
   LogIn,
   MailCheck,
   MessageCircle,
@@ -19,10 +19,30 @@ const PENDING_EMAIL_KEY = 'campusgg-pending-email'
 const navItems = [
   { to: '/lobby', label: 'Lobby', icon: UsersRound },
   { to: '/forum', label: 'Forum', icon: MessageSquareText },
-  { to: '/chat', label: 'Connection', icon: MessageCircle },
+  { to: '/chat', label: 'Friends', icon: MessageCircle },
 ]
 
 function Navbar({ headerRef }) {
+  const [word, setWord] = useState('CampusGG')
+  const frame = useRef(0)
+  const scramble = useCallback(() => {
+    cancelAnimationFrame(frame.current)
+    const name = 'CampusGG'
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&'
+    const start = performance.now()
+    function tick(now) {
+      const locked = Math.floor((now - start) / 70)
+      if (locked >= name.length || matchMedia('(prefers-reduced-motion: reduce)').matches) { setWord(name); return }
+      setWord(name.slice(0, locked) + Array.from({ length: name.length - locked }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join(''))
+      frame.current = requestAnimationFrame(tick)
+    }
+    tick(start)
+  }, [])
+  useEffect(() => {
+    if (typeof requestAnimationFrame !== 'function') return
+    scramble()
+    return () => cancelAnimationFrame(frame.current)
+  }, [scramble])
   const { isAuthenticated } = useAuth()
   const { channels, error, retry } = useForumChannels()
   const [forumOpen, setForumOpen] = useState(false)
@@ -48,11 +68,12 @@ function Navbar({ headerRef }) {
   return (
     <header className="topbar" ref={headerRef}>
       <div className="topbar-inner">
-        <Link className="brand" to="/" aria-label="CampusGG home">
+        <Link className="brand" onPointerEnter={scramble} to="/" aria-label="CampusGG home">
           <span className="brand-mark" aria-hidden="true">
-            <Gamepad2 size={21} strokeWidth={2.2} />
+            <img src={campusLogo} alt="" />
           </span>
-          <span className="brand-word">Campus<span>GG</span></span>
+          <span className="brand-word" aria-hidden="true">{Array.from('CampusGG', (letter, i) =>
+            <i key={i} className="brand-letter" data-final={i >= 6}>{letter}<b>{word[i]}</b></i>)}</span>
         </Link>
         <nav className="nav" aria-label="Primary navigation">
           {visibleItems.map((item) => {

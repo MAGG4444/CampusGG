@@ -13,6 +13,7 @@ import { RedisModule } from './redis/redis.module';
 import { DatabaseController } from './database/database.controller';
 import { ForumModule } from './forum/forum.module';
 import { SteamModule } from './steam/steam.module';
+import { RiotDemoModule } from './riot/riot-demo.module';
 import { ConnectionsModule } from './connections/connections.module';
 import { DirectMessagesModule } from './direct-messages/direct-messages.module';
 
@@ -41,6 +42,7 @@ import { DirectMessagesModule } from './direct-messages/direct-messages.module';
     RecommendationsModule,
     ForumModule,
     SteamModule,
+    RiotDemoModule,
     ConnectionsModule,
     DirectMessagesModule,
   ],

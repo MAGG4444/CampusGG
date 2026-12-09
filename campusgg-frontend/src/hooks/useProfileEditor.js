@@ -6,16 +6,11 @@ export function useProfileEditor(user, updateProfile) {
   const [editing, setEditing] = useState(false)
   const [activeSection, setActiveSection] = useState('basic')
   const [values, setValues] = useState(() => profileValues(user))
-  const [gameInput, setGameInput] = useState('')
-  const [gameError, setGameError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const saving = useRef(false)
   const allowLeave = useRef(false)
-  const dirty = editing && (
-    JSON.stringify(values) !== JSON.stringify(profileValues(user))
-    || gameInput !== ''
-  )
+  const dirty = editing && JSON.stringify(values) !== JSON.stringify(profileValues(user))
   const errors = validateProfile(values)
   const blocker = useBlocker(useCallback(({ currentLocation, nextLocation }) => (
     dirty && !allowLeave.current && (
@@ -37,21 +32,16 @@ export function useProfileEditor(user, updateProfile) {
   function begin() {
     allowLeave.current = false
     setValues(profileValues(user))
-    setGameInput('')
-    setGameError('')
     setFeedback(null)
     setActiveSection('basic')
     setEditing(true)
   }
 
   function discard() {
-    if (saving.current || (dirty
-      && !window.confirm('Discard your unsaved profile changes?'))) return false
+    if (saving.current) return false
     allowLeave.current = true
     setEditing(false)
     setValues(profileValues(user))
-    setGameInput('')
-    setGameError('')
     setFeedback(null)
     return true
   }
@@ -61,24 +51,15 @@ export function useProfileEditor(user, updateProfile) {
     setFeedback(null)
   }
 
-  function addGame() {
-    const game = gameInput.trim()
-    if (!game) {
-      setGameError('Enter a game name.')
-      return
-    }
+  function addGame(name) {
+    const game = name.trim()
     const next = [
       ...values.gamingProfiles,
       { game, preferredRoles: [], experienceLevel: 'Beginner' },
     ]
     const error = validateProfile({ ...values, gamingProfiles: next }).gamingProfiles
-    if (error) {
-      setGameError(error)
-      return
-    }
+    if (error) return error
     change('gamingProfiles', next)
-    setGameInput('')
-    setGameError('')
   }
 
   function removeGame(game) {
@@ -123,11 +104,8 @@ export function useProfileEditor(user, updateProfile) {
   async function save(event) {
     event.preventDefault()
     if (saving.current) return
-    if (Object.keys(errors).length || gameInput.trim()) {
-      if (gameInput.trim()) {
-        setGameError('Add this game or clear the game name before saving.')
-      }
-      setActiveSection(errors.gamingProfiles || gameInput.trim() ? 'gaming' : 'basic')
+    if (Object.keys(errors).length) {
+      setActiveSection(errors.gamingProfiles ? 'gaming' : 'basic')
       setFeedback({
         type: 'error',
         message: 'Correct the highlighted fields before saving.',
@@ -157,13 +135,11 @@ export function useProfileEditor(user, updateProfile) {
 
   return {
     editing,
+    dirty,
     activeSection,
     setActiveSection,
     values,
     errors,
-    gameInput,
-    setGameInput,
-    gameError,
     isSaving,
     feedback,
     blocker,

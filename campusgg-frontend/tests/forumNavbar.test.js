@@ -18,6 +18,7 @@ test('forum is one navigation link and hover or keyboard opens channels', async 
   try {
     let source = (await server.transformRequest('/src/components/Navbar.jsx')).code
     const replace = (from, to) => { source = source.replace(JSON.stringify(from), JSON.stringify(to)) }
+    replace('/src/assets/campusgg_logo.svg?import', moduleUrl('export default "/src/assets/campusgg_logo.svg"'))
     replace('/node_modules/react/index.js', import.meta.resolve('react'))
     replace('/node_modules/react/jsx-dev-runtime.js', import.meta.resolve('react/jsx-dev-runtime'))
     replace('/node_modules/react-router-dom/dist/index.mjs', moduleUrl(`import React from ${react}; export const useLocation=()=>({}); export const Link=p=>React.createElement('a',{href:p.to,onClick:p.onClick},p.children); export const NavLink=p=>React.createElement('a',{...p,href:p.to},p.children)`))

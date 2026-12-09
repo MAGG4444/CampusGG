@@ -1,6 +1,9 @@
+import DelayedPlaceholder from '../components/DelayedPlaceholder.js'
+import { cachedFeedPost } from '../utils/forumFeedReturn.js'
+import { friendsPress } from '../utils/friendsPress.js'
 import { myContentReturnTo } from '../utils/myContentNavigation.js'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import {
   ArrowLeft,
@@ -83,6 +86,7 @@ function PostDetailContent({ postId, token, user }) {
   const { addNotification } = useNotifications()
   const { channels } = useForumChannels() || {}
   const forumOrigin = typeof location.state?.fromForum === 'string' && /^\/forum(?:\/channel\/[a-z0-9-]+)?(?:\?[^#]*)?$/.test(location.state.fromForum) ? location.state.fromForum : '/forum'
+  const wrapperClass = location.state?.fromForum ? 'post-detail-wrapper post-detail-from-feed' : 'post-detail-wrapper page-enter'
   const returnTo = myContentReturnTo(location.state, forumOrigin)
   const returnLabel = returnTo.startsWith('/my-content?') ? 'My Content' : 'Forum'
 
@@ -116,9 +120,12 @@ function PostDetailContent({ postId, token, user }) {
   }, [])
 
   // Backend data
-  const [post, setPost] = useState(null)
+  const [post, setPost] = useState(() =>
+    location.state?.fromForum ? cachedFeedPost(token || 'guest', forumOrigin, postId) : null)
+  const [commentsReady, setCommentsReady] = useState(false)
   const [comments, setComments] = useState([])
   const [likedComments, setLikedComments] = useState([])
+  const [dislikedComments, setDislikedComments] = useState([])
   const [commentLikeReady, setCommentLikeReady] = useState(!token)
   const [sort, setSort] = useState('oldest')
 
@@ -126,6 +133,7 @@ function PostDetailContent({ postId, token, user }) {
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [signInPrompt, setSignInPrompt] = useState(null)
   const [reportTarget, setReportTarget] = useState(null)
   const [backAboveViewport, setBackAboveViewport] = useState(false)
 
@@ -139,6 +147,7 @@ function PostDetailContent({ postId, token, user }) {
 
   // Likes
   const [isLiked, setIsLiked] = useState(false)
+  const [isDisliked, setIsDisliked] = useState(false)
   const [isLiking, setIsLiking] = useState(false)
   const [isLikeStatusReady, setIsLikeStatusReady] =
     useState(false)
@@ -233,31 +242,50 @@ function PostDetailContent({ postId, token, user }) {
   // LOAD POST, COMMENTS, AND LIKE STATUS
   // ======================================================
 
+  const resumeReply = useEffectEvent((loadedComments) => {
+    const { resumePostReply, ...rest } = location.state || {}
+    if (!token || resumePostReply?.postId !== postId) return
+
+    const target = loadedComments.find(comment => comment.id === resumePostReply.replyId)
+    if (resumePostReply.replyId && (!target || target.deletedAt)) {
+      setFeedback('This reply is no longer available.')
+    } else {
+      setReplyTarget(target ? normalizeComment(target) : null)
+      setNewReplyId(target?.id ?? null)
+      setComposerOpen(true)
+    }
+    const { pathname, search, hash } = location
+    navigate({ pathname, search, hash }, { replace: true, state: rest, preventScrollReset: true })
+  })
+
   useEffect(() => {
     const controller = new AbortController()
 
+
     async function load() {
       try {
-        const [postResult, commentResult] =
-          await Promise.all([
-            getForumPost(postId, controller.signal),
-            getAllForumComments(
-              postId,
-              controller.signal,
-            ),
-          ])
-
+        const [, loadedComments] = await Promise.all([
+          getForumPost(postId, controller.signal).then(result => {
+            if (controller.signal.aborted) return
+            setPost(result)
+            setIsLoading(false)
+          }),
+          getAllForumComments(postId, controller.signal).then(result => {
+            if (controller.signal.aborted) return
+            setComments(result)
+            setCommentsReady(true)
+            return result
+          }),
+        ])
         if (controller.signal.aborted) return
 
-        setPost(postResult)
-        setComments(commentResult)
-        setIsLoading(false)
+        resumeReply(loadedComments)
 
         // Read the real user's like state from PostgreSQL.
         if (token) {
           try {
             const status = await getMyCommentLikes(postId, token, controller.signal)
-            if (!controller.signal.aborted) { setLikedComments(status.ids); setCommentLikeReady(true) }
+            if (!controller.signal.aborted) { setLikedComments(status.ids); setDislikedComments(status.dislikedIds ?? []); setCommentLikeReady(true) }
           } catch (error) {
             if (!controller.signal.aborted) setFeedback(`Could not load reply likes: ${error.message}`)
           }
@@ -270,6 +298,7 @@ function PostDetailContent({ postId, token, user }) {
 
             if (!controller.signal.aborted) {
               setIsLiked(Boolean(result.liked))
+              setIsDisliked(Boolean(result.disliked))
             }
           } catch (error) {
             if (!controller.signal.aborted) {
@@ -287,9 +316,7 @@ function PostDetailContent({ postId, token, user }) {
       } catch (error) {
         if (controller.signal.aborted) return
 
-        setLoadError(
-          error.message || 'Unable to retrieve post.'
-        )
+        setLoadError(error.status === 404 ? 'Post not found.' : error.message || 'Unable to retrieve post.')
 
         setIsLoading(false)
       }
@@ -305,7 +332,7 @@ function PostDetailContent({ postId, token, user }) {
   // ======================================================
 
   const isOwner = Boolean(
-    user?.id &&
+    !isLoading && user?.id &&
     post?.author?.id &&
     user.id === post.author.id
   )
@@ -353,8 +380,21 @@ function PostDetailContent({ postId, token, user }) {
   // REPLIES
   // ======================================================
 
-  function handleReply(reply) {
-    if (composerOpen && replyTarget?.id === reply.id) {
+  function signInForInteraction() {
+    const { pathname, search, hash } = location
+    const state = { ...location.state }
+    if (signInPrompt.action === 'reply') {
+      state.resumePostReply = { postId, replyId: signInPrompt.replyId }
+    }
+    navigate('/signin', { replace: true, state: { from: { pathname, search, hash, state } } })
+  }
+
+  function handleReply(reply = null) {
+    if (!token) {
+      setSignInPrompt({ action: 'reply', replyId: reply?.id ?? null })
+      return
+    }
+    if (composerOpen && replyTarget?.id === reply?.id) {
       setComposerOpen(false)
       setReplyTarget(null)
     } else {
@@ -373,7 +413,7 @@ function PostDetailContent({ postId, token, user }) {
     event.preventDefault()
 
     if (!token) {
-      setFeedback('Please sign in to comment.')
+      setSignInPrompt({ action: 'reply', replyId: replyTarget?.id ?? null })
       return
     }
 
@@ -444,12 +484,16 @@ function PostDetailContent({ postId, token, user }) {
     setReplyEdits(current => { const next = { ...current }; delete next[id]; return next })
   }
 
-  async function handleCommentLike(reply) {
-    if (!token) { setFeedback('Please sign in to like replies.'); return }
-    const liked = !likedComments.includes(reply.id)
-    const result = await setCommentLike(post.id, reply.id, liked, token)
-    setLikedComments((current) => liked ? [...current, reply.id] : current.filter((id) => id !== reply.id))
-    setComments((current) => current.map((item) => item.id === reply.id ? { ...item, likeCount: result.likeCount } : item))
+  async function handleCommentLike(reply, reaction = 'like') {
+    if (!token) { setSignInPrompt({ action: 'reaction' }); return }
+    const votes = reaction === 'dislike' ? dislikedComments : likedComments
+    const result = await setCommentLike(post.id, reply.id, !votes.includes(reply.id), token, reaction)
+    const updateIds = (ids, active) => active ? [...new Set([...ids, reply.id])] : ids.filter(id => id !== reply.id)
+    setLikedComments(ids => updateIds(ids, result.liked))
+    setDislikedComments(ids => updateIds(ids, result.disliked))
+    setComments(items => items.map(item => item.id === reply.id
+      ? { ...item, likeCount: result.likeCount, dislikeCount: result.dislikeCount }
+      : item))
   }
 
   async function handleDeleteComment(reply) {
@@ -479,9 +523,9 @@ function PostDetailContent({ postId, token, user }) {
   // POST LIKES
   // ======================================================
 
-  async function handleToggleLike() {
+  async function handlePostReaction(reaction) {
     if (!token) {
-      setFeedback('Please sign in to like posts.')
+      setSignInPrompt({ action: 'reaction' })
       return
     }
 
@@ -497,16 +541,20 @@ function PostDetailContent({ postId, token, user }) {
         token,
       )
 
-      const result = status.liked
-        ? await unlikeForumPost(post.id, token)
-        : await likeForumPost(post.id, token)
+      const selecting = reaction === 'dislike' ? !status.disliked : !status.liked
+      const result = !selecting
+        ? await unlikeForumPost(post.id, token, reaction)
+        : await likeForumPost(post.id, token, reaction)
 
-      setIsLiked(!status.liked)
+      setIsLiked(selecting && reaction === 'like')
+      setIsDisliked(selecting && reaction === 'dislike')
+      invalidateForumFeedCache()
       setIsLikeStatusReady(true)
 
       setPost((current) => ({
         ...current,
         likeCount: Number(result.likeCount) || 0,
+        dislikeCount: Number(result.dislikeCount) || 0,
       }))
 
     } catch (error) {
@@ -662,47 +710,35 @@ function PostDetailContent({ postId, token, user }) {
   // LOADING AND ERROR VIEW
   // ======================================================
 
-  if (isLoading || loadError || !post) {
+  if (loadError || !post) {
     return (
-      <div className="post-detail-wrapper page-enter">
-        <button
-          className="post-back-button"
-          type="button"
-          aria-label={`Back to ${returnLabel}`}
-          onClick={() => navigate(returnTo)}
-        >
-          <ArrowLeft
-            size={28}
-            aria-hidden="true"
-          />
-        </button>
-
-        <section
-          className="post-not-found"
-          role="status"
-        >
-          <h1>
-            {isLoading
-              ? 'Loading post...'
-              : loadError?.includes('not found')
-                ? 'Post not found.'
-                : 'Unable to load post.'}
-          </h1>
-
-          {!isLoading && (
-            <>
+      <div {...friendsPress} className={wrapperClass}>
+        <div key="detail" className="post-detail-top">
+          <button className="post-back-button" type="button" aria-label={`Back to ${returnLabel}`}
+            onClick={() => navigate(returnTo, { state: { restoreForumFeed: true } })}>
+            <ArrowLeft size={28} aria-hidden="true" />
+          </button>
+          {isLoading && !loadError ? (
+            <DelayedPlaceholder reserveSpace>
+              <div className="post-skeleton post-detail-reading" role="status" aria-label="Loading post">
+                <div className="post-detail-header"><div className="post-title-block">
+                  <span className="post-detail-eyebrow" /><h1 aria-hidden="true"><span /></h1><p className="post-meta"><span /></p>
+                </div></div>
+                <div className="post-detail-box"><p><span /></p></div>
+                <div className="post-detail-actions"><span /></div>
+                <div className="post-replies"><div className="reply-heading"><span /></div></div>
+              </div>
+            </DelayedPlaceholder>
+          ) : (
+            <section className="post-not-found" role="status">
+              <h1>{loadError.toLowerCase().includes('not found') ? 'Post not found.' : 'Unable to load post.'}</h1>
               <p>{loadError}</p>
-
-              <button
-                className="post-return-button"
-                type="button"
-                onClick={() => navigate(returnTo)}
-              >
+              <button className="post-return-button" type="button" onClick={() => navigate(returnTo, { state: { restoreForumFeed: true } })}>
                 Return to {returnLabel}
               </button>
-            </>
+            </section>
           )}
-        </section>
+        </div>
       </div>
     )
   }
@@ -712,9 +748,9 @@ function PostDetailContent({ postId, token, user }) {
   // ======================================================
 
   return (
-    <div className="post-detail-wrapper page-enter">
+    <div {...friendsPress} className={wrapperClass}>
       <DraftNavigationDialog blocker={confirmCancelReply ? { state: 'blocked', reset: () => setConfirmCancelReply(null), proceed: () => { finishReplyEdit(confirmCancelReply); setConfirmCancelReply(null) } } : confirmCancelEdit ? { state: 'blocked', reset: () => setConfirmCancelEdit(false), proceed: () => { setConfirmCancelEdit(false); setIsEditingPost(false); setFeedback('') } } : editBlocker} title="Discard changes?" description="You have unsaved changes. Are you sure you want to leave without saving?" stayLabel="Keep Editing" leaveLabel="Discard Changes" />
-      <div className="post-detail-top">
+      <div key="detail" className="post-detail-top">
       <button
         className="post-back-button"
         ref={backButtonRef}
@@ -780,7 +816,7 @@ function PostDetailContent({ postId, token, user }) {
                 : ''
             }`}
             type="button"
-            onClick={handleToggleLike}
+            onClick={() => handlePostReaction('like')}
             disabled={
               isLiking || !isLikeStatusReady
             }
@@ -802,26 +838,25 @@ function PostDetailContent({ postId, token, user }) {
           </button>
 
           <button
-            className="post-icon-button"
+            className={`post-icon-button ${isDisliked ? 'post-icon-button-active' : ''}`}
             type="button"
-            disabled
-            title="Dislikes are not supported yet"
-            aria-label="Dislikes unavailable"
+            onClick={() => handlePostReaction('dislike')}
+            disabled={isLiking || !isLikeStatusReady}
+            aria-pressed={isDisliked}
+            aria-label={isDisliked ? 'Remove dislike' : 'Dislike post'}
           >
             <ThumbsDown
               size={16}
               aria-hidden="true"
             />
-            <span>—</span>
+            <span>{Number(post.dislikeCount) || 0}</span>
           </button>
 
           <button
             className="post-icon-button"
             type="button"
-            onClick={() => {
-              setComposerOpen(!(composerOpen && !replyTarget))
-              setReplyTarget(null)
-            }}
+            onClick={() => handleReply()}
+            disabled={isLoading || !commentsReady}
             aria-label="Reply to post"
           >
             <MessageCircle
@@ -848,15 +883,18 @@ function PostDetailContent({ postId, token, user }) {
         ref={repliesRef}
       >
         <div className="reply-heading" ref={replyHeadingRef}><div className="reply-heading-title"><button className="reply-heading-back" type="button" aria-label={`Back to ${returnLabel} from replies`} aria-hidden={!backAboveViewport} tabIndex={backAboveViewport ? 0 : -1} onClick={() => navigate(returnTo, { state: { restoreForumFeed: true } })}><ArrowLeft size={20} aria-hidden="true" /></button><h2>Replies</h2></div><select aria-label="Sort replies" value={sort} onChange={(event) => setSort(event.target.value)}><option value="popular">Popular</option><option value="oldest">Oldest First</option><option value="newest">Newest First</option></select></div>
-        <div className="reply-list">
+        <div className="reply-list" aria-busy={!commentsReady}>
         {unresolvedReplies.length > 0 && <p role="status">Some replies have missing or invalid parent references and are shown separately.</p>}
-        {replies.length === 0 && <p className="post-replies-empty">No replies yet.</p>}
+        {commentsReady && replies.length === 0 && <p className="post-replies-empty">No replies yet.</p>}
         {roots.map((reply) => (
           <ReplyItem key={reply.id} reply={reply} replies={unresolvedIds.has(reply.id) ? [reply] : replies.filter(item => !unresolvedIds.has(item.id))} newReplyId={newReplyId}
-            editDrafts={replyEdits} onBeginEdit={item => setReplyEdits(current => ({ ...current, [item.id]: { original: item.content, text: item.content } }))} onChangeEdit={(id, text) => setReplyEdits(current => ({ ...current, [id]: { ...current[id], text } }))} onCancelEdit={id => { if (replyEdits[id].text !== replyEdits[id].original) setConfirmCancelReply(id); else finishReplyEdit(id) }} onFinishEdit={finishReplyEdit} onReply={handleReply} onEdit={handleEditComment} onDelete={(comment, focus) => { setDeleteError(''); setDeleteTarget({ reply: comment, focus }) }} onReport={(comment, focus) => setReportTarget({ commentId: comment.id, focus })} currentUserId={user?.id} liked={likedComments.includes(reply.id)} likeReady={commentLikeReady} onLike={handleCommentLike} replyTarget={composerOpen ? replyTarget : null} renderComposer={renderComposer} />
+            editDrafts={replyEdits} onBeginEdit={item => setReplyEdits(current => ({ ...current, [item.id]: { original: item.content, text: item.content } }))} onChangeEdit={(id, text) => setReplyEdits(current => ({ ...current, [id]: { ...current[id], text } }))} onCancelEdit={id => { if (replyEdits[id].text !== replyEdits[id].original) setConfirmCancelReply(id); else finishReplyEdit(id) }} onFinishEdit={finishReplyEdit} onReply={handleReply} onEdit={handleEditComment} onDelete={(comment, focus) => { setDeleteError(''); setDeleteTarget({ reply: comment, focus }) }} onReport={(comment, focus) => setReportTarget({ commentId: comment.id, focus })} currentUserId={user?.id} dislikedIds={dislikedComments} liked={likedComments.includes(reply.id)} likeReady={commentLikeReady} onLike={handleCommentLike} replyTarget={composerOpen ? replyTarget : null} renderComposer={renderComposer} />
         ))}
         </div>
       </section>
+      {signInPrompt && <ConfirmationModal title={signInPrompt.action === 'reply' ? 'Sign in to reply' : 'Sign in to react'}
+        message={signInPrompt.action === 'reply' ? 'After signing in, you can write your reply here.' : 'After signing in, you can return to this post and choose your reaction.'}
+        cancelLabel="Continue reading" confirmLabel="Sign In" onCancel={() => setSignInPrompt(null)} onConfirm={signInForInteraction} />}
       {deleteTarget && <ConfirmationModal title={deleteTarget.reply ? 'Delete this reply?' : 'Delete this post?'} message={deleteTarget.reply ? "This action cannot be undone. Your reply will be removed, but other users' replies will remain visible." : 'This permanently deletes this post and all its replies.'} confirmLabel={deleteTarget.reply ? 'Delete Reply' : 'Delete Post'} destructive busy={isDeleting} error={deleteError} returnFocus={deleteTarget.focus} onCancel={() => { if (!deletePendingRef.current) setDeleteTarget(null) }} onConfirm={confirmDelete} />}
       {reportTarget && <ReportDialog target={reportTarget} onCancel={() => setReportTarget(null)} onSubmit={(payload) => {
         if (!token) throw new Error('Please sign in to report content.')
