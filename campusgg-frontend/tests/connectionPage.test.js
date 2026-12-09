@@ -16,14 +16,21 @@ async function loadConnectionsProvider(server, token) {
   }
 }
 
-test('Friends shows the friend list and real recommendations in discovery', async () => {
+test('suggestions and search open a shared player profile with the appropriate friend action', async () => {
   const originalFetch = globalThis.fetch
   const originalAct = globalThis.IS_REACT_ACT_ENVIRONMENT
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  globalThis.fetch = async url => ({ ok: true, json: async () => ({ items: String(url).includes('/connections') ? [] : [
-    { user: { id: '1', username: 'player', displayName: 'Player One', game: 'Chess', preferredRoles: [], bio: 'Hello' }, reasons: [] },
-    { user: { id: '2', username: 'other', displayName: 'Other Player', game: 'Go', preferredRoles: [] }, reasons: [] },
-  ] }) })
+  const requests = []
+  globalThis.fetch = async url => {
+    const { pathname } = new URL(String(url))
+    requests.push(pathname)
+    const items = pathname === '/connections/search'
+      ? [{ id: '2', username: 'other', name: 'Other Player', bio: 'Ready to queue', profileGames: ['Rocket League'], relationship: 'none' }]
+      : pathname === '/recommendations/users'
+        ? [{ user: { id: '1', username: 'player', displayName: 'Player One', game: 'Valorant', profileGames: ['Valorant', 'Minecraft'], preferredRoles: ['Support'], bio: 'Hello' }, reasons: ['You play the same game'] }]
+        : []
+    return { ok: true, json: async () => ({ items }) }
+  }
   const server = await createServer({ envDir: false, server: { middlewareMode: true }, appType: 'custom' })
   let renderer
   try {
@@ -46,9 +53,23 @@ test('Friends shows the friend list and real recommendations in discovery', asyn
     assert.match(JSON.stringify(renderer.toJSON()), /No pending requests/)
     await act(async () => renderer.root.findAllByType('button').find(item => item.props['aria-label'] === 'Close sent requests').props.onClick())
     await act(async () => renderer.root.findAllByProps({ className: 'find-friends-person' })[0].props.onClick())
-    assert.match(JSON.stringify(renderer.toJSON()), /Hello/)
+    const profile = () => renderer.root.findByProps({ className: 'selected-friend-profile' })
+    assert.deepEqual(profile().findAllByType('h3').map(heading => heading.children.join('')), ['Player One', 'Bio', 'Game Profile', 'Why you match'])
+    assert.deepEqual(profile().findAllByType('h4').map(game => game.children.at(-1)), ['Valorant', 'Minecraft'])
+    assert.ok(profile().findAllByType('dd').some(item => item.children.includes('Support')))
     assert.equal(renderer.root.findAllByType('button').find(button => button.children.includes('Add Friend')).props.disabled, false)
     assert.match(renderer.root.findByProps({ 'aria-label': 'Friends details' }).props.className, /connection-detail/)
+    await act(async () => renderer.root.findByProps({ 'aria-label': 'Back to Find Friends' }).props.onClick())
+    await act(async () => renderer.root.findByProps({ 'aria-label': 'Search CampusGG Players' }).props.onChange({ target: { value: 'Other' } }))
+    await act(async () => new Promise(resolve => setTimeout(resolve, 280)))
+    const searchCard = renderer.root.findAllByType('button').find(button =>
+      button.props.className === 'find-friends-person' && button.findAllByType('strong').some(name => name.children.includes('Other Player')))
+    await act(async () => searchCard.props.onClick())
+    assert.equal(profile().findByProps({ className: 'friend-identity-name' }).findByType('h3').children[0], 'Other Player')
+    assert.ok(profile().findAllByType('p').some(item => item.children.includes('Ready to queue')))
+    assert.equal(profile().findByType('h4').children.at(-1), 'Rocket League')
+    assert.ok(!requests.some(path => /^\/connections\/[^/]+\/(profile|steam)$/.test(path)))
+    await act(async () => renderer.root.findByProps({ 'aria-label': 'Back to Find Friends' }).props.onClick())
     await act(async () => renderer.root.findByProps({ 'aria-label': 'Back to friends' }).props.onClick())
     assert.match(renderer.root.findByProps({ 'aria-label': 'Friends details' }).props.className, /active-chat-panel-mobile-hidden/)
   } finally {

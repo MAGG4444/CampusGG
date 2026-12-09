@@ -1,5 +1,6 @@
 import { Gamepad2 } from 'lucide-react'
 import { gameKey } from '../utils/profile.js'
+import './ChannelLogo.css'
 
 import apex from '../assets/game-icons/apex-legends-icon-light.webp'
 import cs2 from '../assets/game-icons/counter-strike-2.webp'

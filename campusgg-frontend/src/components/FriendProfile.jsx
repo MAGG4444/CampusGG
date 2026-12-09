@@ -4,17 +4,13 @@ import { useAuth } from '../context/useAuth.js'
 import { useChat } from '../context/chatContext.js'
 import { changeConnection } from '../api/connections.js'
 import { request } from '../api/request.js'
-import { useForumChannels } from '../context/forumChannelsContext.js'
-import { channelForGame } from '../utils/channelPresentation.js'
-import ChannelLogo from './ChannelLogo.jsx'
-import ChatAvatar from './chat/ChatAvatar.jsx'
 import ConfirmationModal from './ConfirmationModal.jsx'
 import FriendGameServices from './FriendGameServices.jsx'
+import PlayerProfileLayout from './PlayerProfileLayout.jsx'
 import ReportDialog from './ReportDialog.jsx'
 
 export default function FriendProfile({ id, listPerson, sidebar, onClose, findFriendsAction }) {
   const { token } = useAuth()
-  const channels = useForumChannels()?.channels ?? []
   const { presence, openConversation, friendRemoved, feedbackRevision, refreshFeedback, friendshipRevision } = useChat()
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState(null)
@@ -84,15 +80,11 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose, findFr
     <div className="find-friends-body">
       {error && (dialog !== 'remove' || !person) && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {person ? <section className="selected-friend-profile">
-        <header className="friend-identity">
-          <ChatAvatar name={person.name} userId={person.id} profilePictureVersion={person.profilePictureVersion} online={presence?.get(id)} size="profile" />
-          <div className="friend-identity-name"><h3>{person.name}</h3><p>@{person.username}</p></div>
-          <div className="connection-actions friend-contact">
-            <button className="friend-message" type="button" onClick={sidebar ? onClose : () => openConversation(person)}>
-              <MessageCircle size={16} aria-hidden="true" /> Message
-            </button>
-          </div>
+      {person ? <PlayerProfileLayout person={person} online={presence?.get(id)} loading={!feedback && !feedbackError}
+        contact={<button className="friend-message" type="button" onClick={sidebar ? onClose : () => openConversation(person)}>
+          <MessageCircle size={16} aria-hidden="true" /> Message
+        </button>}
+        tools={
           <div className="profile-tools">
             <button type="button" aria-label={feedback ? `Good Player, ${feedback.total} endorsements` : 'Good Player'}
               data-endorsement="" title="Good Player" aria-pressed={feedback?.endorsed} disabled={busy || !feedback} onClick={endorse}>
@@ -109,33 +101,13 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose, findFr
             </button>
             <button type="button" aria-label="Report User" title="Report User" onClick={event => setDialog({ userId: id, username: person.username, focus: event.currentTarget })}><Flag size={17} /></button>
           </div>
-          {feedbackError && <small className="profile-feedback-error" role="alert">Good Player unavailable. {feedbackError}</small>}
-        </header>
-        <section><h3>Bio</h3><p>{person.bio || (person.bio == null && !feedback && !feedbackError ? 'Loading bio...' : 'No bio yet.')}</p></section>
-        <section>
-          <h3>Game Profile</h3>
-          {person.gamingProfiles?.length ? (
-            <ul className="friend-game-grid">
-              {person.gamingProfiles.map(profile => (
-                <li key={profile.game}>
-                  <h4 className="friend-game-name">
-                    <ChannelLogo channel={channelForGame(channels, profile.game)} small />
-                    {profile.game}
-                  </h4>
-                  <dl className="friend-game-facts">
-                    {profile.preferredRoles?.length > 0 && <div><dt>Preferred roles</dt><dd>{profile.preferredRoles.join(', ')}</dd></div>}
-                    {profile.experienceLevel && <div><dt>Experience</dt><dd>{profile.experienceLevel}</dd></div>}
-                  </dl>
-                </li>
-              ))}
-            </ul>
-          ) : <p>{!person.gamingProfiles && !feedback && !feedbackError ? 'Loading game profiles...' : 'No game profiles yet.'}</p>}
-        </section>
+        }
+        headerFeedback={feedbackError && <small className="profile-feedback-error" role="alert">Good Player unavailable. {feedbackError}</small>}>
         {feedback && <FriendGameServices key={id} userId={id} token={token} steamLinked={feedback.steamLinked} />}
         <footer className="connection-actions">
           <button className="remove-friend" type="button" disabled={busy} onClick={() => { setError(''); setDialog('remove') }}>Remove Friend</button>
         </footer>
-      </section> : feedbackError ? <p role="alert">{feedbackError}</p> : <p role="status">Loading friend profile...</p>}
+      </PlayerProfileLayout> : feedbackError ? <p role="alert">{feedbackError}</p> : <p role="status">Loading friend profile...</p>}
     </div>
     {dialog === 'remove' && person && <ConfirmationModal title="Remove Friend" destructive confirmLabel="Remove Friend" busy={busy} error={error}
       message={`Remove @${person.username} from your friends? Your chat history with this user will be permanently deleted and cannot be recovered.`}
