@@ -17,8 +17,8 @@ export default function ForumFeed({ restore }) {
   return <section className="forum-page" role="table" aria-label="Forum home posts">
     <h1 className="sr-only">Forum Home</h1>
     <ForumStickyHeader><div className="forum-channel-toolbar forum-home-toolbar" aria-label="Forum browsing controls">
-      <ForumSort value={sort} onChange={(value) => { setSort(value); setRevision((current) => current + 1) }} />
       <SearchBar value={search} onChange={setSearch} label="Search posts" placeholder="Search posts" maxLength={200} />
+      <ForumSort value={sort} onChange={(value) => { setSort(value); setRevision((current) => current + 1) }} />
       <Link className="create-lobby-button forum-create-link" to="/create-post">+ Create Post</Link>
     </div><ForumTableHeader /></ForumStickyHeader>
     <InfinitePostList key={`${token || 'guest'}:${revision}:${url}`} url={url} scope={`${token || 'guest'}:${revision}`} restore={restore} feedState={{ search, sort, revision }} showRefresh={false} emptyMessage={search.trim() ? 'No posts match your search.' : 'No posts found.'} />

@@ -59,7 +59,7 @@ export function useDraftEditor(type, isPublishing, initialValues) {
     }))
   }, [])
 
-  const persist = useCallback((automatic = false) => {
+  const persist = useCallback((automatic = false, afterSave) => {
     if (blocked || published.current) return false
     try {
       const draft = saveDraft(userId, type, formData, id)
@@ -67,12 +67,15 @@ export function useDraftEditor(type, isPublishing, initialValues) {
         ...current, id: draft.id, savedData: JSON.stringify(draft.formData),
         statusMessage: automatic ? 'Draft automatically saved locally in this browser.' : 'Draft saved locally in this browser.',
       }))
-      if (id === null) {
-        navigationGuard.replaceDraftUrl(() => setParams((current) => {
-          current.set('draftId', draft.id)
-          return current
-        }, { replace: true, state: navigationState }))
-      }
+      navigationGuard.allowDraftNavigation(() => {
+        if (id === null) {
+          setParams((current) => {
+            current.set('draftId', draft.id)
+            return current
+          }, { replace: true, state: navigationState })
+        }
+        afterSave?.()
+      })
       return true
     } catch {
       setStatusMessage(userId
@@ -107,7 +110,7 @@ export function useDraftEditor(type, isPublishing, initialValues) {
       if (id !== null) deleteDraft(userId, id)
       setEditor({ ...loadEditor(userId, type, null), requestedId,
         statusMessage: 'Draft deleted. The form is now empty.' })
-      navigationGuard.replaceDraftUrl(() => setParams((current) => {
+      navigationGuard.allowDraftNavigation(() => setParams((current) => {
         current.delete('draftId')
         return current
       }, { replace: true, state: navigationState }))
@@ -130,5 +133,6 @@ export function useDraftEditor(type, isPublishing, initialValues) {
 
   return { formData, setFormData, statusMessage, setStatusMessage, blocked,
     hasSavedDraft: id !== null,
-    save: () => persist(), discard, completePublish, navigationBlocker }
+    save: () => persist(), saveAndNavigate: (navigate) => persist(false, navigate),
+    discard, completePublish, navigationBlocker }
 }

@@ -5,13 +5,17 @@ import {
   IsEnum,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 
 import { LobbyVisibility } from '../lobby.entity';
+import { SwitchLobbyDto } from './switch-lobby.dto';
 
 export class CreateLobbyDto {
   @IsString()
@@ -62,4 +66,12 @@ export class CreateLobbyDto {
   @IsOptional()
   @IsEnum(LobbyVisibility)
   visibility?: LobbyVisibility;
+}
+
+export class PublishLobbyDto extends CreateLobbyDto {
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SwitchLobbyDto)
+  confirmation?: SwitchLobbyDto;
 }

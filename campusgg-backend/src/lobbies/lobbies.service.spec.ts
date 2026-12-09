@@ -1,8 +1,9 @@
 import { validate } from 'class-validator';
 import { FindManyOptions, FindOperator, In, Repository } from 'typeorm';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 
-import { CreateLobbyDto } from './dto/create-lobby.dto';
+import { CreateLobbyDto, PublishLobbyDto } from './dto/create-lobby.dto';
+import { plainToInstance } from 'class-transformer';
 import { LobbiesService } from './lobbies.service';
 import { Lobby, LobbyVisibility } from './lobby.entity';
 import { UsersService } from '../users/users.service';
@@ -112,11 +113,17 @@ describe('LobbiesService', () => {
     expect(result).toEqual([]);
   });
 
-  it('rejects creation when the host already belongs to a lobby', async () => {
+  it('requires matching confirmation before leaving a lobby and creating a new one', async () => {
+    const current = { id: 'current', lobbyName: 'Current lobby' };
+    const membership = { lobby: current, role: LobbyMemberRole.MEMBER };
     const manager = {
       findOneOrFail: jest.fn().mockResolvedValue({ id: 'user' }),
-      findOne: jest.fn().mockResolvedValue({ id: 'membership' }),
-      create: jest.fn(),
+      findOne: jest.fn((entity: unknown) =>
+        Promise.resolve(entity === Lobby ? current : membership),
+      ),
+      create: jest.fn((_entity: unknown, data: unknown) => data),
+      remove: jest.fn().mockResolvedValue(undefined),
+      save: jest.fn().mockResolvedValue({ id: 'new-lobby' }),
       transaction: jest.fn(),
     };
     manager.transaction.mockImplementation(
@@ -128,10 +135,58 @@ describe('LobbiesService', () => {
         findOne: jest.fn().mockResolvedValue({ id: 'user' }),
       } as unknown as UsersService,
     );
+    const dto = { lobbyName: 'New lobby', game: 'Valorant' };
+    const confirmation = {
+      currentLobbyId: current.id,
+      consequence: 'leave',
+    } as const;
+    const expectedConfirmation = {
+      ...confirmation,
+      currentLobbyName: current.lobbyName,
+    };
+    await expect(service.create(dto, 'user')).rejects.toHaveProperty(
+      'response.confirmation',
+      expectedConfirmation,
+    );
     await expect(
-      service.create({ lobbyName: 'Test', details: 'Test' }, 'user'),
-    ).rejects.toBeInstanceOf(ConflictException);
+      service.create(
+        {
+          ...dto,
+          confirmation: { ...confirmation, consequence: 'close' },
+        },
+        'user',
+      ),
+    ).rejects.toHaveProperty('response.confirmation', expectedConfirmation);
     expect(manager.create).not.toHaveBeenCalled();
+    expect(manager.remove).not.toHaveBeenCalled();
+
+    await expect(
+      service.create({ ...dto, confirmation }, 'user'),
+    ).resolves.toEqual({
+      id: 'new-lobby',
+    });
+    expect(manager.remove).toHaveBeenCalledWith(LobbyMember, membership);
+    expect(manager.create).toHaveBeenCalledWith(
+      Lobby,
+      expect.objectContaining(dto),
+    );
+    expect(manager.create).toHaveBeenCalledWith(
+      LobbyMember,
+      expect.objectContaining({ role: LobbyMemberRole.HOST }),
+    );
+  });
+
+  it('validates the current lobby and consequence in a publish confirmation', async () => {
+    const dto = plainToInstance(PublishLobbyDto, {
+      lobbyName: 'New lobby',
+      confirmation: { currentLobbyId: 'not-a-uuid', consequence: 'unknown' },
+    });
+    const [error] = await validate(dto);
+    expect(error.property).toBe('confirmation');
+    expect(error.children?.map(({ property }) => property)).toEqual([
+      'currentLobbyId',
+      'consequence',
+    ]);
   });
 
   it.each([undefined, '', '   '])(

@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Buffer } from 'node:buffer'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
@@ -8,16 +7,15 @@ import { createServer } from 'vite'
 test('lobby cards use membership styling and keep the game beside the title', async () => {
   const server = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom' })
   try {
-    const result = await server.transformRequest('/src/components/LobbyCard.jsx')
-    const source = result.code
-      .replace('"/node_modules/react/jsx-dev-runtime.js"', JSON.stringify(import.meta.resolve('react/jsx-dev-runtime')))
-      .replace('"/node_modules/lucide-react/dist/esm/lucide-react.mjs"', JSON.stringify(import.meta.resolve('lucide-react')))
-      .replace('"/src/utils/lobbyFeedSync.js"', JSON.stringify(new URL('../src/utils/lobbyFeedSync.js', import.meta.url).href))
-    const { default: LobbyCard } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
+    const { default: LobbyCard } = await server.ssrLoadModule('/src/components/LobbyCard.jsx')
     const render = (role) => renderToStaticMarkup(React.createElement(LobbyCard, { lobbyName: 'Lobby', userName: 'Host', details: '', isJoined: Boolean(role) }))
     assert.doesNotMatch(render('host'), /joined-indicator/)
     assert.doesNotMatch(render('member'), /joined-indicator/)
     assert.match(render('host'), /lobby-card-title[^>]*>Lobby<\/h2><span class="lobby-game-badge">Unspecified<\/span>/)
+    const known = renderToStaticMarkup(React.createElement(LobbyCard, { lobbyName: 'Lobby', game: 'Dota' }))
+    assert.match(known, /<img src="[^"]*dota2-dark\.png" alt="Dota"/)
+    const unknown = renderToStaticMarkup(React.createElement(LobbyCard, { lobbyName: 'Lobby', game: 'Other game' }))
+    assert.match(unknown, /class="lobby-game-badge">Other game<\/span>/)
     assert.match(render('host'), /class="lobby-card lobby-card-joined"/)
     assert.match(render('host'), /Host · Any skill/)
     assert.doesNotMatch(render('host'), /Hosted by/)

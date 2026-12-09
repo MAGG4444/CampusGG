@@ -1,6 +1,8 @@
 .forum-container { container: forum-workspace / inline-size; width: 100%; }
-.forum-sidebar .forum-channel-list { margin-top: 16px; padding-top: 16px; }
-.forum-channel-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; margin: 0; }
+.forum-sidebar .forum-channel-list { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--forum-line); }
+.forum-channel-toggle { display: none; }
+.forum-channel-toolbar { display: flex; flex-wrap: wrap; reading-flow: flex-visual; align-items: center; gap: 10px; padding: 8px 12px; margin: 0; }
+.forum-channel-toolbar .forum-sort-menu { order: -1; }
 .forum-channel-toolbar .search-bar { flex: 1 1 180px; min-width: 0; width: 100%; max-width: none; min-height: 44px; }
 .forum-channel-toolbar .search-bar:focus-within { border-color: rgba(170,132,43,.8); box-shadow: 0 0 0 2px rgba(213,178,82,.2), 0 12px 28px rgba(0,0,0,.16); transform: none; }
 .forum-channel-toolbar .search-input:focus-visible { outline: none; }
@@ -82,8 +84,12 @@
   .forum-control-selects label { flex: 1 1 130px; }
   .forum-control-selects select { flex: 1; min-width: 0; }
 }
+@container (max-width: 550px) {
+  .forum-channel-toolbar .search-bar, .forum-controls .search-bar { flex: 1 0 100%; width: 100%; }
+  .forum-channel-toolbar .search-input, .forum-controls .search-input { font-size: 1rem; }
+  .forum-channel-toolbar .forum-sort-menu { order: 0; min-width: 0; flex: 1 1 auto; }
+}
 
-.forum-channel-list { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--forum-line); }
 .forum-channel-error { color: var(--muted); font-size: .8rem; }
 .forum-game-link, .forum-back-link { color: var(--gold-soft); text-decoration: none; }
 .forum-game-link:hover, .forum-back-link:hover { text-decoration: underline; }
@@ -93,10 +99,6 @@
 .forum-channel-header { margin-bottom: 4px; }
 .forum-channel-title h1 { font-size: 1rem; }
 .forum-channel-icon { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 10px; color: var(--gold-bright); background: rgba(213,178,82,.12); }
-@container (max-width: 760px) {
-  .forum-channel-list { display: flex; align-items: center; flex: 0 0 auto; margin: 0; padding: 0 0 0 8px; border-top: 0; border-left: 1px solid var(--forum-line); }
-  .forum-channel-list .forum-nav-label { display: none; }
-}
 @container (max-width: 430px) { .forum-channel-header { flex-wrap: wrap; } }
 
 /* Explore shares the Forum container, so it responds to the Messages panel. */
@@ -122,7 +124,6 @@
 .forum-explore-state p { margin: 0; }
 @container (max-width: 760px) {
   .forum-sidebar { flex-wrap: wrap; overflow: visible; }
-  .forum-sidebar .forum-channel-list { display: none; }
 }
 @container (max-width: 430px) {
   .forum-sidebar { gap: 0; }
@@ -184,8 +185,11 @@
 .forum-game-link, .create-post-channel-identity { display: inline-flex; align-items: center; gap: 6px; }
 .forum-nav-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 760px) {
-  .forum-sidebar .forum-channel-list { display: block; flex: 1 1 100%; margin-top: 8px; padding: 10px 0 0; border-left: 0; border-top: 1px solid var(--forum-line); }
-  .forum-sidebar .forum-channel-list .forum-nav-label { display: block; }
-  .forum-sidebar #forum-game-channels { display: flex; flex-wrap: wrap; }
+  .forum-channel-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-inline-start: 8px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-soft); color: var(--text); font: inherit; font-weight: 650; }
+  .forum-channel-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .forum-sidebar .forum-channel-list { display: none; flex: 1 1 100%; max-height: 36svh; overflow-y: auto; margin-top: 8px; padding: 8px 0 0; }
+  .forum-sidebar .forum-channel-list[data-mobile-open="true"] { display: block; }
+  .forum-sidebar .forum-channel-list .forum-nav-label { display: none; }
+  .forum-sidebar #forum-game-channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
   .forum-sidebar #forum-game-channels .forum-nav-item { min-width: 0; max-width: 100%; }
 }

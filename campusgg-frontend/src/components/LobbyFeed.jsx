@@ -38,7 +38,9 @@ function LobbyFeed({ restore, onRemember }) {
   const capacity = params.get('capacity') || filterDefaults.capacity
   const visibility = params.get('visibility') || filterDefaults.visibility
   const searchValue = params.get('q') || ''
-  const [filtersOpen, setFiltersOpen] = useState(restore?.filtersOpen ?? true)
+  const [filtersOpen, setFiltersOpen] = useState(() =>
+    restore?.filtersOpen ?? !window.matchMedia?.('(max-width: 550px)').matches
+  )
   const [visibleCount, setVisibleCount] = useState(restore?.visibleCount ?? LOBBY_BATCH_SIZE)
   const [loadingMore, setLoadingMore] = useState(false)
   const pageRef = useRef(null)
@@ -359,10 +361,10 @@ function LobbyFeed({ restore, onRemember }) {
   return (
     <section className="lobby-page" ref={pageRef}>
       <div className="lobby-toolbar" ref={toolbarRef} aria-label="Lobby browsing controls">
+        <SearchBar value={searchValue} onChange={handleSearchChange} />
         <button type="button" className="lobby-filters-toggle" aria-controls="lobby-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(open => !open)}>
           Filters
         </button>
-        <SearchBar value={searchValue} onChange={handleSearchChange} />
         <button
           className="find-squad-button"
           type="button"

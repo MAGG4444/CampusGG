@@ -20,7 +20,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 
-import { CreateLobbyDto } from './dto/create-lobby.dto';
+import { CreateLobbyDto, PublishLobbyDto } from './dto/create-lobby.dto';
 import { SwitchLobbyDto } from './dto/switch-lobby.dto';
 import { SearchLobbiesDto } from './dto/search-lobbies.dto';
 import { LobbiesService } from './lobbies.service';
@@ -140,7 +140,7 @@ export class LobbiesController {
   @Post()
   @UseGuards(JwtAuthGuard)
   async createLobby(
-    @Body() dto: CreateLobbyDto,
+    @Body() dto: PublishLobbyDto,
     @Req() request: AuthenticatedRequest,
   ) {
     const userId = this.getAuthenticatedUserId(request);
