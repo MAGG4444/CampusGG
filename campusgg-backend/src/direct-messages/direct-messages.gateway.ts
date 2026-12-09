@@ -60,10 +60,12 @@ export class DirectMessagesGateway
   ) {}
 
   afterInit(): void {
-    this.unsubscribe = this.events.subscribe((users, event) => {
-      // Never broadcast message text or user IDs. The authenticated REST API
-      // independently checks friendship and account status on every refresh.
-      this.server.to(users.map(room)).emit(event);
+    this.unsubscribe = this.events.subscribe((users, event, notificationId) => {
+      // Only the private recipient room receives a notification ID. Details
+      // stay behind the authenticated inbox API.
+      const target = this.server.to(users.map(room));
+      if (notificationId) target.emit(event, notificationId);
+      else target.emit(event);
     });
   }
 

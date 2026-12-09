@@ -4,11 +4,12 @@ import { useLocation } from 'react-router-dom'
 import { getSuggestedUsers } from '../api/recommendations.js'
 import { useAuth } from '../context/useAuth.js'
 import { onPageReturn } from '../utils/onPageReturn.js'
-import { useConnections } from '../utils/useConnections.js'
+import { useConnectionSearch } from '../utils/useConnections.js'
 import { useRecentPlayers } from '../utils/useRecentPlayers.js'
 import ChatAvatar from '../components/chat/ChatAvatar.jsx'
 import { useChat } from '../context/chatContext.js'
 import FindFriends from '../components/FindFriends.jsx'
+import FriendRequestBadge from '../components/FriendRequestBadge.jsx'
 import FriendProfile from '../components/FriendProfile.jsx'
 import PlayerIdentityLine from '../components/PlayerIdentityLine.jsx'
 import { friendsPress } from '../utils/friendsPress.js'
@@ -16,15 +17,26 @@ import FriendsIndex from '../components/FriendsIndex.jsx'
 import './Chat.css'
 
 
+function FindFriendsButton({ count, onClick, inProfile = false }) {
+  return (
+    <button type="button" className={inProfile ? 'connection-icon-button friend-profile-discovery' : 'connection-icon-button'}
+      aria-label={count ? `Find Friends, ${count} pending friend ${count === 1 ? 'request' : 'requests'}` : 'Find Friends'}
+      onClick={onClick}>
+      <UserRoundPlus size={20} aria-hidden="true" />
+      <FriendRequestBadge count={count} />
+    </button>
+  )
+}
+
 function RealConnection() {
   const { isAuthenticated, token, user } = useAuth()
-  const { openConversation, presence, friendshipRevision } = useChat()
+  const { openConversation, presence, connections } = useChat()
   const [view, setView] = useState('discover')
   const [discoveryVisit, setDiscoveryVisit] = useState(0)
   const [friendQuery, setFriendQuery] = useState('')
   const [playerQuery, setPlayerQuery] = useState('')
   const [selectedFriendId, setSelectedFriendId] = useState(null)
-  const connections = useConnections(token, isAuthenticated, view === 'discover' ? playerQuery : '', friendshipRevision)
+  const search = useConnectionSearch(isAuthenticated ? token : null, view === 'discover' ? playerQuery : '')
   const ready = connections.status === 'ready'
   const recent = useRecentPlayers(isAuthenticated ? token : null, view === 'discover')
   const filteredFriends = connections.friends.filter(person => `${person.name} ${person.username}`.toLowerCase().includes(friendQuery.trim().toLowerCase()))
@@ -59,14 +71,16 @@ function RealConnection() {
   const selectedFriend = connections.friends.find(person => person.id === selectedFriendId)
   const showProfile = view === 'friend' && Boolean(selectedFriend)
   const detailOpen = view === 'discover' || showProfile
+  const pendingCount = view === 'discover' ? 0 : connections.incoming.length
 
   return <div className="chat-page page-enter" {...friendsPress}><section className="chat-workspace connection-workspace" aria-label="Friends workspace">
     <aside className={`chat-sidebar ${detailOpen ? 'chat-sidebar-mobile-hidden' : ''}`}>
-      <div className="friends-search-row"><div className="friends-search"><Search size={18} aria-hidden="true" /><input type="search" aria-label="Search Friends" placeholder="Search Friends" value={friendQuery} onChange={event => setFriendQuery(event.target.value)} disabled={!ready} /></div><button type="button" className="connection-icon-button" aria-label="Find Friends" onClick={openDiscovery}><UserRoundPlus size={20} aria-hidden="true" /></button></div>
+      <div className="friends-search-row"><div className="friends-search"><Search size={18} aria-hidden="true" /><input type="search" aria-label="Search Friends" placeholder="Search Friends" value={friendQuery} onChange={event => setFriendQuery(event.target.value)} disabled={!ready} /></div><FindFriendsButton count={pendingCount} onClick={openDiscovery} /></div>
       <div className="connection-list-content connection-friends-content">{connections.status === 'error' && <p role="alert">Could not load friends.</p>}<FriendsIndex people={ready ? filteredFriends : []} emptyMessage={!isAuthenticated ? 'Sign in to see friends.' : connections.status === 'error' ? 'Friends could not be loaded.' : !ready ? 'Loading friends…' : friendQuery ? 'No matching friends.' : 'No friends yet.'} renderFriend={person => <li key={person.id} className="find-friends-row"><button type="button" className="find-friends-person" aria-current={showProfile && person.id === selectedFriendId ? true : undefined} onClick={() => { setSelectedFriendId(person.id); setView('friend') }}><ChatAvatar name={person.name} userId={person.id} profilePictureVersion={person.profilePictureVersion} online={presence?.get(person.id)} /><span><strong>{person.name}</strong><PlayerIdentityLine person={person} viewerGames={viewerGames} /></span></button></li>} /></div>
     </aside>
     <section className={`active-chat-panel connection-detail ${detailOpen ? '' : 'active-chat-panel-mobile-hidden'}`} aria-label="Friends details">
-      {showProfile ? <FriendProfile key={selectedFriendId} id={selectedFriendId} listPerson={selectedFriend} onClose={() => setView('list')} /> : view === 'discover' ? <FindFriends key={discoveryVisit} viewerId={user?.id} onRequest={ready ? connections.requestFriend : undefined} people={people} recentPeople={recentPeople} recentStatus={recent.status} incoming={ready ? connections.incoming : null} outgoing={ready ? connections.outgoing : null} onAccept={connections.acceptRequest} onCancel={connections.cancelRequest} onDecline={connections.declineRequest} onViewFriend={person => { setSelectedFriendId(person.id); setView('friend') }} onMessage={openConversation} playerQuery={playerQuery} onPlayerQuery={isAuthenticated && token ? setPlayerQuery : undefined} searchStatus={connections.search.status} searchPeople={connections.search.items.map(person => ({ ...person, relationship: ready ? relationships.get(person.id) || 'none' : undefined }))} onRefresh={connections.refresh} connectionsStatus={connections.status} status={!isAuthenticated || !token ? 'signin' : recommendations.status} games={viewerGames} selectedGame={activeGame} missingGame={recommendations.game ?? null} onGameChange={changeGame} onRetry={() => { setRecommendations({ status: 'loading', items: [] }); setRetry(value => value + 1) }} onBack={() => setView('list')} /> : <div className="chat-empty-state"><span className="chat-empty-icon"><UsersRound size={32} aria-hidden="true" /></span><h2>Your friends</h2><p>Select a friend to view their profile.</p></div>}
+      {showProfile ? <FriendProfile key={selectedFriendId} id={selectedFriendId} listPerson={selectedFriend} onClose={() => setView('list')}
+        findFriendsAction={<FindFriendsButton count={pendingCount} onClick={openDiscovery} inProfile />} /> : view === 'discover' ? <FindFriends key={discoveryVisit} viewerId={user?.id} onRequest={ready ? connections.requestFriend : undefined} people={people} recentPeople={recentPeople} recentStatus={recent.status} incoming={ready ? connections.incoming : null} outgoing={ready ? connections.outgoing : null} onAccept={connections.acceptRequest} onCancel={connections.cancelRequest} onDecline={connections.declineRequest} onViewFriend={person => { setSelectedFriendId(person.id); setView('friend') }} onMessage={openConversation} playerQuery={playerQuery} onPlayerQuery={isAuthenticated && token ? setPlayerQuery : undefined} searchStatus={search.status} searchPeople={search.items.map(person => ({ ...person, relationship: ready ? relationships.get(person.id) || 'none' : undefined }))} onRefresh={() => { connections.refresh(); search.refresh() }} connectionsStatus={connections.status} status={!isAuthenticated || !token ? 'signin' : recommendations.status} games={viewerGames} selectedGame={activeGame} missingGame={recommendations.game ?? null} onGameChange={changeGame} onRetry={() => { setRecommendations({ status: 'loading', items: [] }); setRetry(value => value + 1) }} onBack={() => setView('list')} /> : <div className="chat-empty-state"><span className="chat-empty-icon"><UsersRound size={32} aria-hidden="true" /></span><h2>Your friends</h2><p>Select a friend to view their profile.</p></div>}
     </section>
   </section></div>
 }

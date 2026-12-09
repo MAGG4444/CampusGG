@@ -89,6 +89,7 @@ function PostDetailContent({ postId, token, user }) {
   const wrapperClass = location.state?.fromForum ? 'post-detail-wrapper post-detail-from-feed' : 'post-detail-wrapper page-enter'
   const returnTo = myContentReturnTo(location.state, forumOrigin)
   const returnLabel = returnTo.startsWith('/my-content?') ? 'My Content' : 'Forum'
+  const linkedReplyId = /^#reply-([0-9a-f-]{36})$/i.exec(location.hash)?.[1]
 
   const replyInputRef = useRef(null)
   const backButtonRef = useRef(null)
@@ -375,6 +376,29 @@ function PostDetailContent({ postId, token, user }) {
     if (sort === 'popular') return (Number(b.likeCount) || 0) - (Number(a.likeCount) || 0) || time || idOrder
     return sort === 'newest' ? -time || -idOrder : time || idOrder
   }), [replies, sort, unresolvedIds])
+
+  const linkedReplyAvailable = Boolean(linkedReplyId && replies.some(reply => reply.id === linkedReplyId))
+
+  useEffect(() => {
+    if (!linkedReplyId || linkedReplyAvailable || !commentsReady || isLoading || loadError) return undefined
+    const controller = new AbortController()
+    // A notification can point to a reply added after the open post loaded.
+    void getAllForumComments(postId, controller.signal).then(result => {
+      if (controller.signal.aborted || !result.some(reply => reply.id === linkedReplyId)) return
+      setComments(current => {
+        const known = new Set(current.map(reply => reply.id))
+        return [...current, ...result.filter(reply => !known.has(reply.id))]
+      })
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [linkedReplyId, linkedReplyAvailable, commentsReady, isLoading, loadError, location.key, postId])
+
+  useLayoutEffect(() => {
+    if (!linkedReplyAvailable || !commentsReady || isLoading || loadError) return
+    const target = document.getElementById(`reply-${linkedReplyId}`)
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'start' })
+  }, [linkedReplyId, linkedReplyAvailable, commentsReady, isLoading, loadError, location.key])
 
   // ======================================================
   // REPLIES
@@ -888,6 +912,7 @@ function PostDetailContent({ postId, token, user }) {
         {commentsReady && replies.length === 0 && <p className="post-replies-empty">No replies yet.</p>}
         {roots.map((reply) => (
           <ReplyItem key={reply.id} reply={reply} replies={unresolvedIds.has(reply.id) ? [reply] : replies.filter(item => !unresolvedIds.has(item.id))} newReplyId={newReplyId}
+            linkedReplyId={linkedReplyId} replyLinkKey={linkedReplyId ? location.key : undefined}
             editDrafts={replyEdits} onBeginEdit={item => setReplyEdits(current => ({ ...current, [item.id]: { original: item.content, text: item.content } }))} onChangeEdit={(id, text) => setReplyEdits(current => ({ ...current, [id]: { ...current[id], text } }))} onCancelEdit={id => { if (replyEdits[id].text !== replyEdits[id].original) setConfirmCancelReply(id); else finishReplyEdit(id) }} onFinishEdit={finishReplyEdit} onReply={handleReply} onEdit={handleEditComment} onDelete={(comment, focus) => { setDeleteError(''); setDeleteTarget({ reply: comment, focus }) }} onReport={(comment, focus) => setReportTarget({ commentId: comment.id, focus })} currentUserId={user?.id} dislikedIds={dislikedComments} liked={likedComments.includes(reply.id)} likeReady={commentLikeReady} onLike={handleCommentLike} replyTarget={composerOpen ? replyTarget : null} renderComposer={renderComposer} />
         ))}
         </div>

@@ -1,0 +1,60 @@
+import { useForumChannels } from '../context/forumChannelsContext.js'
+import { channelForGame } from '../utils/channelPresentation.js'
+import { sameGame } from '../utils/profile.js'
+import ChannelLogo from './ChannelLogo.jsx'
+import ChatAvatar from './chat/ChatAvatar.jsx'
+
+function gameProfiles(person) {
+  if (person.gamingProfiles) return person.gamingProfiles
+  const games = person.profileGames?.length ? person.profileGames : [person.game].filter(Boolean)
+  return games.map(game => sameGame(game, person.game)
+    ? { game, preferredRoles: person.preferredRoles, experienceLevel: person.experienceLevel }
+    : { game })
+}
+
+export default function PlayerProfileLayout({
+  person, online, relationship, contact, tools, headerFeedback, loading, children,
+}) {
+  const channels = useForumChannels()?.channels ?? []
+  const games = gameProfiles(person)
+
+  return (
+    <section className="selected-friend-profile">
+      <header className="friend-identity">
+        <ChatAvatar name={person.name} userId={person.id} profilePictureVersion={person.profilePictureVersion} online={online} size="profile" />
+        <div className="friend-identity-name">
+          <h3>{person.name}</h3>
+          {person.username && <p>@{person.username}</p>}
+          {relationship && <span className="friend-identity-relationship">{relationship}</span>}
+        </div>
+        {contact && <div className="connection-actions friend-contact">{contact}</div>}
+        {tools}
+        {headerFeedback}
+      </header>
+      <section>
+        <h3>Bio</h3>
+        <p>{person.bio || (person.bio == null && loading ? 'Loading bio...' : 'No bio yet.')}</p>
+      </section>
+      <section>
+        <h3>Game Profile</h3>
+        {games.length ? (
+          <ul className="friend-game-grid">
+            {games.map(profile => (
+              <li key={profile.game}>
+                <h4 className="friend-game-name">
+                  <span aria-hidden="true"><ChannelLogo channel={channelForGame(channels, profile.game)} game={profile.game} small /></span>
+                  {profile.game}
+                </h4>
+                <dl className="friend-game-facts">
+                  {profile.preferredRoles?.length > 0 && <div><dt>Preferred roles</dt><dd>{profile.preferredRoles.join(', ')}</dd></div>}
+                  {profile.experienceLevel && <div><dt>Experience</dt><dd>{profile.experienceLevel}</dd></div>}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        ) : <p>{!person.gamingProfiles && loading ? 'Loading game profiles...' : 'No game profiles yet.'}</p>}
+      </section>
+      {children}
+    </section>
+  )
+}

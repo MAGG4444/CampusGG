@@ -148,7 +148,7 @@
 /* Connection workspace */
 :is(.chat-page, .connection-sidebar) * { scrollbar-width: none; -ms-overflow-style: none; }
 :is(.chat-page, .connection-sidebar) *::-webkit-scrollbar { display: none; width: 0; height: 0; }
-.chat-page { container-type: inline-size; }
+.chat-page { container: friends-workspace / inline-size; }
 .connection-workspace { --connection-left: clamp(260px, 30cqw, 440px); grid-template-columns: var(--connection-left) minmax(0, 1fr) minmax(0, 0fr); border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; transition: grid-template-columns 280ms ease; }
 .connection-workspace .chat-sidebar { background: transparent; }
 .connection-workspace .active-chat-panel { background: transparent; }
@@ -171,6 +171,13 @@
 .find-friends { container-type: inline-size; min-height: 0; height: 100%; display: flex; flex-direction: column; }
 .find-friends-header { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
 .find-friends-header h2 { flex: 1; margin: 0; font-family: var(--font-display); font-size: 1.2rem; }
+.friend-profile-discovery.connection-icon-button { display: none; }
+@media (max-width: 700px) {
+  .friend-profile-discovery.connection-icon-button { display: grid; }
+}
+@container friends-workspace (max-width: 700px) {
+  .friend-profile-discovery.connection-icon-button { display: grid; }
+}
 .find-friends-tools { display: flex; gap: 8px; }
 .find-friends-body { min-height: 0; flex: 1; overflow-y: auto; padding: 20px clamp(16px, 3vw, 32px); }
 .find-friends-body section { margin: 24px 0; }
@@ -210,10 +217,6 @@
 @container (max-width: 420px) { .find-friends-body .find-player-grid { grid-template-columns: minmax(0, 1fr); } }
 .find-friends-section-heading { display: flex; justify-content: space-between; gap: 12px; }
 .find-friends-section-heading button, .connection-back-link { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--gold-bright); font: inherit; cursor: pointer; }
-.find-friends-profile .connection-back-link { display: flex; margin-bottom: 24px; }
-.find-friends-profile dl { display: grid; gap: 12px; }
-.find-friends-profile dt { color: var(--muted); font-size: .8rem; }
-.find-friends-profile dd { margin: 4px 0 0; }
 .connection-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
 .connection-actions button { min-height: 44px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-soft); color: var(--gold-bright); font: inherit; font-weight: 700; }
 .connection-actions button:disabled { color: var(--muted); cursor: default; }
@@ -256,6 +259,7 @@
 .selected-friend-profile { min-height: 100%; display: flex; flex-direction: column; gap: 20px; overflow-wrap: anywhere; }
 .friend-identity { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: start; gap: 8px 12px; }
 .friend-identity-name { align-self: center; min-width: 0; overflow-wrap: anywhere; }
+.friend-identity-relationship { color: var(--muted); font-size: .78rem; }
 .profile-feedback-error { grid-column: 1 / -1; text-align: right; }
 .connection-sidebar-header .connection-icon-button { margin-left: auto; }
 .selected-friend-profile h3, .selected-friend-profile p { margin: 0 0 6px; }
@@ -280,6 +284,8 @@
 .friend-game-facts div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; }
 .friend-game-facts dt { color: var(--muted); font-size: .78rem; }
 .friend-game-facts dd { margin: 0; color: var(--text-soft); font-size: .875rem; }
+.player-match-reasons { display: flex; flex-wrap: wrap; gap: 8px; }
+.player-match-reasons li { padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--text-soft); font-size: .82rem; }
 .selected-friend-profile footer.connection-actions { justify-content: flex-end; margin: auto 0 8px; padding-top: 16px; border-top: 1px solid var(--border); }
 .friend-contact { align-self: center; margin: 0; }
 .friend-contact .friend-message { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
@@ -287,7 +293,7 @@
   .friend-identity { grid-template-columns: auto minmax(0, 1fr) auto; }
   .friend-identity .profile-tools { grid-column: 3; grid-row: 1; }
   .friend-contact { grid-column: 1 / -1; grid-row: 2; }
-  .friend-contact .friend-message { width: 100%; }
+  .friend-contact :is(.friend-message, .add-friend) { width: 100%; }
 }
 .connection-actions .friend-message { background: var(--gold-bright); color: #191710; }
 .selected-friend-profile button svg { vertical-align: middle; }
@@ -301,7 +307,6 @@
 .profile-tools button:enabled:hover,
 .profile-tools button[aria-pressed="true"] { color: var(--gold-bright); }
 .connection-actions button.remove-friend { color: var(--danger); border-color: var(--danger-deep); background: color-mix(in srgb, var(--danger) 9%, transparent); }
-.request-count { position: absolute; top: -4px; right: -4px; min-width: 18px; padding: 0 4px; border-radius: 999px; background: var(--gold-bright); color: #191710; text-align: center; font-size: .72rem; line-height: 18px; font-weight: 700; pointer-events: none; }
 .find-friends-section-heading .connection-icon-button { justify-content: center; }
 .profile-tools button:focus-visible, .discovery-link:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
 .connection-chat .active-chat-identity { padding-top: 4px; }

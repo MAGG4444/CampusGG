@@ -1,0 +1,123 @@
+.notification-inbox-trigger.nav-link {
+  width: 44px;
+  flex: 0 0 44px;
+  padding: 0;
+  background: transparent;
+}
+.notification-inbox-trigger.nav-link:is(:hover, :has(+ .notification-inbox:popover-open)) {
+  background: var(--surface-soft);
+  color: var(--gold-bright);
+}
+.notification-inbox-trigger[data-unread='true'] > svg { color: var(--gold-bright); }
+.notification-inbox-badge {
+  position: absolute;
+  inset: -3px -3px auto auto;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--surface-strong);
+  border-radius: var(--radius-pill);
+  background: var(--gold);
+  color: var(--ink);
+  font-size: .65rem;
+  line-height: 1;
+}
+.notification-inbox {
+  --inbox-width: min(380px, calc(100% - 24px));
+  position: fixed;
+  inset: var(--inbox-top, 64px) auto auto clamp(12px, var(--inbox-anchor, 12px), calc(100% - var(--inbox-width) - 12px));
+  width: var(--inbox-width);
+  max-height: min(580px, calc(100dvh - var(--inbox-top, 64px) - 12px));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-strong);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+}
+.notification-inbox:popover-open { display: flex; flex-direction: column; }
+.notification-inbox-feedback, .notification-inbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.notification-inbox-header { padding: 10px 12px 4px; }
+.notification-inbox-header h2 { margin: 0; font: 750 1.1rem/1.25 var(--font-display); }
+.notification-inbox-action, .notification-inbox-categories button {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: .83rem;
+  font-weight: 750;
+}
+.notification-inbox-action:hover:not(:disabled) { background: var(--surface-soft); }
+.notification-inbox-action:disabled { opacity: .55; }
+.notification-inbox-categories {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px 8px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.notification-inbox-categories button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--muted);
+}
+.notification-inbox-categories button[aria-pressed='true'],
+.notification-inbox-categories button:hover {
+  background: color-mix(in srgb, var(--gold) 13%, var(--surface-strong));
+  color: var(--gold-bright);
+}
+.notification-inbox-tab-count { font-size: .72rem; }
+.notification-inbox-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.notification-inbox-list { margin: 0; padding: 0; list-style: none; }
+.notification-inbox-item {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+}
+.notification-inbox-item[data-unread='true'] { background: color-mix(in srgb, var(--gold) 8%, transparent); }
+.notification-inbox-item:hover { background: var(--surface-soft); }
+.notification-inbox :focus-visible,
+.notification-inbox-trigger:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+.notification-inbox-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--gold-bright);
+  background: var(--surface);
+}
+.notification-inbox-copy { display: grid; gap: 3px; font-size: .88rem; overflow-wrap: anywhere; }
+.notification-inbox-post { color: var(--text-soft); }
+.notification-inbox-preview, .notification-inbox-copy time { color: var(--muted); font-size: .76rem; }
+.notification-inbox-unread { width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: var(--gold-bright); }
+.notification-inbox-empty { display: flex; align-items: center; gap: 8px; margin: 0; padding: 20px 12px; color: var(--muted); }
+.notification-inbox-feedback { padding: 10px 12px; color: var(--danger); }
+.notification-inbox-feedback p { margin: 0; }
+.notification-inbox-more { display: block; margin: 4px auto; }
+
+@media (max-width: 500px) {
+  .notification-inbox { inset-inline-start: 12px; }
+}

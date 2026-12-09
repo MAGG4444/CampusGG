@@ -26,6 +26,7 @@ import { ReplaceItTakesTwoChannel1792368018000 } from './migrations/replace-it-t
 import { AddCommentDislikes1792368021000 } from './migrations/add-comment-dislikes';
 import { AddPostDislikes1792368020000 } from './migrations/add-post-dislikes';
 import { RenameDotaChannel1792368019000 } from './migrations/rename-dota-channel';
+import { AddForumNotifications1792368022000 } from './migrations/add-forum-notifications';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
 
@@ -59,6 +60,7 @@ export default new DataSource({
     RenameDotaChannel1792368019000,
     AddPostDislikes1792368020000,
     AddCommentDislikes1792368021000,
+    AddForumNotifications1792368022000,
   ],
   migrationsTransactionMode: 'all',
 });

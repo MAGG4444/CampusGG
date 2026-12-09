@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ChatContext } from './chatContext.js'
 import { useAuth } from './useAuth.js'
 import { getHistory, listConversations, postMessage, readMessages } from '../api/directMessages.js'
 import { subscribeDirectMessages } from '../api/directMessageSocket.js'
+import { getForumNotification, markForumNotificationRead } from '../api/forumNotifications.js'
+import { useNotifications } from '../components/notifications/useNotifications.js'
+import { forumActivityToast } from '../utils/forumNotificationPresentation.js'
 import { useFriendPresence } from '../utils/useFriendPresence.js'
+import { useConnectionLists } from '../utils/useConnections.js'
 
 const POLL_MS = 4000
 function mergeMessages(previous, current) {
@@ -12,12 +17,16 @@ function mergeMessages(previous, current) {
   return [...unique.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
 }
 function SessionChat({ children, token, userId, onOpenSidebar }) {
+  const navigate = useNavigate()
   const presence = useFriendPresence(token)
+  const { addNotification, dismissNotification } = useNotifications()
   const [chatConversations, setConversations] = useState([])
   const [selectedConversationId, setSelectedId] = useState(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [friendshipRevision, setFriendshipRevision] = useState(0)
+  const connections = useConnectionLists(token, friendshipRevision)
   const [feedbackRevision, setFeedbackRevision] = useState(0)
+  const [forumInboxRevision, setForumInboxRevision] = useState(0)
   const [newFriend, setNewFriend] = useState(null)
   const [history, setHistory] = useState({ id: null, items: [], nextBefore: null, loaded: false })
   const [drafts, setDrafts] = useState({})
@@ -40,6 +49,33 @@ function SessionChat({ children, token, userId, onOpenSidebar }) {
   const refresh = useCallback(() => setRevision(value => value + 1), [])
   useEffect(() => {
     if (!token) return undefined
+    const controller = new AbortController()
+    const seenActivities = new Set()
+    const shownToasts = new Set()
+    function handleForumNotifications(ids) {
+      setForumInboxRevision(value => value + 1)
+      for (const id of ids) {
+        if (seenActivities.has(id)) continue
+        seenActivities.add(id)
+        void getForumNotification(token, id, controller.signal).then(item => {
+          if (controller.signal.aborted) return
+          const toast = forumActivityToast(item)
+          if (!toast) return
+          const { target, ...notification } = toast
+          shownToasts.add(addNotification({
+            ...notification,
+            onOpen() {
+              void navigate(target)
+              void markForumNotificationRead(token, item.id).then(() => {
+                if (!controller.signal.aborted) setForumInboxRevision(value => value + 1)
+              }).catch(() => {})
+            },
+          }))
+        }).catch(() => {
+          // The inbox can still show the notification if the toast request fails.
+        })
+      }
+    }
     // Push notifications accelerate REST refreshes. Existing polling remains
     // active when the socket is disconnected or the proxy is unavailable.
     try {
@@ -48,12 +84,18 @@ function SessionChat({ children, token, userId, onOpenSidebar }) {
         clearTimeout(typingExpiry.current)
         setTypingPeer(event.typing ? event.sender : null)
         if (event.typing) typingExpiry.current = setTimeout(() => setTypingPeer(null), 3000)
-      })
+      }, handleForumNotifications)
       typingSocket.current = stop
-      return () => { clearTimeout(typingExpiry.current); typingSocket.current = null; stop() }
+      return () => {
+        controller.abort()
+        for (const id of shownToasts) dismissNotification(id)
+        clearTimeout(typingExpiry.current)
+        typingSocket.current = null
+        stop()
+      }
     }
     catch { return undefined }
-  }, [token, refresh])
+  }, [token, refresh, addNotification, dismissNotification, navigate])
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
 
   useEffect(() => {
@@ -190,7 +232,7 @@ function SessionChat({ children, token, userId, onOpenSidebar }) {
   const summary = chatConversations.find(item => item.id === selectedConversationId) || (newFriend?.id === selectedConversationId ? newFriend : null)
   const items = history.id === selectedConversationId ? history.items : []
   const selectedConversation = summary && { ...summary, typing: typingPeer === summary.id, historyLoaded: history.loaded, online: presence.get(summary.id), messages: items, unreadMessageIds: items.filter(item => item.recipientId === userId && !item.readAt).map(item => item.id) }
-  return <ChatContext.Provider value={{ friendshipRevision, friendRemoved, feedbackRevision, refreshFeedback: () => setFeedbackRevision(value => value + 1), detailsOpen, setDetailsOpen, chatConversations: chatConversations.map(item => ({ ...item, online: presence.get(item.id) })), presence, selectedConversationId, selectedConversation, messageDraft, setMessageDraft, selectConversation, openConversation, sendMessage, markRead, userId, error, historyError, sending, loadingOlder, loadOlder, hasOlder: history.id === selectedConversationId && Boolean(history.nextBefore), refresh }}>{children}</ChatContext.Provider>
+  return <ChatContext.Provider value={{ connections, friendshipRevision, friendRemoved, feedbackRevision, forumInboxRevision, refreshFeedback: () => setFeedbackRevision(value => value + 1), detailsOpen, setDetailsOpen, chatConversations: chatConversations.map(item => ({ ...item, online: presence.get(item.id) })), presence, selectedConversationId, selectedConversation, messageDraft, setMessageDraft, selectConversation, openConversation, sendMessage, markRead, userId, error, historyError, sending, loadingOlder, loadOlder, hasOlder: history.id === selectedConversationId && Boolean(history.nextBefore), refresh }}>{children}</ChatContext.Provider>
 }
 export default function ChatProvider({ children, onOpenSidebar }) {
   const { token, isAuthenticated, user } = useAuth()

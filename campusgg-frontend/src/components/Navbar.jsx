@@ -10,8 +10,11 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useAuth } from '../context/useAuth.js'
+import { useChat } from '../context/chatContext.js'
 import { useForumChannels } from '../context/forumChannelsContext.js'
 import ChannelLogo from './ChannelLogo.jsx'
+import ForumNotificationInbox from './ForumNotificationInbox.jsx'
+import FriendRequestBadge from './FriendRequestBadge.jsx'
 import './Navbar.css'
 
 const PENDING_EMAIL_KEY = 'campusgg-pending-email'
@@ -43,12 +46,16 @@ function Navbar({ headerRef }) {
     scramble()
     return () => cancelAnimationFrame(frame.current)
   }, [scramble])
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, token } = useAuth()
+  const { connections } = useChat() ?? {}
   const { channels, error, retry } = useForumChannels()
   const [forumOpen, setForumOpen] = useState(false)
   // useLocation causes this component to re-render when the page changes,
   // including right after signup stores the pending verification email.
-  useLocation()
+  const { pathname } = useLocation()
+  const incomingCount = isAuthenticated && !/^\/chat\/?$/.test(pathname)
+    ? connections?.incoming.length ?? 0
+    : 0
 
   const hasPendingVerification =
     !isAuthenticated && Boolean(sessionStorage.getItem(PENDING_EMAIL_KEY))
@@ -76,6 +83,7 @@ function Navbar({ headerRef }) {
             <i key={i} className="brand-letter" data-final={i >= 6}>{letter}<b>{word[i]}</b></i>)}</span>
         </Link>
         <nav className="nav" aria-label="Primary navigation">
+          {isAuthenticated && token && <ForumNotificationInbox key={token} token={token} />}
           {visibleItems.map((item) => {
             const Icon = item.icon
             if (item.to === '/forum') return (
@@ -89,6 +97,9 @@ function Navbar({ headerRef }) {
             return (
               <NavLink
                 key={item.to}
+                aria-label={item.to === '/chat' && incomingCount
+                  ? `Friends, ${incomingCount} pending friend ${incomingCount === 1 ? 'request' : 'requests'}`
+                  : undefined}
                 className={({ isActive }) =>
                   [
                     'nav-link',
@@ -100,7 +111,10 @@ function Navbar({ headerRef }) {
                 }
                 to={item.to}
               >
-                <Icon size={17} strokeWidth={2} aria-hidden="true" />
+                {item.to === '/chat' ? <span className="friends-nav-icon" aria-hidden="true">
+                  <Icon size={17} strokeWidth={2} />
+                  <FriendRequestBadge count={incomingCount} />
+                </span> : <Icon size={17} strokeWidth={2} aria-hidden="true" />}
                 {item.label}
               </NavLink>
             )

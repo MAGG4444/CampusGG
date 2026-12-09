@@ -7,6 +7,7 @@ const { Test } = require('@nestjs/testing');
 const { getRepositoryToken } = require('@nestjs/typeorm');
 const { JwtModule, JwtService } = require('@nestjs/jwt');
 const { ValidationPipe } = require('@nestjs/common');
+const { io } = require('socket.io-client');
 const load = (path, name) => require(`../dist/${path}`)[name];
 const User = load('users/user.entity', 'User');
 const Post = load('forum/forum-post.entity', 'ForumPost');
@@ -15,6 +16,12 @@ const Comment = load('forum/forum-comment.entity', 'ForumComment');
 const Channel = load('forum/forum-channel.entity', 'ForumChannel');
 const Follow = load('forum/forum-channel-follow.entity', 'ForumChannelFollow');
 const PostFollow = load('forum/forum-post-follow.entity', 'ForumPostFollow');
+const Notification = load('forum/forum-notification.entity', 'ForumNotification');
+const NotificationEvents = load('direct-messages/direct-message-events', 'DirectMessageEvents');
+const DirectMessagesGateway = load('direct-messages/direct-messages.gateway', 'DirectMessagesGateway');
+const PresenceService = load('presence/presence.service', 'PresenceService');
+const ForumNotificationsService = load('forum/forum-notifications.service', 'ForumNotificationsService');
+const ForumNotificationsController = load('forum/forum-notifications.controller', 'ForumNotificationsController');
 const PostFollowMigration = load('database/migrations/add-forum-post-follows', 'AddForumPostFollows1792368009000');
 const FollowMigration = load('database/migrations/add-forum-channel-follows', 'AddForumChannelFollows1792368007000');
 const Migration = load('database/migrations/add-forum-channels', 'AddForumChannels1792368006000');
@@ -23,7 +30,7 @@ const RankIndexes = load('database/migrations/add-forum-ranking-indexes', 'AddFo
 test('persistent channels filter historical posts and paginate deterministically', async t => {
   assert.ok(process.env.DATABASE_URL, 'DATABASE_URL is required');
   const schema = `test_channels_${randomUUID().replaceAll('-', '')}`;
-  const entities = [User, Post, Like, Comment, Channel, Follow, PostFollow];
+  const entities = [User, Post, Like, Comment, Channel, Follow, PostFollow, Notification];
   const db = new DataSource({ type: 'postgres', url: process.env.DATABASE_URL, schema, entities, synchronize: false });
   await db.initialize();
   let app;
@@ -67,8 +74,11 @@ test('persistent channels filter historical posts and paginate deterministically
   await runner.release();
   const module = await Test.createTestingModule({
     imports: [JwtModule.register({ secret: 'integration-test-secret' })],
-    controllers: [load('forum/forum-like-status.controller', 'ForumLikeStatusController'), load('forum/forum.controller', 'ForumController'), load('forum/forum-channels.controller', 'ForumChannelsController'), load('forum/forum-follows.controller', 'ForumFollowsController'), load('forum/forum-ranking.controller', 'ForumRankingController'), load('forum/forum-post-follows.controller', 'ForumPostFollowsController')],
-    providers: [load('forum/forum.service', 'ForumService'), load('forum/forum-channels.service', 'ForumChannelsService'), load('forum/forum-follows.service', 'ForumFollowsService'), load('forum/forum-ranking.service', 'ForumRankingService'), load('forum/forum-post-follows.service', 'ForumPostFollowsService'), ...entities.map(entity => ({ provide: getRepositoryToken(entity), useValue: db.getRepository(entity) }))],
+    controllers: [load('forum/forum-like-status.controller', 'ForumLikeStatusController'), load('forum/forum.controller', 'ForumController'), load('forum/forum-channels.controller', 'ForumChannelsController'), load('forum/forum-follows.controller', 'ForumFollowsController'), load('forum/forum-ranking.controller', 'ForumRankingController'), load('forum/forum-post-follows.controller', 'ForumPostFollowsController'), ForumNotificationsController],
+    providers: [load('forum/forum.service', 'ForumService'), load('forum/forum-channels.service', 'ForumChannelsService'), load('forum/forum-follows.service', 'ForumFollowsService'), load('forum/forum-ranking.service', 'ForumRankingService'), load('forum/forum-post-follows.service', 'ForumPostFollowsService'),
+      NotificationEvents, ForumNotificationsService, DirectMessagesGateway,
+      { provide: PresenceService, useValue: { attach() {}, detach() {} } },
+      ...entities.map(entity => ({ provide: getRepositoryToken(entity), useValue: db.getRepository(entity) }))],
   }).compile();
   app = module.createNestApplication({ logger: false });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
@@ -279,4 +289,57 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.equal(farmPost.status, 201);
   assert.equal(farmPost.body.game, 'Stardew Valley');
   assert.ok((await get('/forum/channels/stardew-valley/posts')).body.posts.some(post => post.id === farmPost.body.id));
+
+  await t.test('a new post like refreshes the author’s inbox through the private socket', async realtime => {
+    const jwt = module.get(JwtService);
+    const namespace = (await app.getUrl()) + '/direct-messages';
+    const event = 'forum-notifications:changed';
+    const sockets = [user, user2].map(profile => io(namespace, {
+      auth: { token: jwt.sign({ sub: profile.id }, { expiresIn: '1h' }) },
+      autoConnect: false, reconnection: false, forceNew: true,
+    }));
+    realtime.after(() => sockets.forEach(socket => socket.disconnect()));
+    function wait(socket, name) {
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Missing socket event: ' + name)), 2500);
+        socket.once(name, payload => { clearTimeout(timeout); resolve(payload); });
+      });
+    }
+    await Promise.all(sockets.map(socket => {
+      const ready = wait(socket, 'direct-messages:ready');
+      socket.connect();
+      return ready;
+    }));
+    const inboxPath = '/forum/notifications?category=likes';
+    const before = (await call(inboxPath)).body;
+    const senderBefore = (await call(inboxPath, 'GET', token2)).body.unreadCount;
+    assert.ok(!before.items.some(item => item.postId === farmPost.body.id));
+    let senderNotices = 0;
+    sockets[1].on(event, () => { senderNotices++; });
+    const emissions = [];
+    const stop = module.get(NotificationEvents).subscribe((users, name) => {
+      if (name === event) emissions.push(users);
+    });
+    realtime.after(stop);
+    const authorInboxUpdated = wait(sockets[0], event).then(async id => ({
+      id,
+      updated: await call(inboxPath),
+      detail: await call(`/forum/notifications/${id}`),
+    }));
+    const [, { id, updated, detail }] = await Promise.all([
+      call(`/forum/posts/${farmPost.body.id}/like`, 'POST', token2).then(response => assert.equal(response.status, 201)),
+      authorInboxUpdated,
+    ]);
+    assert.equal(updated.body.unreadCount, before.unreadCount + 1);
+    assert.equal(updated.body.items[0].postId, farmPost.body.id);
+    assert.equal(updated.body.items[0].actorName, user2.displayName);
+    assert.equal(id, updated.body.items[0].id);
+    assert.equal(detail.status, 200);
+    assert.deepEqual(detail.body, updated.body.items[0]);
+    assert.equal((await call(`/forum/notifications/${id}`, 'GET', token2)).status, 404);
+    assert.equal((await call(`/forum/posts/${farmPost.body.id}/like`, 'POST', token2)).status, 201);
+    assert.deepEqual(emissions, [[user.id]]);
+    assert.equal(senderNotices, 0);
+    assert.equal((await call(inboxPath, 'GET', token2)).body.unreadCount, senderBefore);
+  });
 });

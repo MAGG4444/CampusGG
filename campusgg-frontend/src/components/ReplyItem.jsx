@@ -64,7 +64,7 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
     try { await action() } catch (err) { setError(err.message || 'Unable to update reply.') } finally { pending.current = false; setBusy(false) }
   }
   const context = event => { if (!reply.deletedAt && !editing && subreply && !window.getSelection()?.toString()) { event.preventDefault(); setMenu(true) } }
-  return <article style={subreply ? { '--exit-delay': exitDelay + 'ms' } : undefined} data-reveal-id={subreply ? reply.id : undefined} className={subreply ? 'subreply' : 'main-reply'} onContextMenu={context}>
+  return <article id={`reply-${reply.id}`} tabIndex={-1} style={subreply ? { '--exit-delay': exitDelay + 'ms' } : undefined} data-reveal-id={subreply ? reply.id : undefined} className={subreply ? 'subreply' : 'main-reply'} onContextMenu={context}>
     <div className="reply-meta"><span>{reply.author}{subreply && targetName && <> replied to {targetName}</>}</span>
       {!reply.deletedAt && !subreply && <button className="reply-like" type="button" aria-label={liked ? 'Unlike reply' : 'Like reply'} aria-pressed={liked} disabled={busy || !likeReady} onClick={() => perform(() => onLike(reply))}><ThumbsUp size={16} aria-hidden="true" /> {Number(reply.likeCount) || 0}</button>}
     </div>
@@ -89,9 +89,9 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
   </article>
 }
 
-function ReplyItem({ reply, replies, onReply, onEdit, onDelete, onReport, currentUserId, liked, dislikedIds = [], likeReady, onLike, replyTarget, renderComposer, newReplyId, editDrafts = {}, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }) {
+function ReplyItem({ reply, replies, onReply, onEdit, onDelete, onReport, currentUserId, liked, dislikedIds = [], likeReady, onLike, replyTarget, renderComposer, newReplyId, linkedReplyId, replyLinkKey, editDrafts = {}, onBeginEdit, onChangeEdit, onCancelEdit, onFinishEdit }) {
   const [visibleCount, setVisibleCount] = useState(0)
-  const [dismissedReplyId, setDismissedReplyId] = useState(null)
+  const [dismissed, setDismissed] = useState(null)
   const childrenRef = useBatchReveal({ replayOnRemount: true })
   const childrenId = useId()
   const threadRef = useRef(null)
@@ -108,16 +108,19 @@ function ReplyItem({ reply, replies, onReply, onEdit, onDelete, onReport, curren
     }
     return false
   }).sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || a.id.localeCompare(b.id))
-  const newReplyIndex = newReplyId && newReplyId !== dismissedReplyId ? descendants.findIndex(item => item.id === newReplyId) : -1
-  const shownCount = Math.min(descendants.length, Math.max(visibleCount, newReplyIndex + 1))
+  const requestedIndex = descendants.findLastIndex(({ id }) =>
+    (id === newReplyId && newReplyId !== dismissed?.newReplyId)
+    || (id === linkedReplyId && replyLinkKey !== dismissed?.replyLinkKey)
+  )
+  const shownCount = Math.min(descendants.length, Math.max(visibleCount, requestedIndex + 1))
   const isExpanded = shownCount > 0 && !closing
   const exitDuration = REPLY_FADE_MS + Math.max(0, shownCount - 1) * REPLY_STAGGER_MS
 
   const finishCollapse = useCallback(() => {
     setVisibleCount(0)
-    setDismissedReplyId(newReplyId)
+    setDismissed({ newReplyId, replyLinkKey })
     setClosing(false)
-  }, [newReplyId])
+  }, [newReplyId, replyLinkKey])
 
   function collapse() {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
