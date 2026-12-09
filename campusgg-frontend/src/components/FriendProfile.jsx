@@ -12,7 +12,7 @@ import ConfirmationModal from './ConfirmationModal.jsx'
 import FriendGameServices from './FriendGameServices.jsx'
 import ReportDialog from './ReportDialog.jsx'
 
-export default function FriendProfile({ id, listPerson, sidebar, onClose }) {
+export default function FriendProfile({ id, listPerson, sidebar, onClose, findFriendsAction }) {
   const { token } = useAuth()
   const channels = useForumChannels()?.channels ?? []
   const { presence, openConversation, friendRemoved, feedbackRevision, refreshFeedback, friendshipRevision } = useChat()
@@ -79,6 +79,7 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose }) {
     {!sidebar && <header className="find-friends-header">
       <button type="button" className="chat-mobile-back" aria-label="Return to friends" onClick={onClose}><ArrowLeft size={18} /></button>
       <h2>Friend Profile</h2>
+      {findFriendsAction}
     </header>}
     <div className="find-friends-body">
       {error && (dialog !== 'remove' || !person) && <p role="alert">{error}</p>}

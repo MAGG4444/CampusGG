@@ -14,6 +14,7 @@ import { ForumComment } from './forum-comment.entity';
 import { ForumCommentLike } from './forum-comment-like.entity';
 import { CreateForumCommentDto } from './dto/create-forum-comment.dto';
 import { UpdateForumCommentDto } from './dto/update-forum-comment.dto';
+import { ForumNotificationsService } from './forum-notifications.service';
 
 @Injectable()
 export class ForumCommentsService {
@@ -28,11 +29,14 @@ export class ForumCommentsService {
     private readonly users: Repository<User>,
     @InjectRepository(ForumCommentLike)
     private readonly likes: Repository<ForumCommentLike>,
+    private readonly notifications: ForumNotificationsService,
   ) {}
 
   async create(postId: string, dto: CreateForumCommentDto, userId: string) {
-    const post = await this.posts.findOneBy({
-      id: postId,
+    const post = await this.posts.findOne({
+      where: { id: postId },
+      relations: { author: true },
+      select: { id: true, author: { id: true } },
     });
 
     if (!post) {
@@ -48,19 +52,23 @@ export class ForumCommentsService {
       throw new ForbiddenException('A verified account is required');
     }
 
-    return this.comments.manager.transaction(async (manager) => {
+    return this.notifications.withActivity(this.comments.manager, async (manager, record) => {
       const comments = manager.getRepository(ForumComment);
+      let recipientId: string | undefined = post.author.id;
       if (dto.parentReplyId) {
         const parent = await comments
           .createQueryBuilder('comment')
+          .leftJoin('comment.author', 'author')
+          .addSelect('author.id')
           .where('comment.id = :id AND comment.post_id = :postId', {
             id: dto.parentReplyId,
             postId,
           })
-          .setLock('pessimistic_write')
+          .setLock('pessimistic_write', undefined, ['comment'])
           .getOne();
         if (!parent || parent.deletedAt)
           throw new NotFoundException('Parent comment not found');
+        recipientId = parent.author?.id;
       }
       const comment = comments.create({
         content: dto.content.trim(),
@@ -70,6 +78,13 @@ export class ForumCommentsService {
       });
 
       const saved = await comments.save(comment);
+      await record({
+        recipientId,
+        actorId: userId,
+        postId,
+        commentId: saved.id,
+        kind: dto.parentReplyId ? 'reply_reply' : 'post_reply',
+      });
 
       return {
         id: saved.id,
@@ -294,16 +309,18 @@ export class ForumCommentsService {
     selected: boolean,
     isDislike = false,
   ) {
-    return this.comments.manager.transaction(async (manager) => {
+    return this.notifications.withActivity(this.comments.manager, async (manager, record) => {
       const likes = manager.getRepository(ForumCommentLike);
       const comment = await manager
         .getRepository(ForumComment)
         .createQueryBuilder('comment')
+        .leftJoin('comment.author', 'author')
+        .addSelect('author.id')
         .where('comment.id = :commentId AND comment.post_id = :postId', {
           commentId,
           postId,
         })
-        .setLock('pessimistic_write')
+        .setLock('pessimistic_write', undefined, ['comment'])
         .getOne();
       if (!comment || comment.deletedAt)
         throw new NotFoundException('Forum comment not found');
@@ -317,6 +334,15 @@ export class ForumCommentsService {
           .values({ ...voter, isDislike })
           .orUpdate(['is_dislike'], ['comment_id', 'user_id'])
           .execute();
+        if (!isDislike) {
+          await record({
+            recipientId: comment.author?.id,
+            actorId: userId,
+            postId,
+            commentId,
+            kind: 'reply_like',
+          });
+        }
       } else {
         await likes.delete({ ...voter, isDislike });
       }

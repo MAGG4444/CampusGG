@@ -152,3 +152,8 @@
     transition-delay: var(--exit-delay);
   }
 }
+.post-detail-wrapper :is(.main-reply, .subreply):target {
+  scroll-margin-top: calc(var(--connection-sidebar-top, 0px) + var(--reply-toolbar-height, 0px) + 12px);
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 3px;
+}

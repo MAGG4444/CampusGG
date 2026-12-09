@@ -10,6 +10,7 @@ const defaultIcons = {
 
 function NotificationToast({ notification, onDismiss }) {
   const [isExiting, setIsExiting] = useState(false)
+  const [hasFocus, setHasFocus] = useState(false)
   const exitTimerRef = useRef(null)
   const Icon = notification.icon || defaultIcons[notification.type] || Info
 
@@ -21,11 +22,11 @@ function NotificationToast({ notification, onDismiss }) {
   }, [isExiting, notification.id, onDismiss])
 
   useEffect(() => {
-    if (!notification.duration || isExiting) return undefined
+    if (!notification.duration || isExiting || hasFocus) return undefined
 
     const autoDismissTimer = window.setTimeout(beginDismiss, notification.duration)
     return () => window.clearTimeout(autoDismissTimer)
-  }, [beginDismiss, isExiting, notification.duration])
+  }, [beginDismiss, hasFocus, isExiting, notification.duration])
 
   useEffect(
     () => () => {
@@ -36,16 +37,25 @@ function NotificationToast({ notification, onDismiss }) {
 
   return (
     <section
-      className={`notification-toast notification-toast-${notification.type} ${isExiting ? 'notification-toast-exiting' : ''}`}
+      className={`notification-toast notification-toast-${notification.type} ${notification.onOpen ? 'notification-toast-actionable' : ''} ${isExiting ? 'notification-toast-exiting' : ''}`}
       role={notification.type === 'error' ? 'alert' : 'status'}
       aria-atomic="true"
+      onFocus={() => setHasFocus(true)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false) }}
     >
       <span className="notification-icon" aria-hidden="true">
         <Icon size={20} strokeWidth={2.1} />
       </span>
       <div className="notification-copy">
         <span className="notification-type">{notification.type}</span>
-        <h2>{notification.title}</h2>
+        <h2>
+          {notification.onOpen ? (
+            <button className="notification-open" type="button" disabled={isExiting} onClick={() => {
+              notification.onOpen()
+              beginDismiss()
+            }}>{notification.title}</button>
+          ) : notification.title}
+        </h2>
         {notification.message ? <p>{notification.message}</p> : null}
       </div>
       <button

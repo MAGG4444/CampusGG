@@ -115,6 +115,9 @@
   content: "";
 }
 
+.friends-nav-icon { position: relative; display: inline-grid; place-items: center; }
+.friends-nav-icon .request-count { top: -9px; right: -7px; min-width: 16px; padding-inline: 3px; font-size: .64rem; line-height: 16px; }
+
 .login-button {
   margin-left: 6px;
   border-color: var(--border-strong);

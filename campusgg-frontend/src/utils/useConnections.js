@@ -4,17 +4,15 @@ import { changeConnection, getConnections, searchPlayers } from '../api/connecti
 
 const empty = { friends: [], incoming: [], outgoing: [] }
 
-export function useConnections(token, enabled, query, friendshipRevision) {
+export function useConnectionLists(token, friendshipRevision) {
   const [lists, setLists] = useState({ status: 'idle', ...empty })
-  const [search, setSearch] = useState({ status: 'idle', items: [], query: '' })
   const [revision, setRevision] = useState(0)
   const sendingRequests = useRef(new Set())
-  const [listRevision, setListRevision] = useState(0)
   const listGeneration = useRef(0)
   const refresh = useCallback(() => setRevision(value => value + 1), [])
 
   useEffect(() => {
-    if (!enabled || !token) return undefined
+    if (!token) return undefined
     const controller = new AbortController()
     const generation = listGeneration.current
     const current = () => !controller.signal.aborted && generation === listGeneration.current
@@ -22,24 +20,12 @@ export function useConnections(token, enabled, query, friendshipRevision) {
       .then(data => { if (current()) setLists({ status: 'ready', ...data }) })
       .catch(() => { if (current()) setLists(previous => ({ ...previous, status: 'error' })) })
     return () => controller.abort()
-  }, [enabled, token, revision, listRevision, friendshipRevision])
+  }, [token, revision, friendshipRevision])
 
   useEffect(() => {
-    if (!enabled || !token || typeof window === 'undefined') return undefined
+    if (!token) return undefined
     return onPageReturn(refresh)
-  }, [enabled, token, refresh])
-
-  const trimmed = query.trim()
-  useEffect(() => {
-    if (!enabled || !token || trimmed.length < 2 || trimmed.length > 100) return undefined
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      searchPlayers(token, trimmed, { signal: controller.signal })
-        .then(items => { if (!controller.signal.aborted) setSearch({ status: 'ready', items, query: trimmed }) })
-        .catch(() => { if (!controller.signal.aborted) setSearch({ status: 'error', items: [], query: trimmed }) })
-    }, 250)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [enabled, token, trimmed, revision])
+  }, [token, refresh])
 
   async function requestFriend(person) {
     if (!token || lists.status !== 'ready' || sendingRequests.current.has(person.id)) return false
@@ -60,7 +46,7 @@ export function useConnections(token, enabled, query, friendshipRevision) {
     // Ignore reads started before this mutation was confirmed.
     listGeneration.current++
     setLists(update)
-    setListRevision(value => value + 1)
+    refresh()
   }
 
   async function acceptRequest(person) {
@@ -83,9 +69,31 @@ export function useConnections(token, enabled, query, friendshipRevision) {
     }))
   }
 
-  const activeSearch = trimmed.length < 2 || trimmed.length > 100 ? { status: 'idle', items: [] } : search.query === trimmed ? search : { status: 'loading', items: [] }
-  return { ...lists, search: activeSearch, requestFriend, acceptRequest, refresh,
+  return { ...lists, requestFriend, acceptRequest, refresh,
     cancelRequest: person => removeRequest(person, 'cancel', 'outgoing'),
     declineRequest: person => removeRequest(person, 'decline', 'incoming'),
   }
+}
+
+export function useConnectionSearch(token, query) {
+  const [search, setSearch] = useState({ status: 'idle', items: [], query: '' })
+  const [revision, setRevision] = useState(0)
+  const refresh = useCallback(() => setRevision(value => value + 1), [])
+  const trimmed = query.trim()
+  const enabled = Boolean(token) && trimmed.length >= 2 && trimmed.length <= 100
+
+  useEffect(() => {
+    if (!enabled) return undefined
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      searchPlayers(token, trimmed, { signal: controller.signal })
+        .then(items => { if (!controller.signal.aborted) setSearch({ status: 'ready', items, query: trimmed }) })
+        .catch(() => { if (!controller.signal.aborted) setSearch({ status: 'error', items: [], query: trimmed }) })
+    }, 250)
+    const stop = onPageReturn(refresh)
+    return () => { clearTimeout(timer); controller.abort(); stop?.() }
+  }, [enabled, token, trimmed, revision, refresh])
+
+  const activeSearch = !enabled ? { status: 'idle', items: [] } : search.query === trimmed ? search : { status: 'loading', items: [] }
+  return { ...activeSearch, refresh }
 }

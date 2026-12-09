@@ -16,6 +16,7 @@ const entities = [User, ForumPost, Lobby, LobbyMember,
   load('forum/forum-channel.entity', 'ForumChannel'),
   load('forum/forum-comment-like.entity', 'ForumCommentLike'),
   load('forum/forum-post-like.entity', 'ForumPostLike'),
+  load('forum/forum-notification.entity', 'ForumNotification'),
   load('forum/forum-comment.entity', 'ForumComment')];
 
 async function createFixture() {
@@ -43,6 +44,8 @@ async function createFixture() {
     const services = [
       ['forum/forum.service', 'ForumService'],
       ['forum/forum-comments.service', 'ForumCommentsService'],
+      ['forum/forum-notifications.service', 'ForumNotificationsService'],
+      ['direct-messages/direct-message-events', 'DirectMessageEvents'],
       ['lobbies/lobbies.service', 'LobbiesService'],
       ['auth/login.service', 'LoginService'],
       ['users/users.service', 'UsersService'],

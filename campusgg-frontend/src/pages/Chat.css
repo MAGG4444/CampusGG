@@ -148,7 +148,7 @@
 /* Connection workspace */
 :is(.chat-page, .connection-sidebar) * { scrollbar-width: none; -ms-overflow-style: none; }
 :is(.chat-page, .connection-sidebar) *::-webkit-scrollbar { display: none; width: 0; height: 0; }
-.chat-page { container-type: inline-size; }
+.chat-page { container: friends-workspace / inline-size; }
 .connection-workspace { --connection-left: clamp(260px, 30cqw, 440px); grid-template-columns: var(--connection-left) minmax(0, 1fr) minmax(0, 0fr); border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; transition: grid-template-columns 280ms ease; }
 .connection-workspace .chat-sidebar { background: transparent; }
 .connection-workspace .active-chat-panel { background: transparent; }
@@ -171,6 +171,13 @@
 .find-friends { container-type: inline-size; min-height: 0; height: 100%; display: flex; flex-direction: column; }
 .find-friends-header { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
 .find-friends-header h2 { flex: 1; margin: 0; font-family: var(--font-display); font-size: 1.2rem; }
+.friend-profile-discovery.connection-icon-button { display: none; }
+@media (max-width: 700px) {
+  .friend-profile-discovery.connection-icon-button { display: grid; }
+}
+@container friends-workspace (max-width: 700px) {
+  .friend-profile-discovery.connection-icon-button { display: grid; }
+}
 .find-friends-tools { display: flex; gap: 8px; }
 .find-friends-body { min-height: 0; flex: 1; overflow-y: auto; padding: 20px clamp(16px, 3vw, 32px); }
 .find-friends-body section { margin: 24px 0; }
@@ -301,7 +308,6 @@
 .profile-tools button:enabled:hover,
 .profile-tools button[aria-pressed="true"] { color: var(--gold-bright); }
 .connection-actions button.remove-friend { color: var(--danger); border-color: var(--danger-deep); background: color-mix(in srgb, var(--danger) 9%, transparent); }
-.request-count { position: absolute; top: -4px; right: -4px; min-width: 18px; padding: 0 4px; border-radius: 999px; background: var(--gold-bright); color: #191710; text-align: center; font-size: .72rem; line-height: 18px; font-weight: 700; pointer-events: none; }
 .find-friends-section-heading .connection-icon-button { justify-content: center; }
 .profile-tools button:focus-visible, .discovery-link:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
 .connection-chat .active-chat-identity { padding-top: 4px; }

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ForumPost } from './forum-post.entity';
 import { ForumPostFollow } from './forum-post-follow.entity';
+import { ForumNotificationsService } from './forum-notifications.service';
 
 @Injectable()
 export class ForumPostFollowsService {
@@ -10,20 +11,35 @@ export class ForumPostFollowsService {
     @InjectRepository(ForumPostFollow)
     private readonly follows: Repository<ForumPostFollow>,
     @InjectRepository(ForumPost) private readonly posts: Repository<ForumPost>,
+    private readonly notifications: ForumNotificationsService,
   ) {}
 
   async set(userId: string, postId: string, following: boolean) {
-    if (!(await this.posts.existsBy({ id: postId })))
-      throw new NotFoundException('Forum post not found');
-    if (following)
-      await this.follows
-        .createQueryBuilder()
-        .insert()
-        .into(ForumPostFollow)
-        .values({ userId, postId })
-        .orIgnore()
-        .execute();
-    else await this.follows.delete({ userId, postId });
+    const post = await this.posts.findOne({
+      where: { id: postId },
+      relations: { author: true },
+      select: { id: true, author: { id: true } },
+    });
+    if (!post) throw new NotFoundException('Forum post not found');
+    if (following) {
+      await this.notifications.withActivity(this.follows.manager, async (manager, record) => {
+        await manager
+          .createQueryBuilder()
+          .insert()
+          .into(ForumPostFollow)
+          .values({ userId, postId })
+          .orIgnore()
+          .execute();
+        await record({
+          recipientId: post.author.id,
+          actorId: userId,
+          postId,
+          kind: 'post_follow',
+        });
+      });
+    } else {
+      await this.follows.delete({ userId, postId });
+    }
     return { following: await this.follows.existsBy({ userId, postId }) };
   }
 

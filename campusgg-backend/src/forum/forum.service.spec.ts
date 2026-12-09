@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
 
 import { ForumService } from './forum.service';
+import { ForumNotificationsService } from './forum-notifications.service';
 import { ForumChannel } from './forum-channel.entity';
 import { ForumPost } from './forum-post.entity';
 import { ForumPostLike } from './forum-post-like.entity';
@@ -38,6 +39,7 @@ describe('ForumService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ForumService,
+        { provide: ForumNotificationsService, useValue: {} },
         { provide: getRepositoryToken(ForumChannel), useValue: {} },
         {
           provide: getRepositoryToken(ForumPost),

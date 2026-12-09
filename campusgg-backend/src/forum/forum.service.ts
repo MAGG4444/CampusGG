@@ -19,6 +19,7 @@ import { ForumComment } from './forum-comment.entity';
 import { ForumPostLike } from './forum-post-like.entity';
 import { CreateForumPostDto } from './dto/create-forum-post.dto';
 import { UpdateForumPostDto } from './dto/update-forum-post.dto';
+import { ForumNotificationsService } from './forum-notifications.service';
 
 @Injectable()
 export class ForumService {
@@ -34,6 +35,7 @@ export class ForumService {
 
     @InjectRepository(ForumChannel)
     private readonly channels: Repository<ForumChannel>,
+    private readonly notifications: ForumNotificationsService,
   ) {}
 
   async findMine(
@@ -272,8 +274,10 @@ export class ForumService {
   }
 
   async likePost(postId: string, userId: string, isDislike = false) {
-    const post = await this.posts.findOneBy({
-      id: postId,
+    const post = await this.posts.findOne({
+      where: { id: postId },
+      relations: { author: true },
+      select: { id: true, author: { id: true } },
     });
 
     if (!post) {
@@ -289,17 +293,27 @@ export class ForumService {
       throw new ForbiddenException('A verified account is required');
     }
 
-    await this.likes
-      .createQueryBuilder()
-      .insert()
-      .into(ForumPostLike)
-      .values({
-        post: { id: postId },
-        user: { id: userId },
-        isDislike,
-      })
-      .orUpdate(['is_dislike'], ['post_id', 'user_id'])
-      .execute();
+    await this.notifications.withActivity(this.likes.manager, async (manager, record) => {
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(ForumPostLike)
+        .values({
+          post: { id: postId },
+          user: { id: userId },
+          isDislike,
+        })
+        .orUpdate(['is_dislike'], ['post_id', 'user_id'])
+        .execute();
+      if (!isDislike) {
+        await record({
+          recipientId: post.author.id,
+          actorId: userId,
+          postId,
+          kind: 'post_like',
+        });
+      }
+    });
 
     return this.getLikeCount(postId);
   }

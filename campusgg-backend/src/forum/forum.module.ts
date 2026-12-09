@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AuthModule } from '../auth/auth.module';
+import { ConnectionsModule } from '../connections/connections.module';
 import { User } from '../users/user.entity';
 
 import { ForumRankingService } from './forum-ranking.service';
@@ -30,6 +31,9 @@ import { ForumLikeStatusController } from './forum-like-status.controller';
 import { ForumPostFollow } from './forum-post-follow.entity';
 import { ForumPostFollowsController } from './forum-post-follows.controller';
 import { ForumPostFollowsService } from './forum-post-follows.service';
+import { ForumNotification } from './forum-notification.entity';
+import { ForumNotificationsController } from './forum-notifications.controller';
+import { ForumNotificationsService } from './forum-notifications.service';
 
 @Module({
   imports: [
@@ -42,11 +46,14 @@ import { ForumPostFollowsService } from './forum-post-follows.service';
       ForumReport,
       ForumPostLike,
       ForumPostFollow,
+      ForumNotification,
       User,
     ]),
     AuthModule,
+    ConnectionsModule,
   ],
   controllers: [
+    ForumNotificationsController,
     ForumController,
     ForumChannelsController,
     ForumFollowsController,
@@ -63,6 +70,7 @@ import { ForumPostFollowsService } from './forum-post-follows.service';
     ForumFollowsService,
     ForumRankingService,
     ForumPostFollowsService,
+    ForumNotificationsService,
   ],
 })
 export class ForumModule {}
