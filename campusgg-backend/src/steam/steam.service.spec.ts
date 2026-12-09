@@ -77,7 +77,10 @@ describe('SteamService', () => {
   let steamApiService: { getOwnedGames: jest.Mock };
   let redisService: {
     tryGet: jest.Mock;
-    trySet: jest.Mock;
+    trySet: jest.Mock<
+      ReturnType<RedisService['trySet']>,
+      Parameters<RedisService['trySet']>
+    >;
     tryDelete: jest.Mock;
   };
   let connectionsService: { assertFriends: jest.Mock };
@@ -104,7 +107,12 @@ describe('SteamService', () => {
     steamApiService = { getOwnedGames: jest.fn() };
     redisService = {
       tryGet: jest.fn().mockResolvedValue(null),
-      trySet: jest.fn().mockResolvedValue(undefined),
+      trySet: jest
+        .fn<
+          ReturnType<RedisService['trySet']>,
+          Parameters<RedisService['trySet']>
+        >()
+        .mockResolvedValue(undefined),
       tryDelete: jest.fn().mockResolvedValue(undefined),
     };
     connectionsService = {

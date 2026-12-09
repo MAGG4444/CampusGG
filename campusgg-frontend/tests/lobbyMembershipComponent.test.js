@@ -41,6 +41,7 @@ test('server membership roles drive host, joined, transfer and stale-response ha
       .replace(/"\/node_modules\/\.vite\/deps\/react_jsx-dev-runtime\.js\?[^"]+"/g, JSON.stringify(import.meta.resolve('react/jsx-dev-runtime')))
       .replace('"/node_modules/react/index.js"', JSON.stringify(import.meta.resolve('react')))
       .replace('"/node_modules/react/jsx-dev-runtime.js"', JSON.stringify(import.meta.resolve('react/jsx-dev-runtime')))
+      .replace('"/src/api/request.js"', JSON.stringify(new URL('../src/api/request.js', import.meta.url).href))
       .replace('"/src/context/useAuth.js"', JSON.stringify(new URL('../src/context/useAuth.js', import.meta.url).href))
       .replace('"/src/context/joinedLobbiesContext.js"', JSON.stringify(new URL('../src/context/joinedLobbiesContext.js', import.meta.url).href))
     const { JoinedLobbiesProvider } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)

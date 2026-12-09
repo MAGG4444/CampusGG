@@ -1,29 +1,30 @@
-﻿import test from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Buffer } from 'node:buffer'
-import React, { act } from 'react'
-import TestRenderer from 'react-test-renderer'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
-const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 
-test('every channel uses the same gamepad placeholder without an image', async () => {
-  const old = globalThis.IS_REACT_ACT_ENVIRONMENT
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  const server = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom' })
-  let renderer
+test('channel logos use the selected local artwork for each game', async () => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom' })
   try {
-    let source = (await server.transformRequest('/src/components/ChannelLogo.jsx')).code
-    source = source.replace('"/node_modules/react/jsx-dev-runtime.js"', JSON.stringify(import.meta.resolve('react/jsx-dev-runtime')))
-      .replace('"/node_modules/lucide-react/dist/esm/lucide-react.mjs"', JSON.stringify(import.meta.resolve('lucide-react')))
-    const { default: Logo } = await import(moduleUrl(source))
-    const channels = ['counter-strike-2', 'dota', 'it-takes-two', 'league-of-legends', 'minecraft', 'overwatch-2', 'rocket-league', 'valorant']
-    for (const id of channels) {
-      await act(async () => { renderer = TestRenderer.create(React.createElement(Logo, { channel: { id }, small: true })) })
-      assert.equal(renderer.root.findAllByType('img').length, 0)
-      assert.equal(renderer.root.findByType('svg').props.width, 16)
-      assert.match(renderer.root.findByType('span').props.className, /community-logo-small/)
-      await act(async () => renderer.unmount())
-      renderer = null
+    const { default: Logo } = await server.ssrLoadModule('/src/components/ChannelLogo.jsx')
+    const icons = {
+      'counter-strike-2': 'counter-strike-2.webp',
+      dota: 'dota2-dark.png',
+      'league-of-legends': 'league-of-legends-icon.webp',
+      minecraft: 'minecraft.webp',
+      'overwatch-2': 'overwatch-2-icon-light.webp',
+      'rocket-league': 'rocket-league.webp',
+      'stardew-valley': 'stardew-valley-icon-transparent.webp',
+      valorant: 'valorant-icon.png',
     }
-  } finally { if (renderer) await act(async () => renderer.unmount()); globalThis.IS_REACT_ACT_ENVIRONMENT = old; await server.close() }
+    for (const [slug, file] of Object.entries(icons)) {
+      const markup = renderToStaticMarkup(React.createElement(Logo, { channel: { slug }, small: true }))
+      assert.ok(markup.includes(`<img src="/src/assets/game-icons/${file}" alt=""/>`))
+    }
+    const fallback = renderToStaticMarkup(React.createElement(Logo, { channel: { slug: 'unknown' } }))
+    assert.match(fallback, /<svg/)
+  } finally {
+    await server.close()
+  }
 })

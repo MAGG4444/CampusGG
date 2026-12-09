@@ -6,11 +6,12 @@ import { invalidateInactiveForumFeeds } from '../hooks/useInfiniteForumFeed.js'
 
 export default function PostFollowButton({ postId, following, onChange, className = 'forum-count-button', iconOnly = false, postTitle = '' }) {
   const { token } = useAuth()
-  return <PostFollowContent key={`${postId}:${token || ''}:${following}`} postId={postId} token={token} initial={following} onChange={onChange} className={className} iconOnly={iconOnly} postTitle={postTitle} />
+  return <PostFollowContent key={`${postId}:${token || ''}`} postId={postId} token={token} initial={following} onChange={onChange} className={className} iconOnly={iconOnly} postTitle={postTitle} />
 }
 
 function PostFollowContent({ postId, token, initial, onChange, className, iconOnly, postTitle }) {
-  const [following, setFollowing] = useState(initial)
+  const [localFollowing, setFollowing] = useState(initial)
+  const following = onChange && initial !== undefined ? initial : localFollowing
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const [error, setError] = useState('')
@@ -36,5 +37,5 @@ function PostFollowContent({ postId, token, initial, onChange, className, iconOn
     finally { pending.current = false; setBusy(false) }
   }
   const label = `${following ? 'Unfollow' : 'Follow'} post${postTitle ? `: ${postTitle}` : ''}`
-  return <><button type="button" className={className} onClick={toggle} disabled={busy || Boolean(token && following === undefined)} aria-pressed={Boolean(following)} aria-label={label} title={label}><Bookmark size={16} fill={following ? 'currentColor' : 'none'} aria-hidden="true" />{!iconOnly && (following ? ' Following' : ' Follow Post')}</button>{error && <span role="status">{error} {token && following === undefined && <button type="button" onClick={() => setRetry((v) => v + 1)}>Retry</button>}</span>}</>
+  return <><button type="button" className={className} data-follow-button="" onClick={toggle} disabled={busy || Boolean(token && following === undefined)} aria-pressed={Boolean(following)} aria-label={label} title={label}><Bookmark size={16} fill={following ? 'currentColor' : 'none'} aria-hidden="true" />{!iconOnly && (following ? ' Following' : ' Follow Post')}</button>{error && <span role="status">{error} {token && following === undefined && <button type="button" onClick={() => setRetry((v) => v + 1)}>Retry</button>}</span>}</>
 }

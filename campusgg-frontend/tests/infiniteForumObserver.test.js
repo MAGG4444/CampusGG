@@ -19,6 +19,7 @@ test('sentinel requires leaving the threshold before another automatic load', as
   try {
     let source = (await server.transformRequest('/src/components/InfinitePostList.jsx')).code
     const replace = (from, to) => { source = source.replace(JSON.stringify(from), JSON.stringify(to)) }
+    replace('/src/hooks/useBatchReveal.js', new URL('../src/hooks/useBatchReveal.js', import.meta.url).href)
     replace('/node_modules/react/index.js', import.meta.resolve('react'))
     replace('/node_modules/react/jsx-dev-runtime.js', import.meta.resolve('react/jsx-dev-runtime'))
     replace('/src/utils/channelPresentation.js', new URL('../src/utils/channelPresentation.js', import.meta.url).href)

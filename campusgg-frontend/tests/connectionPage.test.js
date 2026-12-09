@@ -5,7 +5,7 @@ import TestRenderer from 'react-test-renderer'
 import { MemoryRouter } from 'react-router-dom'
 import { createServer } from 'vite'
 
-test('Connection shows two tabs and real recommendations in discovery', async () => {
+test('Friends shows the friend list and real recommendations in discovery', async () => {
   const originalFetch = globalThis.fetch
   const originalAct = globalThis.IS_REACT_ACT_ENVIRONMENT
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -22,30 +22,24 @@ test('Connection shows two tabs and real recommendations in discovery', async ()
     await act(async () => { renderer = TestRenderer.create(React.createElement(MemoryRouter, null,
       React.createElement(AuthContext.Provider, { value: { isAuthenticated: true, token: 'token' } },
         React.createElement(ChatContext.Provider, { value: { chatConversations: [], selectConversation() {} } }, React.createElement(Chat))))) })
-    const nav = renderer.root.findByProps({ 'aria-label': 'Connection sections' })
-    assert.equal(nav.findAllByType('button').length, 2)
-    assert.match(JSON.stringify(renderer.toJSON()), /Find a friend to start a conversation/)
-    assert.equal(renderer.root.findAllByType('input').length, 0)
-    assert.equal(renderer.root.findByProps({ className: 'connection-list-content' }).findAllByType('h2').length, 0)
-    await act(async () => nav.findAllByType('button')[1].props.onClick())
+    assert.equal(renderer.root.findAllByType('h1').length, 0)
+    assert.ok(renderer.root.findByProps({ 'aria-label': 'Search CampusGG Players' }))
+    assert.doesNotMatch(JSON.stringify(renderer.toJSON()), /Search conversations|Your conversations|Refresh Friends/)
     assert.match(JSON.stringify(renderer.toJSON()), /No friends yet/)
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Jump to friends by letter' }).findAllByType('button').length, 27)
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Search Friends' }).props.disabled, false)
-    await act(async () => { renderer.root.findByProps({ 'aria-label': 'Find Friends' }).props.onClick(); await new Promise(resolve => setTimeout(resolve, 0)) })
-    assert.match(JSON.stringify(renderer.toJSON()), /Enter at least 2 characters to search/)
-    await act(async () => renderer.root.findAllByType('button').find(item => item.props['aria-label'] === 'Received Requests').props.onClick())
+    assert.doesNotMatch(JSON.stringify(renderer.toJSON()), /Enter at least 2 characters to search/)
+    await act(async () => renderer.root.findAllByType('button').find(item => item.props['aria-label'] === 'Received Requests, 0 pending').props.onClick())
     assert.match(JSON.stringify(renderer.toJSON()), /No pending requests/)
     await act(async () => renderer.root.findAllByType('button').find(item => item.props['aria-label'] === 'Sent Requests').props.onClick())
     assert.match(JSON.stringify(renderer.toJSON()), /No pending requests/)
-    await act(async () => renderer.root.findAllByType('button').find(item => item.children.includes('Close')).props.onClick())
+    await act(async () => renderer.root.findAllByType('button').find(item => item.props['aria-label'] === 'Close sent requests').props.onClick())
     await act(async () => renderer.root.findAllByProps({ className: 'find-friends-person' })[0].props.onClick())
     assert.match(JSON.stringify(renderer.toJSON()), /Hello/)
     assert.equal(renderer.root.findAllByType('button').find(button => button.children.includes('Add Friend')).props.disabled, false)
-    assert.match(renderer.root.findByProps({ 'aria-label': 'Connection details' }).props.className, /connection-detail/)
+    assert.match(renderer.root.findByProps({ 'aria-label': 'Friends details' }).props.className, /connection-detail/)
     await act(async () => renderer.root.findByProps({ 'aria-label': 'Back to friends' }).props.onClick())
-    assert.match(renderer.root.findByProps({ 'aria-label': 'Connection details' }).props.className, /active-chat-panel-mobile-hidden/)
-    await act(async () => nav.findAllByType('button')[0].props.onClick())
-    assert.equal(nav.findAllByType('button')[0].props['aria-current'], 'page')
+    assert.match(renderer.root.findByProps({ 'aria-label': 'Friends details' }).props.className, /active-chat-panel-mobile-hidden/)
   } finally {
     if (renderer) await act(async () => renderer.unmount())
     await server.close()
@@ -67,8 +61,6 @@ test('suggestion errors and invalid responses never become empty success states'
     const { AuthContext } = await server.ssrLoadModule('/src/context/authContext.js')
     const { ChatContext } = await server.ssrLoadModule('/src/context/chatContext.js')
     await act(async () => { renderer = TestRenderer.create(React.createElement(MemoryRouter, null, React.createElement(AuthContext.Provider, { value: { isAuthenticated: true, token: 'test-token' } }, React.createElement(ChatContext.Provider, { value: { chatConversations: [], selectConversation() {} } }, React.createElement(Chat))))) })
-    await act(async () => renderer.root.findByProps({ 'aria-label': 'Connection sections' }).findAllByType('button')[1].props.onClick())
-    await act(async () => { renderer.root.findByProps({ 'aria-label': 'Find Friends' }).props.onClick(); await new Promise(resolve => setTimeout(resolve, 0)) })
     assert.match(renderer.root.findByProps({ role: 'alert' }).children.join(' '), /Could not load/)
     await act(async () => { renderer.root.findByProps({ role: 'alert' }).findByType('button').props.onClick(); await new Promise(resolve => setTimeout(resolve, 0)) })
     assert.match(renderer.root.findByProps({ role: 'alert' }).children.join(' '), /Could not load/)
@@ -104,8 +96,6 @@ test('discovery requests suggestions for the active profile game and refetches o
     await act(async () => { renderer = TestRenderer.create(React.createElement(MemoryRouter, null,
       React.createElement(AuthContext.Provider, { value: { isAuthenticated: true, token: 'token', user } },
         React.createElement(ChatContext.Provider, { value: { chatConversations: [], selectConversation() {} } }, React.createElement(Chat))))) })
-    await act(async () => renderer.root.findByProps({ 'aria-label': 'Connection sections' }).findAllByType('button')[1].props.onClick())
-    await act(async () => { renderer.root.findByProps({ 'aria-label': 'Find Friends' }).props.onClick(); await new Promise(resolve => setTimeout(resolve, 0)) })
     assert.match(urls[0], /\/recommendations\/users\?game=League\+of\+Legends&limit=20/)
     const select = renderer.root.findByProps({ 'aria-label': 'Suggested players game' })
     await act(async () => { select.props.onChange({ target: { value: 'Dota 2' } }); await new Promise(resolve => setTimeout(resolve, 0)) })

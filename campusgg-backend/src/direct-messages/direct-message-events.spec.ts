@@ -6,7 +6,7 @@ describe('DirectMessageEvents', () => {
     const listener = jest.fn();
     events.subscribe(listener);
     events.publish('AAA', 'BBB');
-    expect(listener).toHaveBeenCalledWith(['aaa', 'bbb']);
+    expect(listener).toHaveBeenCalledWith(['aaa', 'bbb'], 'direct-messages:changed');
   });
 
   it('unsubscribes listeners', () => {
@@ -26,6 +26,6 @@ describe('DirectMessageEvents', () => {
     const other = jest.fn();
     events.subscribe(other);
     expect(() => events.publish('a', 'b')).not.toThrow();
-    expect(other).toHaveBeenCalledWith(['a', 'b']);
+    expect(other).toHaveBeenCalledWith(['a', 'b'], 'direct-messages:changed');
   });
 });

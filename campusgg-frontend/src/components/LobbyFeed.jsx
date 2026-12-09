@@ -1,7 +1,10 @@
+import DelayedPlaceholder from './DelayedPlaceholder.js'
+import { useBatchReveal } from '../hooks/useBatchReveal.js'
+import { apiFetch } from '../api/request.js'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Gamepad2, Zap } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useJoinedLobbies } from '../context/useJoinedLobbies.js'
 import LobbyFilters, { ActiveLobbyFilters } from './LobbyFilters.jsx'
 import LobbyCard from './LobbyCard.jsx'
@@ -14,26 +17,29 @@ import { quickJoin } from '../api/recommendations.js'
 import CurrentLobbyDialog from './CurrentLobbyDialog.jsx'
 
 const LOBBY_BATCH_SIZE = 6
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+const filterDefaults = { game: 'All Games', role: '', skill: 'Any Skill', capacity: 'any', visibility: 'all' }
 
-function LobbyFeed() {
+function LobbyFeed({ restore, onRemember }) {
   const navigate = useNavigate()
   const { joinedLobbyIds, isLobbyJoined, getLobbyRole, joinLobby, refreshMemberships } = useJoinedLobbies()
 
   // Real lobby data from PostgreSQL
-  const [lobbies, setLobbies] = useState([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [hasFeedData, setHasFeedData] = useState(false)
+  const [lobbies, setLobbies] = useState(restore?.lobbies ?? [])
+  const [isLoading, setIsLoading] = useState(!restore)
+  const [hasFeedData, setHasFeedData] = useState(Boolean(restore))
   const [error, setError] = useState(null)
 
   // Existing frontend UI state
-  const [selectedGame, setSelectedGame] = useState('All Games')
-  const [selectedSkill, setSelectedSkill] = useState('Any Skill')
-  const [capacity, setCapacity] = useState('any')
-  const [visibility, setVisibility] = useState('all')
-  const [filtersOpen, setFiltersOpen] = useState(true)
-  const [searchValue, setSearchValue] = useState('')
-  const [visibleCount, setVisibleCount] = useState(LOBBY_BATCH_SIZE)
+  const location = useLocation()
+  const [params, setParams] = useSearchParams()
+  const selectedGame = params.get('game') || filterDefaults.game
+  const selectedRole = params.get('role') || filterDefaults.role
+  const selectedSkill = params.get('skill') || filterDefaults.skill
+  const capacity = params.get('capacity') || filterDefaults.capacity
+  const visibility = params.get('visibility') || filterDefaults.visibility
+  const searchValue = params.get('q') || ''
+  const [filtersOpen, setFiltersOpen] = useState(restore?.filtersOpen ?? true)
+  const [visibleCount, setVisibleCount] = useState(restore?.visibleCount ?? LOBBY_BATCH_SIZE)
   const [loadingMore, setLoadingMore] = useState(false)
   const pageRef = useRef(null)
   const toolbarRef = useRef(null)
@@ -71,7 +77,7 @@ function LobbyFeed() {
     async function fetchLobbies(signal) {
       try {
         const [feedResult, membershipResult] = await Promise.allSettled([
-          fetch(`${API_URL}/lobbies/db`, { signal, headers: token ? { Authorization: `Bearer ${token}` } : {} }),
+          apiFetch('/lobbies/db', { signal, token }),
           token ? refreshMemberships(signal) : Promise.resolve(),
         ])
         if (feedResult.status === 'rejected') throw feedResult.reason
@@ -124,17 +130,18 @@ function LobbyFeed() {
   const filteredLobbies = useMemo(() => {
     const matches = filterLobbyFeed(
       lobbies.filter(lobby => lobby.visibility === 'public' || isLobbyJoined(lobby.id)),
-      searchValue, selectedGame, selectedSkill, capacity, visibility,
+      searchValue, selectedGame, selectedSkill, capacity, visibility, selectedRole,
     )
-    const unrestricted = !searchValue.trim() && selectedGame === 'All Games' && selectedSkill === 'Any Skill' && capacity === 'any' && visibility === 'all'
+    const unrestricted = !searchValue.trim() && selectedGame === 'All Games' && selectedSkill === 'Any Skill' && !selectedRole && capacity === 'any' && visibility === 'all'
     if (!unrestricted || !currentId) return matches
     const index = matches.findIndex(lobby => String(lobby.id) === currentId)
     return index > 0 ? [matches[index], ...matches.slice(0, index), ...matches.slice(index + 1)] : matches
-  }, [lobbies, searchValue, selectedGame, selectedSkill, capacity, visibility, isLobbyJoined, currentId])
+  }, [lobbies, searchValue, selectedGame, selectedSkill, capacity, visibility, selectedRole, isLobbyJoined, currentId])
 
+  const revealList = useBatchReveal()
   const visibleLobbies = filteredLobbies.slice(0, visibleCount)
   const hasMore = visibleCount < filteredLobbies.length
-  const filterKey = JSON.stringify([searchValue, selectedGame, selectedSkill, capacity, visibility])
+  const filterKey = JSON.stringify([searchValue, selectedGame, selectedSkill, capacity, visibility, selectedRole])
   const joinedRendered = Boolean(currentId && visibleLobbies.some(lobby => String(lobby.id) === currentId))
 
   useLayoutEffect(() => {
@@ -210,14 +217,32 @@ function LobbyFeed() {
   // ============================================================
 
   
+  const initialView = useRef(restore)
+  useLayoutEffect(() => {
+    if (initialView.current) {
+      window.scrollTo({ top: initialView.current.scrollY, behavior: 'instant' })
+      initialView.current = null
+    }
+  }, [])
+
+  function openLobby(id) {
+    onRemember?.({ scrollY: window.scrollY, lobbies, filtersOpen, visibleCount })
+    navigate(`/lobby/${id}`, { state: { fromLobbyFeed: true } })
+  }
+
+  function signInFromFeed() {
+    const { pathname, search, hash } = location
+    navigate('/signin', { state: { from: { pathname, search, hash } } })
+  }
+
   async function handleJoin(lobby) {
     if (!isAuthenticated) {
-      navigate('/signin')
+      signInFromFeed()
       return
     }
 
     if (isLobbyJoined(lobby.id)) {
-      navigate(`/lobby/${lobby.id}`)
+      openLobby(lobby.id)
       return
     }
 
@@ -234,11 +259,11 @@ function LobbyFeed() {
       const { current } = await attemptLobbyJoin({ lobby, lobbies, refreshMemberships, joinLobby, signal: controller.signal })
       if (controller.signal.aborted) return
       if (current) {
-        if (String(current.id) === String(lobby.id)) navigate(`/lobby/${current.id}`)
+        if (String(current.id) === String(lobby.id)) openLobby(current.id)
         else setConflictLobby(current)
         return
       }
-      navigate(`/lobby/${lobby.id}`)
+      openLobby(lobby.id)
     } catch (error) {
       if (controller.signal.aborted) return
       if (error?.status === 404 || error?.status === 409) syncRef.current?.refresh()
@@ -256,24 +281,29 @@ function LobbyFeed() {
 
   async function handleFindSquad() {
     if (!isAuthenticated) {
-      navigate('/signin')
+      signInFromFeed()
       return
     }
     if (currentId) {
-      navigate(`/lobby/${currentId}`)
+      openLobby(currentId)
       return
     }
-    if (isFindingSquad) return
+    if (joinRequestRef.current) return
 
+    const controller = new AbortController()
+    joinRequestRef.current = controller
     setIsFindingSquad(true)
     setJoinError('')
     try {
       const data = await quickJoin(token, {
         game: selectedGame === 'All Games' ? undefined : selectedGame,
+        signal: controller.signal,
       })
+      if (controller.signal.aborted) return
       if (data?.lobbyId) {
-        await refreshMemberships()
-        navigate(`/lobby/${data.lobbyId}`)
+        await refreshMemberships(controller.signal)
+        if (controller.signal.aborted) return
+        openLobby(data.lobbyId)
         return
       }
       if (data?.fallback === 'create-lobby') {
@@ -286,36 +316,40 @@ function LobbyFeed() {
         navigate(`/create-lobby${query ? `?${query}` : ''}`)
       }
     } catch (error) {
-      setJoinError(
-        error instanceof Error ? error.message : 'Unable to find a squad.',
-      )
+      if (!controller.signal.aborted) setJoinError(error instanceof Error ? error.message : 'Unable to find a squad.')
     } finally {
-      setIsFindingSquad(false)
+      if (joinRequestRef.current === controller) joinRequestRef.current = null
+      if (!controller.signal.aborted) setIsFindingSquad(false)
     }
   }
 
-  function handleFilterChange(key, value) {
-    const setters = { game: setSelectedGame, skill: setSelectedSkill, capacity: setCapacity, visibility: setVisibility }
-    setters[key](value)
+  function updateFilters(changes) {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(changes)) {
+      if (!value || value === filterDefaults[key]) next.delete(key)
+      else next.set(key, value)
+    }
+    setParams(next, { replace: true, preventScrollReset: true, state: location.state })
     resetResults()
   }
 
+  function handleFilterChange(key, value) {
+    const changes = { [key]: value }
+    if (key === 'game' && value !== selectedGame) changes.role = ''
+    updateFilters(changes)
+  }
+
   function clearFilters() {
-    setSelectedGame('All Games')
-    setSelectedSkill('Any Skill')
-    setCapacity('any')
-    setVisibility('all')
-    resetResults()
+    updateFilters(filterDefaults)
   }
+
   function handleSearchChange(value) {
-    setSearchValue(value)
-    resetResults()
+    updateFilters({ q: value })
   }
-  const hasConstraints = Boolean(searchValue.trim()) || selectedGame !== 'All Games' || selectedSkill !== 'Any Skill' || capacity !== 'any' || visibility !== 'all'
-  const recommendationsHidden = Boolean(searchValue.trim()) || selectedSkill !== 'Any Skill' || capacity !== 'any' || visibility !== 'all' || Boolean(currentId)
+  const hasConstraints = Boolean(searchValue.trim()) || selectedGame !== 'All Games' || selectedSkill !== 'Any Skill' || Boolean(selectedRole) || capacity !== 'any' || visibility !== 'all'
+  const recommendationsHidden = Boolean(searchValue.trim()) || selectedSkill !== 'Any Skill' || Boolean(selectedRole) || capacity !== 'any' || visibility !== 'all' || Boolean(currentId)
   function clearAllConstraints() {
-    setSearchValue('')
-    clearFilters()
+    updateFilters({ ...filterDefaults, q: '' })
   }
 
   // ============================================================
@@ -333,7 +367,7 @@ function LobbyFeed() {
           className="find-squad-button"
           type="button"
           onClick={handleFindSquad}
-          disabled={isFindingSquad}
+          disabled={isFindingSquad || Boolean(joiningLobbyId)}
         >
           {isFindingSquad
             ? <><span className="lobby-spinner" aria-hidden="true" />Finding a squad…</>
@@ -349,11 +383,11 @@ function LobbyFeed() {
       </div>
       <div className={`lobby-feed-layout ${filtersOpen ? 'filters-open' : ''}`}>
       <div className="lobby-filters-column">
-        <LobbyFilters open={filtersOpen} game={selectedGame} skill={selectedSkill} capacity={capacity} visibility={visibility} availableGames={lobbies.filter(lobby => lobby.visibility === 'public' || isLobbyJoined(lobby.id)).map(lobby => lobby.game)} onChange={handleFilterChange} />
+        <LobbyFilters open={filtersOpen} game={selectedGame} role={selectedRole} skill={selectedSkill} capacity={capacity} visibility={visibility} availableGames={lobbies.filter(lobby => lobby.visibility === 'public' || isLobbyJoined(lobby.id)).map(lobby => lobby.game)} onChange={handleFilterChange} />
       </div>
       <div className="lobby-feed-content">
       <div ref={resultsRef} className="lobby-results-anchor" />
-      <ActiveLobbyFilters game={selectedGame} skill={selectedSkill} capacity={capacity} visibility={visibility} onChange={handleFilterChange} onClear={clearFilters} />
+      <ActiveLobbyFilters game={selectedGame} role={selectedRole} skill={selectedSkill} capacity={capacity} visibility={visibility} onChange={handleFilterChange} onClear={clearFilters} />
 
       <RecommendedLobbies
         token={token}
@@ -376,9 +410,11 @@ function LobbyFeed() {
 
       {error && hasFeedData ? <div className="lobby-sync-error" role="status">{error} <button type="button" onClick={() => syncRef.current?.refresh()}>Retry</button></div> : null}
       {isLoading ? (
-        <div className="lobby-grid lobby-skeleton-grid" role="status" aria-label="Loading lobbies">
-          {[0, 1, 2, 3].map(index => <div className="lobby-skeleton" aria-hidden="true" key={index}><span /><span /><span /></div>)}
-        </div>
+        <DelayedPlaceholder>
+          <div className="lobby-grid lobby-skeleton-grid" role="status" aria-label="Loading lobbies">
+            {[0, 1, 2, 3].map(index => <div className="lobby-skeleton" aria-hidden="true" key={index}><span /><span /><span /></div>)}
+          </div>
+        </DelayedPlaceholder>
       ) : error && !hasFeedData ? (
         <div className="lobby-empty-state" role="alert">
           <h2>Unable to load lobbies</h2><p>Please check your connection and try again.</p>
@@ -395,10 +431,11 @@ function LobbyFeed() {
           </div>
         </div>
       ) : (
-        <section className="lobby-grid">
+        <section className="lobby-grid" ref={revealList}>
           {visibleLobbies.map((lobby) => (
             <LobbyCard
               key={lobby.id}
+              id={lobby.id}
               lobbyName={lobby.lobbyName}
               userName={lobby.userName}
               details={lobby.details}
@@ -423,11 +460,11 @@ function LobbyFeed() {
         : <p className="lobby-list-status">You’ve reached the end.</p>)}
       </div>
       </div>
-      {currentId && <button type="button" className={`my-lobby-shortcut${showMyLobby ? ' is-visible' : ''}`} aria-label="Open My Lobby" aria-hidden={!showMyLobby} inert={!showMyLobby} tabIndex={showMyLobby ? 0 : -1} onClick={() => navigate(`/lobby/${currentId}`)}>
+      {currentId && <button type="button" className={`my-lobby-shortcut${showMyLobby ? ' is-visible' : ''}`} aria-label="Open My Lobby" aria-hidden={!showMyLobby} inert={!showMyLobby} tabIndex={showMyLobby ? 0 : -1} onClick={() => openLobby(currentId)}>
         <Gamepad2 size={17} aria-hidden="true" /> My Lobby <ArrowUpRight size={15} aria-hidden="true" />
       </button>}
       {conflictLobby && <CurrentLobbyDialog lobby={conflictLobby} onCancel={() => setConflictLobby(null)}
-        onView={(id) => { setConflictLobby(null); navigate(`/lobby/${id}`) }} />}
+        onView={(id) => { setConflictLobby(null); openLobby(id) }} />}
     </section>
   )
 }

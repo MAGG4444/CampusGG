@@ -1,12 +1,10 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 
 // @nestjs/jwt ships as ESM, which this CommonJS Jest setup cannot load.
 // This double implements just enough HS256 JWT for the state-token tests.
 jest.mock('@nestjs/jwt', () => {
-  const { createHmac, timingSafeEqual } =
-    jest.requireActual<typeof import('node:crypto')>('node:crypto');
-
   const encode = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -26,67 +24,69 @@ jest.mock('@nestjs/jwt', () => {
   class JwtService {
     constructor(private readonly options: { secret?: string } = {}) {}
 
-    async signAsync(
+    signAsync(
       payload: Record<string, unknown>,
       options: { secret?: string; expiresIn?: string | number } = {},
     ): Promise<string> {
-      await Promise.resolve();
-      const secret = options.secret ?? this.options.secret;
-      if (!secret) throw new Error('JWT secret is required');
+      return Promise.resolve().then(() => {
+        const secret = options.secret ?? this.options.secret;
+        if (!secret) throw new Error('JWT secret is required');
 
-      const now = Math.floor(Date.now() / 1000);
-      const claims: Record<string, unknown> = { ...payload, iat: now };
+        const now = Math.floor(Date.now() / 1000);
+        const claims: Record<string, unknown> = { ...payload, iat: now };
 
-      if (options.expiresIn !== undefined) {
-        claims.exp = now + durationSeconds(options.expiresIn);
-      }
+        if (options.expiresIn !== undefined) {
+          claims.exp = now + durationSeconds(options.expiresIn);
+        }
 
-      const header = encode({ alg: 'HS256', typ: 'JWT' });
-      const body = encode(claims);
-      const signature = createHmac('sha256', secret)
-        .update(`${header}.${body}`)
-        .digest('base64url');
+        const header = encode({ alg: 'HS256', typ: 'JWT' });
+        const body = encode(claims);
+        const signature = createHmac('sha256', secret)
+          .update(`${header}.${body}`)
+          .digest('base64url');
 
-      return `${header}.${body}.${signature}`;
+        return `${header}.${body}.${signature}`;
+      });
     }
 
-    async verifyAsync<T>(
+    verifyAsync<T>(
       token: string,
       options: { secret?: string } = {},
     ): Promise<T> {
-      await Promise.resolve();
-      const secret = options.secret ?? this.options.secret;
-      if (!secret) throw new Error('JWT secret is required');
+      return Promise.resolve().then(() => {
+        const secret = options.secret ?? this.options.secret;
+        if (!secret) throw new Error('JWT secret is required');
 
-      const [header, body, signature] = token.split('.');
-      if (!header || !body || !signature) {
-        throw new Error('Malformed token');
-      }
+        const [header, body, signature] = token.split('.');
+        if (!header || !body || !signature) {
+          throw new Error('Malformed token');
+        }
 
-      const expected = createHmac('sha256', secret)
-        .update(`${header}.${body}`)
-        .digest();
-      const actual = Buffer.from(signature, 'base64url');
+        const expected = createHmac('sha256', secret)
+          .update(`${header}.${body}`)
+          .digest();
+        const actual = Buffer.from(signature, 'base64url');
 
-      if (
-        actual.length !== expected.length ||
-        !timingSafeEqual(actual, expected)
-      ) {
-        throw new Error('Invalid signature');
-      }
+        if (
+          actual.length !== expected.length ||
+          !timingSafeEqual(actual, expected)
+        ) {
+          throw new Error('Invalid signature');
+        }
 
-      const payload = JSON.parse(
-        Buffer.from(body, 'base64url').toString('utf8'),
-      ) as Record<string, unknown>;
+        const payload = JSON.parse(
+          Buffer.from(body, 'base64url').toString('utf8'),
+        ) as Record<string, unknown>;
 
-      if (
-        typeof payload.exp === 'number' &&
-        payload.exp <= Math.floor(Date.now() / 1000)
-      ) {
-        throw new Error('Token expired');
-      }
+        if (
+          typeof payload.exp === 'number' &&
+          payload.exp <= Math.floor(Date.now() / 1000)
+        ) {
+          throw new Error('Token expired');
+        }
 
-      return payload as T;
+        return payload as T;
+      });
     }
   }
 
@@ -201,7 +201,10 @@ describe('SteamOpenIdService', () => {
     expect(url).toBe('https://steamcommunity.com/openid/login');
     expect(options.method).toBe('POST');
 
-    const body = new URLSearchParams(options.body as URLSearchParams);
+    if (typeof options.body !== 'string') {
+      throw new Error('Expected a URL-encoded request body');
+    }
+    const body = new URLSearchParams(options.body);
     expect(body.get('openid.mode')).toBe('check_authentication');
     expect(body.get('openid.claimed_id')).toBe(
       `https://steamcommunity.com/openid/id/${STEAM_ID}`,

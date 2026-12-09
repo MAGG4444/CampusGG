@@ -94,8 +94,8 @@ export function getMyCommentLikes(postId, token, signal) {
   return request(`/forum/posts/${id(postId)}/comments/likes/me`, { token, signal })
 }
 
-export function setCommentLike(postId, commentId, liked, token) {
-  return request(`/forum/posts/${id(postId)}/comments/${id(commentId)}/like`, { token, method: liked ? 'POST' : 'DELETE' })
+export function setCommentLike(postId, commentId, selected, token, reaction = 'like') {
+  return request(`/forum/posts/${id(postId)}/comments/${id(commentId)}/${reaction}`, { token, method: selected ? 'POST' : 'DELETE' })
 }
 
 export function reportForumContent(postId, commentId, payload, token) {
@@ -133,15 +133,15 @@ export function deleteForumComment(
   )
 }
 
-export function likeForumPost(postId, token) {
-  return request(`/forum/posts/${id(postId)}/like`, {
+export function likeForumPost(postId, token, reaction = 'like') {
+  return request(`/forum/posts/${id(postId)}/${reaction}`, {
     method: 'POST',
     token,
   })
 }
 
-export function unlikeForumPost(postId, token) {
-  return request(`/forum/posts/${id(postId)}/like`, {
+export function unlikeForumPost(postId, token, reaction = 'like') {
+  return request(`/forum/posts/${id(postId)}/${reaction}`, {
     method: 'DELETE',
     token,
   })

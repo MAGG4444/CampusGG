@@ -40,12 +40,13 @@ export function startLobbyFeedSync({ load, onError, document, window, interval =
   return stop
 }
 
-export function filterLobbyFeed(lobbies, searchValue, selectedGame, selectedSkill, capacity = 'any', visibility = 'all') {
+export function filterLobbyFeed(lobbies, searchValue, selectedGame, selectedSkill, capacity = 'any', visibility = 'all', role = '') {
   const search = searchValue.trim().toLowerCase()
   return lobbies.filter((lobby) => {
     const text = `${lobby.lobbyName ?? ''} ${lobby.userName ?? ''} ${lobby.details ?? ''}`.toLowerCase()
     return (selectedGame === 'All Games' || lobby.game === selectedGame) &&
       (['Most Popular', 'Any Skill'].includes(selectedSkill) || lobby.skillLevel === selectedSkill) &&
+      (!role || lobby.neededRoles?.includes(role)) &&
       (capacity === 'any' || (capacity === 'unlimited' ? lobby.participantLimit === null : lobby.participantLimit === Number(capacity))) &&
       (visibility === 'all' || lobby.visibility === visibility) &&
       (!search || text.includes(search))

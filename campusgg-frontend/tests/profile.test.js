@@ -37,6 +37,7 @@ const session = {
 
 test('gaming profiles validate per-game roles and independent experience', () => {
   assert.deepEqual(validateProfile(fields), {})
+  assert.deepEqual(rolesForGame(''), [])
   assert.deepEqual(rolesForGame('valorant'), [
     'Duelist', 'Initiator', 'Controller', 'Sentinel',
   ])
@@ -150,3 +151,15 @@ test('profile retrieval uses the authenticated owner endpoint', async () => {
   assert.deepEqual(account, session.user)
   await assert.rejects(getCurrentUser(session.token, async () => new Response('{}')))
 })
+
+
+test('avatar changes are sent but raw pixels are never cached in the session', async () => {
+          const result = await updateUserProfile({ ...fields, avatarPixels: 'pixels' }, session.token, async (_url, options) => {
+            assert.equal(JSON.parse(options.body).avatarPixels, 'pixels')
+            return new Response(JSON.stringify({ id: 'alice', ...fields, profilePictureVersion: 'new-version' }))
+          })
+          assert.equal(result.profilePictureVersion, 'new-version')
+          assert.equal(sessionWithProfile(session, result).user.avatarPixels, undefined)
+          assert.equal(sessionWithProfile(session, result).user.profilePictureVersion, 'new-version')
+          assert.equal(sessionWithProfile(sessionWithProfile(session, result), { id: 'alice', ...fields, profilePictureVersion: null }).user.profilePictureVersion, null)
+        })

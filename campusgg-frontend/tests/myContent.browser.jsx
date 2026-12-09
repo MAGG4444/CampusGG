@@ -4,6 +4,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { AuthContext } from '../src/context/authContext.js'
+import { ForumChannelsContext } from '../src/context/forumChannelsContext.js'
+import { onUnauthorized } from '../src/api/request.js'
 import MyContent from '../src/pages/MyContent.jsx'
 import Profile from '../src/pages/Profile.jsx'
 import Drafts from '../src/pages/Drafts.jsx'
@@ -28,7 +30,7 @@ function seed(type, title, userId = user.id) {
 const check = (value, message) => { if (!value) throw new Error(message) }
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 async function render() {
-  await act(async () => { root.render(<NotificationContext.Provider value={notifications}><AuthContext.Provider value={auth}><RouterProvider router={router} /></AuthContext.Provider></NotificationContext.Provider>); await flush() })
+  await act(async () => { root.render(<NotificationContext.Provider value={notifications}><AuthContext.Provider value={auth}><ForumChannelsContext.Provider value={{ channels: [{ id: 'cs2', name: 'Counter-Strike 2', slug: 'counter-strike-2' }], error: null }}><RouterProvider router={router} /></ForumChannelsContext.Provider></AuthContext.Provider></NotificationContext.Provider>); await flush() })
 }
 async function setup(path = '/my-content?tab=posts') {
   if (router) { await act(async () => root.render(null)); router.dispose() }
@@ -73,7 +75,7 @@ try {
   })
   await run('loading, error, retry, empty posts, empty hosted lobbies', async () => {
     await setup(); check(document.body.textContent.includes('Loading your posts'), 'Missing loading state')
-    await respond(0, [], 0, 503); check(document.querySelector('[role=alert]'), 'Missing error')
+    await respond(0, [], 0, 400); check(document.querySelector('[role=alert]'), 'Missing error')
     await click('.my-content-state button'); check(requests.length === 2, 'Retry did not fetch')
     await respond(1); check(document.body.textContent.includes('No published posts yet'), 'Missing empty posts')
     await click('#my-content-tab-lobbies'); await respond(2)
@@ -88,17 +90,19 @@ try {
     check(!document.body.textContent.includes('Stale lobby'), 'Stale result rendered')
     await click('#my-content-tab-drafts')
     await act(async () => { await router.navigate(-1); await flush() })
-    check(document.querySelector('[aria-label="Refresh content"]').disabled, 'History return reused completed loading state')
-    await respond(2)
+    check(requests.length === 2 && document.body.textContent.includes('Current post'), 'History lost the cached post')
   })
-  await run('account switch cancels results and stale 401 cannot sign out new account', async () => {
+  await run('account switch cancels results and only the current 401 signals expiration', async () => {
     await setup(); auth = { ...auth, user: { ...user, id: 'account-b' }, token: 'token-b' }; await render()
     check(requests[0].options.signal.aborted, 'Old account request not aborted')
     check(requests[1].options.headers.Authorization === 'Bearer token-b', 'New account token missing')
+    const expired = []
+    const unsubscribe = onUnauthorized(token => expired.push(token))
     await respond(1, [item('Account B post')]); await respond(0, [], 0, 401)
-    check(signouts === 0 && document.body.textContent.includes('Account B post'), 'Stale 401 affected B')
-    await click('[aria-label="Refresh content"]'); await respond(2, [], 0, 401)
-    check(signouts === 1, 'Current expired session not signed out')
+    check(expired.length === 0 && document.body.textContent.includes('Account B post'), 'Stale 401 affected B')
+    await click('#my-content-tab-lobbies'); await respond(2, [], 0, 401)
+    unsubscribe()
+    check(expired.length === 1 && expired[0] === 'token-b', 'Wrong session reported expired')
   })
   for (const [tab, route] of [['posts', '/forum/p1'], ['lobbies', '/lobby/p1']]) {
     await run(`${tab}: one full-card link opens from title, preview, date, arrow and padding`, async () => {
@@ -129,10 +133,10 @@ try {
     await click('.my-content-state button'); await respond(3)
     check(router.state.location.search.includes('page=1'), 'First page recovery failed')
   })
-  await run('one Profile card, all tabs, legacy redirect and Sign Out', async () => {
+  await run('Profile sections, content navigation, legacy redirect and Sign Out', async () => {
     await setup('/profile')
-    for (const title of ['Account', 'Gaming', 'About Me', 'My Content', 'Sign Out']) check(document.body.textContent.includes(title), `Missing ${title}`)
-    check(document.querySelectorAll('.profile-content').length === 1, 'Expected one card')
+    for (const title of ['Account', 'Gaming', 'Game services', 'My Content']) check(document.body.textContent.includes(title), `Missing ${title}`)
+    check(document.querySelectorAll('.profile-content').length === 1, 'Expected one My Content link')
     await click('a[href="/my-content"]'); await respond(0)
     await click('#my-content-tab-lobbies'); await respond(1)
     await click('#my-content-tab-drafts')
@@ -140,17 +144,20 @@ try {
     await act(async () => { await router.navigate('/drafts'); await flush() })
     check(router.state.location.pathname === '/my-content' && router.state.location.search === '?tab=drafts', 'Legacy redirect failed')
     await click('a[aria-label="Back to Profile"]')
-    await click('.profile-signout'); check(signouts === 1 && router.state.location.pathname === '/', 'Sign Out broken')
+    await click('.profile-sections button:last-child'); await click('.profile-signout'); check(signouts === 1 && router.state.location.pathname === '/', 'Sign Out broken')
   })
   await run('creation actions share the toolbar and preserve each originating tab', async () => {
     for (const [tab, type] of [['posts', 'post'], ['lobbies', 'lobby'], ['drafts', 'post'], ['drafts', 'lobby']]) {
       await setup(`/my-content?tab=${tab}&page=2`)
       if (tab !== 'drafts') await respond(0)
-      check(document.querySelector('.my-content-actions [aria-label="Refresh content"]'), 'Refresh moved out of actions')
+      check(!document.querySelector('[aria-label="Refresh content"]'), 'Unexpected refresh control')
       check(!document.querySelector('.drafts-page nav[aria-label="Create content"]'), 'Original draft action row remains')
       if (tab === 'drafts') await click('.my-content-create-dropdown > button')
       await click(`.my-content-actions a[href="/create-${type}"]`)
       check(router.state.location.pathname === `/create-${type}`, 'Wrong creation destination')
+      for (let i = 0; i < 30 && !document.querySelector('.footer-save'); i++) {
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+      }
       await click('form > .create-actions > .footer-save')
       const id = new URLSearchParams(router.state.location.search).get('draftId')
       check(id, 'Draft save lost ID')
@@ -179,25 +186,10 @@ try {
     await act(async () => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await flush() })
     check(!expanded(), 'Outside click did not dismiss')
     await click('.my-content-create-dropdown > button')
-    await act(async () => { document.querySelector('[aria-label="Refresh content"]').focus(); await flush() })
+    await act(async () => { document.querySelector('.my-content-back').focus(); await flush() })
     check(!expanded(), 'Focus exit did not dismiss')
   })
-  await run('refresh icon disables and spins until request settles; drafts stay intact', async () => {
-    const draft = seed('post', 'Keep this draft')
-    await setup()
-    const refresh = () => document.querySelector('[aria-label="Refresh content"]')
-    check(refresh().disabled && refresh().querySelector('.my-content-spin'), 'Missing initial loading state')
-    await respond(0)
-    check(!refresh().disabled, 'Refresh stayed disabled')
-    await click('[aria-label="Refresh content"]')
-    check(refresh().disabled && refresh().getAttribute('aria-busy') === 'true', 'Refresh not busy')
-    await click('[aria-label="Refresh content"]')
-    check(requests.length === 2, 'Disabled refresh submitted another request')
-    await respond(1, [], 0, 503)
-    check(!refresh().disabled && !refresh().querySelector('.my-content-spin'), 'Error did not end refresh')
-    check(getDraft(user.id, draft.id, 'post').formData.title === 'Keep this draft', 'Refresh changed draft')
-  })
-  await run('draft filtering, refresh, deletion and account isolation reuse storage', async () => {
+  await run('draft filtering, tab switching, deletion and account isolation reuse storage', async () => {
     const post = seed('post', 'Draft post')
     seed('lobby', 'Draft lobby')
     const other = seed('post', 'Other account draft', 'test-my-content-b')
@@ -206,8 +198,9 @@ try {
     check(!document.body.textContent.includes('Other account draft'), 'Other account data leaked')
     await click('[aria-label="Filter drafts"] button:last-child')
     check(!document.querySelector('.drafts-list').textContent.includes('Draft lobby'), 'Draft filter failed')
-    await click('[aria-label="Refresh content"]')
-    check(document.querySelector('[aria-label="Filter drafts"] button:last-child').getAttribute('aria-pressed') === 'true', 'Refresh reset filter')
+    await click('#my-content-tab-posts'); await respond(0)
+    await click('#my-content-tab-drafts')
+    check(document.querySelector('[aria-label="Filter drafts"] button:last-child').getAttribute('aria-pressed') === 'true', 'Switching tabs reset the draft filter')
     window.confirm = () => true
     const row = [...document.querySelectorAll('.draft-row')].find(node => node.textContent.includes('Draft post'))
     await act(async () => { row.querySelector('button').click(); await flush() })
@@ -281,7 +274,7 @@ try {
       try { getDraft(user.id, draft.id, type) } catch { removed = true }
       check(removed, 'Delete did not remove selected draft')
       const published = seed(type, 'Ready to publish')
-      saveDraft(user.id, type, { ...published.formData, [type === 'post' ? 'content' : 'details']: 'Valid publish content' }, published.id)
+      saveDraft(user.id, type, { ...published.formData, game: 'CS2', channelSlug: 'counter-strike-2', [type === 'post' ? 'content' : 'details']: 'Valid publish content' }, published.id)
       await setup(`/create-${type}?draftId=${published.id}`)
       await click('form > .create-actions > .footer-publish')
       check(requests.length === 1 && requests[0].options.method === 'POST', 'Publish did not submit')

@@ -4,10 +4,10 @@ export const channelPresentation = {
   'counter-strike-2': { description: 'Talk tactics, matches, and team play in Counter-Strike 2.' },
   minecraft: { description: 'Share builds, adventures, and ideas from Minecraft.' },
   'league-of-legends': { description: 'Discuss champions, matches, and teamwork in League of Legends.' },
-  dota: { description: 'Talk heroes, matches, and strategy in Dota.' },
+  dota: { description: 'Talk heroes, matches, and strategy in Dota 2.' },
   'overwatch-2': { description: 'Discuss heroes, team play, and matches in Overwatch 2.' },
   'rocket-league': { description: 'Share plays, find teammates, and discuss Rocket League.' },
-  'it-takes-two': { description: 'Find a partner and discuss co-op adventures in It Takes Two.' },
+  'stardew-valley': { description: 'Share farm layouts, seasonal tips, and co-op plans in Stardew Valley.' },
 }
 
 // Most Followed is global; recommendations exclude it to avoid adjacent duplicates.

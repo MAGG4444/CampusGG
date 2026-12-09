@@ -19,6 +19,13 @@ import { AddDirectMessages1792368014000 } from './migrations/add-direct-messages
 import { AddSharedLobbyHistory1792368015000 } from './migrations/add-shared-lobby-history';
 
 import { AddLobbyInvitations1792368016000 } from './migrations/add-lobby-invitations';
+import { AddPlayerFeedback1792368017000 } from './migrations/1792368017000-add-player-feedback';
+
+import { AddProfilePictures1792368018000 } from './migrations/1792368018000-add-profile-pictures';
+import { ReplaceItTakesTwoChannel1792368018000 } from './migrations/replace-it-takes-two-channel';
+import { AddCommentDislikes1792368021000 } from './migrations/add-comment-dislikes';
+import { AddPostDislikes1792368020000 } from './migrations/add-post-dislikes';
+import { RenameDotaChannel1792368019000 } from './migrations/rename-dota-channel';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
 
@@ -46,6 +53,12 @@ export default new DataSource({
     AddDirectMessages1792368014000,
     AddSharedLobbyHistory1792368015000,
     AddLobbyInvitations1792368016000,
+    AddPlayerFeedback1792368017000,
+    AddProfilePictures1792368018000,
+    ReplaceItTakesTwoChannel1792368018000,
+    RenameDotaChannel1792368019000,
+    AddPostDislikes1792368020000,
+    AddCommentDislikes1792368021000,
   ],
   migrationsTransactionMode: 'all',
 });

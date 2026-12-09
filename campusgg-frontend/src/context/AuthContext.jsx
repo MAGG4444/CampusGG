@@ -1,8 +1,11 @@
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AuthContext } from './authContext.js'
 import { getCurrentUser, updateUserProfile } from '../api/users.js'
 import { sessionWithProfile } from '../utils/profile.js'
+
+import { onUnauthorized } from '../api/request.js'
+import { useNotifications } from '../components/notifications/useNotifications.js'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 const SESSION_KEY = 'campusgg-auth'
@@ -50,10 +53,21 @@ function restoreSession() {
   }
 }
 
-export function AuthProvider({ children }) {
+export function AuthProvider({ children, onExpired }) {
   const [session, setSession] = useState(restoreSession)
   const sessionRef = useRef(session)
   const profileRequest = useRef(false)
+
+  const { addNotification } = useNotifications()
+  useLayoutEffect(() => onUnauthorized(rejectedToken => {
+    if (sessionRef.current?.token !== rejectedToken) return
+    // Claim this expiration synchronously before parallel responses can handle it again.
+    sessionRef.current = null
+    sessionStorage.removeItem(SESSION_KEY)
+    setSession(null)
+    addNotification({ type: 'warning', title: 'Your session has expired. Please sign in again.' })
+    onExpired()
+  }), [addNotification, onExpired])
 
   // Refresh cached profile fields without invalidating an otherwise valid session.
   useEffect(() => {

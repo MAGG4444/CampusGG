@@ -2,6 +2,7 @@ import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
+  SubscribeMessage,
   OnGatewayConnection,
   OnGatewayDisconnect,
   OnGatewayInit,
@@ -9,11 +10,27 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { isUUID } from 'class-validator';
-import type { Namespace, Socket } from 'socket.io';
+import type { DefaultEventsMap, Namespace, Socket } from 'socket.io';
 import { Repository } from 'typeorm';
+import { Connection } from '../connections/connection.entity';
+import { connectionPairKey } from '../connections/connections.service';
 import { User } from '../users/user.entity';
 import { DirectMessageEvents } from './direct-message-events';
 import { PresenceService } from '../presence/presence.service';
+
+interface DirectMessageSocketData {
+  userId?: string;
+  typingTarget?: string;
+  lastTyping?: number;
+  typingSent?: boolean;
+}
+
+type DirectMessageSocket = Socket<
+  DefaultEventsMap,
+  DefaultEventsMap,
+  DefaultEventsMap,
+  DirectMessageSocketData
+>;
 
 const room = (id: string) => `direct-user:${id.toLowerCase()}`;
 
@@ -29,7 +46,10 @@ export class DirectMessagesGateway
   server!: Namespace;
 
   private readonly logger = new Logger(DirectMessagesGateway.name);
-  private readonly timers = new Map<Socket, ReturnType<typeof setTimeout>>();
+  private readonly timers = new Map<
+    DirectMessageSocket,
+    ReturnType<typeof setTimeout>
+  >();
   private unsubscribe?: () => void;
 
   constructor(
@@ -40,14 +60,14 @@ export class DirectMessagesGateway
   ) {}
 
   afterInit(): void {
-    this.unsubscribe = this.events.subscribe((users) => {
+    this.unsubscribe = this.events.subscribe((users, event) => {
       // Never broadcast message text or user IDs. The authenticated REST API
       // independently checks friendship and account status on every refresh.
-      this.server.to(users.map(room)).emit('direct-messages:changed');
+      this.server.to(users.map(room)).emit(event);
     });
   }
 
-  async handleConnection(client: Socket): Promise<void> {
+  async handleConnection(client: DirectMessageSocket): Promise<void> {
     try {
       const token: unknown = client.handshake.auth.token;
       if (typeof token !== 'string' || !token) throw new Error('Missing token');
@@ -79,6 +99,7 @@ export class DirectMessagesGateway
         client,
         setTimeout(() => client.disconnect(true), remaining),
       );
+      client.data.userId = user.id;
       this.presence.attach(client.id, user.id);
       client.emit('direct-messages:ready');
     } catch {
@@ -87,7 +108,67 @@ export class DirectMessagesGateway
     }
   }
 
-  handleDisconnect(client: Socket): void {
+  @SubscribeMessage('direct-messages:typing')
+  async typing(
+    client: DirectMessageSocket,
+    payload: { target?: unknown; typing?: unknown } | null,
+  ) {
+    const viewer = client.data.userId;
+    if (
+      !viewer ||
+      !payload ||
+      typeof payload.target !== 'string' ||
+      !isUUID(payload.target) ||
+      typeof payload.typing !== 'boolean'
+    )
+      return;
+    const target = payload.target.toLowerCase();
+    if (target === viewer) return;
+    if (!payload.typing) {
+      if (client.data.typingTarget === target) this.stopTyping(client);
+      return;
+    }
+    if (Date.now() - (client.data.lastTyping ?? 0) < 500) return;
+    client.data.lastTyping = Date.now();
+    if (client.data.typingTarget && client.data.typingTarget !== target)
+      this.stopTyping(client);
+    client.data.typingTarget = target;
+    const accepted = await this.users.manager
+      .getRepository(Connection)
+      .existsBy({
+        pairKey: connectionPairKey(viewer, target),
+        status: 'accepted',
+      });
+    if (accepted && client.connected && client.data.typingTarget === target) {
+      this.server.to(room(target)).volatile.emit('direct-messages:typing', {
+        sender: viewer,
+        typing: true,
+      });
+      client.data.typingSent = true;
+    }
+  }
+
+  private stopTyping(client: DirectMessageSocket) {
+    if (
+      client.data?.typingSent &&
+      client.data.typingTarget &&
+      client.data.userId
+    ) {
+      this.server
+        .to(room(client.data.typingTarget))
+        .volatile.emit('direct-messages:typing', {
+          sender: client.data.userId,
+          typing: false,
+        });
+    }
+    if (client.data) {
+      delete client.data.typingSent;
+      delete client.data.typingTarget;
+    }
+  }
+
+  handleDisconnect(client: DirectMessageSocket): void {
+    this.stopTyping(client);
     this.presence.detach(client.id);
     const timer = this.timers.get(client);
     if (timer) clearTimeout(timer);

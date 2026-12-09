@@ -1,5 +1,6 @@
 import {
   canonicalGameName,
+  canonicalRole,
   gameMatchKeys,
   gamesMatch,
   roleNounForGame,
@@ -7,6 +8,11 @@ import {
 } from './games.config';
 
 describe('games.config', () => {
+  it('requires a game for role selection', () => {
+    expect(rolesForGame('')).toEqual([]);
+    expect(canonicalRole(null, 'Support')).toBeNull();
+  });
+
   it.each([
     ['lol', 'League of Legends'],
     ['League', 'League of Legends'],

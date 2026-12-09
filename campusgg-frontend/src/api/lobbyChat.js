@@ -1,10 +1,10 @@
-const API_URL = import.meta.env?.VITE_API_URL || 'http://localhost:3000'
+import { apiFetch } from './request.js'
 
 async function request(lobbyId, token, options = {}, suffix = '') {
   if (!token) throw new Error('Please sign in to use Lobby Chat.')
-  const response = await fetch(`${API_URL}/lobbies/${encodeURIComponent(lobbyId)}/messages${suffix}`, {
+  const response = await apiFetch(`/lobbies/${encodeURIComponent(lobbyId)}/messages${suffix}`, {
     ...options,
-    headers: { Authorization: `Bearer ${token}`, ...(options.body ? { 'Content-Type': 'application/json' } : {}) },
+    token,
   })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {

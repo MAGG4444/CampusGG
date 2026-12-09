@@ -1,21 +1,18 @@
+import { apiFetch } from '../api/request.js'
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { JoinedLobbiesContext } from './joinedLobbiesContext.js'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 
 async function authenticatedRequest(path, token, options = {}) {
   if (!token) {
     throw new Error('Please sign in to continue.')
   }
 
-  const response = await fetch(`${API_URL}${path}`, {
+  const response = await apiFetch(path, {
     ...options,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...options.headers,
-    },
+    token,
   })
 
   const data = await response.json().catch(() => ({}))

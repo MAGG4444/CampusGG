@@ -76,6 +76,7 @@ export class ForumCommentsService {
         content: saved.content,
         parentReplyId: saved.parentReplyId,
         likeCount: 0,
+        dislikeCount: 0,
         author: {
           id: author.id,
           username: author.username,
@@ -125,14 +126,15 @@ export class ForumCommentsService {
       ? await this.likes
           .createQueryBuilder('likes')
           .select('likes.comment_id', 'id')
-          .addSelect('COUNT(*)', 'count')
+          .addSelect('COUNT(*) FILTER (WHERE NOT likes.is_dislike)::int', 'likeCount')
+          .addSelect('COUNT(*) FILTER (WHERE likes.is_dislike)::int', 'dislikeCount')
           .where('likes.comment_id IN (:...ids)', {
             ids: comments.map((item) => item.id),
           })
           .groupBy('likes.comment_id')
-          .getRawMany<{ id: string; count: string }>()
+          .getRawMany<{ id: string; likeCount: number; dislikeCount: number }>()
       : [];
-    const countMap = new Map(counts.map((row) => [row.id, Number(row.count)]));
+    const countMap = new Map(counts.map((row) => [row.id, row]));
     return {
       comments: comments.map((comment) =>
         comment.deletedAt
@@ -145,8 +147,13 @@ export class ForumCommentsService {
               updatedAt: comment.updatedAt,
               deletedAt: comment.deletedAt,
               likeCount: 0,
+              dislikeCount: 0,
             }
-          : { ...comment, likeCount: countMap.get(comment.id) ?? 0 },
+          : {
+              ...comment,
+              likeCount: countMap.get(comment.id)?.likeCount ?? 0,
+              dislikeCount: countMap.get(comment.id)?.dislikeCount ?? 0,
+            },
       ),
       total,
       page: safePage,
@@ -265,6 +272,7 @@ export class ForumCommentsService {
       .innerJoin('likes.comment', 'comment')
       .innerJoin('comment.post', 'post')
       .select('comment.id', 'id')
+      .addSelect('likes.is_dislike', 'disliked')
       .where(
         'post.id = :postId AND likes.user_id = :userId AND comment.deleted_at IS NULL',
         {
@@ -272,15 +280,19 @@ export class ForumCommentsService {
           userId,
         },
       )
-      .getRawMany<{ id: string }>();
-    return { ids: rows.map((row) => row.id) };
+      .getRawMany<{ id: string; disliked: boolean }>();
+    return {
+      ids: rows.filter(row => !row.disliked).map(row => row.id),
+      dislikedIds: rows.filter(row => row.disliked).map(row => row.id),
+    };
   }
 
   async setLike(
     postId: string,
     commentId: string,
     userId: string,
-    liked: boolean,
+    selected: boolean,
+    isDislike = false,
   ) {
     return this.comments.manager.transaction(async (manager) => {
       const likes = manager.getRepository(ForumCommentLike);
@@ -295,25 +307,23 @@ export class ForumCommentsService {
         .getOne();
       if (!comment || comment.deletedAt)
         throw new NotFoundException('Forum comment not found');
-      if (comment.parentReplyId)
+      if (comment.parentReplyId && !isDislike)
         throw new BadRequestException('Subreplies cannot be liked');
-      if (liked) {
+      const voter = { comment: { id: commentId }, user: { id: userId } };
+      if (selected) {
         await likes
           .createQueryBuilder()
           .insert()
-          .values({ comment: { id: commentId }, user: { id: userId } })
-          .orIgnore()
+          .values({ ...voter, isDislike })
+          .orUpdate(['is_dislike'], ['comment_id', 'user_id'])
           .execute();
       } else {
-        await likes.delete({
-          comment: { id: commentId },
-          user: { id: userId },
-        });
+        await likes.delete({ ...voter, isDislike });
       }
-      const likeCount = await likes.count({
-        where: { comment: { id: commentId } },
-      });
-      return { liked, likeCount };
+      const vote = await likes.findOneBy(voter);
+      const likeCount = await likes.countBy({ comment: { id: commentId }, isDislike: false });
+      const dislikeCount = await likes.countBy({ comment: { id: commentId }, isDislike: true });
+      return { liked: vote?.isDislike === false, disliked: vote?.isDislike === true, likeCount, dislikeCount };
     });
   }
 }

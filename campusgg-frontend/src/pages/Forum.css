@@ -169,6 +169,7 @@
 .community-card-link { position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
 .community-card-header { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .community-logo { display: inline-grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; overflow: hidden; border-radius: 9px; background: #e8edf2; color: #10243a; }
+.community-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .community-logo-small { flex-basis: 24px; width: 24px; height: 24px; border-radius: 5px; }
 .community-card-title { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .community-card-title strong { font-size: .9rem; color: var(--text); overflow-wrap: anywhere; }

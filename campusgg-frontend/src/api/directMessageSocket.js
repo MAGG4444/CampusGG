@@ -1,6 +1,6 @@
 import { io } from 'socket.io-client'
 
-export function subscribeDirectMessages(token, onChange, connect = io, config = import.meta.env || {}) {
+export function subscribeDirectMessages(token, onChange, onConnectionsChange, connect = io, config = import.meta.env || {}, onTyping) {
   if (!token) return () => {}
   const pageOrigin = globalThis.location?.origin || 'http://localhost:5173'
   const apiOrigin = new URL(config.VITE_API_URL || 'http://localhost:3000', pageOrigin).origin
@@ -13,18 +13,37 @@ export function subscribeDirectMessages(token, onChange, connect = io, config = 
     timeout: 8000,
   })
   let timer
-  function refresh() {
+  const pending = new Set()
+  function schedule(callback) {
     // Batch bursts so notification delivery cannot repeatedly abort REST reads.
+    if (!callback) return
+    pending.add(callback)
     if (timer !== undefined) return
-    timer = setTimeout(() => { timer = undefined; onChange() }, 100)
+    timer = setTimeout(() => {
+      timer = undefined
+      for (const refresh of pending) refresh()
+      pending.clear()
+    }, 100)
   }
-  socket.on('direct-messages:ready', refresh)
-  socket.on('direct-messages:changed', refresh)
+  const messages = () => schedule(onChange)
+  const connections = () => schedule(onConnectionsChange)
+  function ready() {
+    connections()
+    messages()
+  }
+  socket.on('direct-messages:ready', ready)
+  if (onConnectionsChange) socket.on('connections:changed', connections)
+  socket.on('direct-messages:changed', messages)
+  if (onTyping) socket.on('direct-messages:typing', onTyping)
   socket.connect()
-  return () => {
+  function stop() {
+    if (onTyping) socket.off('direct-messages:typing', onTyping)
     clearTimeout(timer)
-    socket.off('direct-messages:ready', refresh)
-    socket.off('direct-messages:changed', refresh)
+    socket.off('direct-messages:ready', ready)
+    if (onConnectionsChange) socket.off('connections:changed', connections)
+    socket.off('direct-messages:changed', messages)
     socket.disconnect()
   }
+  stop.typing = (target, typing) => { if (socket.connected) socket.volatile.emit('direct-messages:typing', { target, typing }) }
+  return stop
 }

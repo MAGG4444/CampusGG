@@ -27,3 +27,29 @@ export function isGroupedMessage(previous, current) {
 export function shouldSendOnKey(event) {
   return event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229
 }
+
+// Leave the divider's space in the log so fading it cannot move the reading position.
+export function observeUnreadDivider(history, divider, onViewed) {
+  if (!history || !divider || typeof IntersectionObserver === 'undefined') return
+  let timer
+  let intersecting = false
+  function update() {
+    clearTimeout(timer)
+    if (intersecting && document.visibilityState === 'visible') {
+      timer = setTimeout(() => {
+        onViewed?.()
+        divider.dataset.read = 'true'
+        divider.setAttribute('aria-hidden', 'true')
+        observer.disconnect()
+        document.removeEventListener('visibilitychange', update)
+      }, 2000)
+    }
+  }
+  const observer = new IntersectionObserver(([entry]) => {
+    intersecting = entry.isIntersecting
+    update()
+  }, { root: history })
+  observer.observe(divider)
+  document.addEventListener('visibilitychange', update)
+  return () => { clearTimeout(timer); observer.disconnect(); document.removeEventListener('visibilitychange', update) }
+}

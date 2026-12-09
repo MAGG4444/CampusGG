@@ -2,7 +2,7 @@ const PREFIX = 'campusgg-draft:v1:'
 
 export const draftDefaults = {
   lobby: {
-    lobbyName: '', subtitle: '', administratorInput: '', administrators: [],
+    lobbyName: '',
     tags: ['All Categories'], game: '', skillLevel: '', neededRoles: [],
     details: '', participantLimit: 'unlimited', visibility: 'public',
   },
@@ -19,14 +19,16 @@ const isDate = (value) => typeof value === 'string' && Number.isFinite(Date.pars
 // Only known form fields cross the persistence boundary; never copy auth/session data.
 function sanitizeForm(type, data) {
   if (!Object.hasOwn(draftDefaults, type) || !isObject(data)) throw new Error('Invalid draft data.')
-  // Older post drafts stored a separate subtitle. Keep that text by moving it
-  // to the beginning of the content now that the editor uses one content field.
-  const lobbyCompatibleData = type === 'lobby' && data.game === undefined
-    ? { ...data, game: '' }
-    : data
-  const source = type === 'post' && typeof data.subtitle === 'string' && data.subtitle.trim()
-    ? { ...data, content: [data.subtitle.trim(), data.content].filter(Boolean).join('\n\n') }
-    : lobbyCompatibleData
+  let source = data
+  if (typeof data.subtitle === 'string' && data.subtitle.trim()) {
+    if (type === 'post') {
+      // Older post drafts stored a separate subtitle.
+      source = { ...data, content: [data.subtitle.trim(), data.content].filter(Boolean).join('\n\n') }
+    } else if (data.details === undefined || (typeof data.details === 'string' && !data.details.trim())) {
+      // Keep the summary from lobby drafts that had no long description.
+      source = { ...data, details: data.subtitle.trim() }
+    }
+  }
   const result = {}
   for (const [field, defaultValue] of Object.entries(draftDefaults[type])) {
     const value = source[field] === undefined ? defaultValue : source[field]
@@ -41,6 +43,7 @@ function sanitizeForm(type, data) {
     }
     result[field] = Array.isArray(value) ? [...value] : value
   }
+  if (type === 'lobby' && !result.game.trim()) result.neededRoles = []
   const selectedTags = type === 'lobby' ? result.tags : [result.tag]
   const visibility = type === 'lobby'
     ? ['public', 'private', 'friends']

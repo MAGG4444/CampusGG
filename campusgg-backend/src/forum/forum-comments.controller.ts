@@ -96,6 +96,40 @@ export class ForumCommentsController {
     );
   }
 
+  @Post(':commentId/dislike')
+  @UseGuards(JwtAuthGuard)
+  dislike(
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (!request.user?.id) throw new UnauthorizedException();
+    return this.commentsService.setLike(
+      postId,
+      commentId,
+      request.user.id,
+      true,
+      true,
+    );
+  }
+
+  @Delete(':commentId/dislike')
+  @UseGuards(JwtAuthGuard)
+  removeDislike(
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (!request.user?.id) throw new UnauthorizedException();
+    return this.commentsService.setLike(
+      postId,
+      commentId,
+      request.user.id,
+      false,
+      true,
+    );
+  }
+
   @Patch(':commentId')
   @UseGuards(JwtAuthGuard)
   update(

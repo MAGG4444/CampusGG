@@ -18,6 +18,7 @@ import {
 } from './scoring.utils';
 
 export interface SuggestedUserCandidate {
+  profilePictureVersion?: string | null;
   id: string;
   username: string;
   displayName?: string | null;
