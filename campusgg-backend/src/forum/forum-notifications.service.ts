@@ -5,6 +5,7 @@ import type { SelectQueryBuilder } from 'typeorm';
 import { DirectMessageEvents } from '../direct-messages/direct-message-events';
 import { ForumNotification } from './forum-notification.entity';
 import type { ForumNotificationKind } from './forum-notification.entity';
+import { forumReplyPreview } from './forum-reply-preview';
 
 interface ForumActivity {
   recipientId?: string;
@@ -24,7 +25,7 @@ interface InboxRow {
   postId: string;
   postTitle: string;
   replyId: string | null;
-  replyPreview: string | null;
+  replyContent: string | null;
 }
 
 async function recordForumActivity(
@@ -47,13 +48,27 @@ async function recordForumActivity(
     .returning('id')
     .execute();
   const row: unknown = Array.isArray(result.raw) ? result.raw[0] : undefined;
-  if (row && typeof row === 'object' && 'id' in row && typeof row.id === 'string') {
+  if (
+    row &&
+    typeof row === 'object' &&
+    'id' in row &&
+    typeof row.id === 'string'
+  ) {
     return { recipientId, id: row.id };
   }
 }
 
-function toInboxItem({ username, displayName, ...row }: InboxRow) {
-  return { ...row, actorName: displayName || username };
+function toInboxItem({
+  username,
+  displayName,
+  replyContent,
+  ...row
+}: InboxRow) {
+  return {
+    ...row,
+    actorName: displayName || username,
+    replyPreview: forumReplyPreview(replyContent),
+  };
 }
 
 const PAGE_SIZE = 20;
@@ -117,7 +132,7 @@ export class ForumNotificationsService {
       .addSelect('post.id', 'postId')
       .addSelect('post.title', 'postTitle')
       .addSelect('comment.id', 'replyId')
-      .addSelect('LEFT(comment.content, 120)', 'replyPreview');
+      .addSelect('comment.content', 'replyContent');
   }
 
   async get(recipientId: string, id: string) {

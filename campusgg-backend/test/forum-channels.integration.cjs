@@ -11,6 +11,10 @@ const { io } = require('socket.io-client');
 const load = (path, name) => require(`../dist/${path}`)[name];
 const User = load('users/user.entity', 'User');
 const Post = load('forum/forum-post.entity', 'ForumPost');
+const Media = load('forum/forum-media.entity', 'ForumMedia');
+const MediaService = load('forum/forum-media.service', 'ForumMediaService');
+const MediaController = load('forum/forum-media.controller', 'ForumMediaController');
+const CompositionMigration = load('database/migrations/add-forum-post-composition', 'AddForumPostComposition1792368024000');
 const Like = load('forum/forum-post-like.entity', 'ForumPostLike');
 const Comment = load('forum/forum-comment.entity', 'ForumComment');
 const Channel = load('forum/forum-channel.entity', 'ForumChannel');
@@ -30,7 +34,7 @@ const RankIndexes = load('database/migrations/add-forum-ranking-indexes', 'AddFo
 test('persistent channels filter historical posts and paginate deterministically', async t => {
   assert.ok(process.env.DATABASE_URL, 'DATABASE_URL is required');
   const schema = `test_channels_${randomUUID().replaceAll('-', '')}`;
-  const entities = [User, Post, Like, Comment, Channel, Follow, PostFollow, Notification];
+  const entities = [User, Post, Like, Comment, Channel, Follow, PostFollow, Notification, Media];
   const db = new DataSource({ type: 'postgres', url: process.env.DATABASE_URL, schema, entities, synchronize: false });
   await db.initialize();
   let app;
@@ -44,6 +48,16 @@ test('persistent channels filter historical posts and paginate deterministically
   const user = await db.getRepository(User).save({ email: 'channels@example.edu', username: 'channeluser', displayName: 'Player', eduVerified: true, password: 'hash' });
   const saved = await db.getRepository(Post).save(['CS2', ' Counter-Strike 2 ', null, 'Unknown game'].map((game, i) => ({ author: user, title: `Post ${i}`, content: 'Content', game, createdAt: new Date('2026-01-01T00:00:00Z') })));
   const runner = db.createQueryRunner();
+  await db.query(`ALTER TABLE "${schema}".forum_posts DROP COLUMN media,
+    DROP COLUMN link_url, DROP COLUMN content_format, DROP COLUMN tags`);
+  await new CompositionMigration().up(runner);
+  await new CompositionMigration().up(runner);
+  const migratedPost = await db.getRepository(Post).findOneByOrFail({ id: saved[0].id });
+  assert.equal(migratedPost.content, 'Content');
+  assert.equal(migratedPost.contentFormat, 'plain');
+  assert.equal(migratedPost.linkUrl, null);
+  assert.deepEqual(migratedPost.tags, []);
+  assert.deepEqual(migratedPost.media, []);
   await new PostFollowMigration().up(runner);
   await new PostFollowMigration().up(runner);
   const migration = new Migration();
@@ -74,9 +88,9 @@ test('persistent channels filter historical posts and paginate deterministically
   await runner.release();
   const module = await Test.createTestingModule({
     imports: [JwtModule.register({ secret: 'integration-test-secret' })],
-    controllers: [load('forum/forum-like-status.controller', 'ForumLikeStatusController'), load('forum/forum.controller', 'ForumController'), load('forum/forum-channels.controller', 'ForumChannelsController'), load('forum/forum-follows.controller', 'ForumFollowsController'), load('forum/forum-ranking.controller', 'ForumRankingController'), load('forum/forum-post-follows.controller', 'ForumPostFollowsController'), ForumNotificationsController],
+    controllers: [load('forum/forum-like-status.controller', 'ForumLikeStatusController'), load('forum/forum.controller', 'ForumController'), load('forum/forum-channels.controller', 'ForumChannelsController'), load('forum/forum-follows.controller', 'ForumFollowsController'), load('forum/forum-ranking.controller', 'ForumRankingController'), load('forum/forum-post-follows.controller', 'ForumPostFollowsController'), ForumNotificationsController, MediaController],
     providers: [load('forum/forum.service', 'ForumService'), load('forum/forum-channels.service', 'ForumChannelsService'), load('forum/forum-follows.service', 'ForumFollowsService'), load('forum/forum-ranking.service', 'ForumRankingService'), load('forum/forum-post-follows.service', 'ForumPostFollowsService'),
-      NotificationEvents, ForumNotificationsService, DirectMessagesGateway,
+      NotificationEvents, ForumNotificationsService, DirectMessagesGateway, MediaService,
       { provide: PresenceService, useValue: { attach() {}, detach() {} } },
       ...entities.map(entity => ({ provide: getRepositoryToken(entity), useValue: db.getRepository(entity) }))],
   }).compile();
@@ -289,6 +303,187 @@ test('persistent channels filter historical posts and paginate deterministically
   assert.equal(farmPost.status, 201);
   assert.equal(farmPost.body.game, 'Stardew Valley');
   assert.ok((await get('/forum/channels/stardew-valley/posts')).body.posts.some(post => post.id === farmPost.body.id));
+
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0u0AAAAASUVORK5CYII=', 'base64');
+  await t.test('expires abandoned selections across accounts and keeps saved draft media', async () => {
+    const service = module.get(MediaService);
+    const media = db.getRepository(Media);
+    const saved = await service.upload(user.id, png);
+    const abandoned = await service.upload(user.id, png);
+    const old = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+    await media.update({ ownerId: user.id }, { createdAt: old });
+    await service.retain(saved.id, user.id);
+    const recent = await service.upload(user2.id, png);
+    assert.equal(await media.countBy({ id: abandoned.id }), 0);
+    assert.equal(await media.countBy({ id: saved.id }), 1);
+    await service.discard(saved.id, user2.id);
+    assert.equal(await media.countBy({ id: saved.id }), 1);
+    await service.discard(saved.id, user.id);
+    await service.discard(recent.id, user2.id);
+    assert.equal(await media.count(), 0);
+  });
+
+  await t.test('publishes a composition and keeps its attachments private until publication', async () => {
+    const baseUrl = await app.getUrl();
+    const file = new FormData();
+    file.append('file', new Blob([png], { type: 'image/png' }), 'round.png');
+    const uploaded = await fetch(baseUrl + '/forum/media', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: file,
+    });
+    assert.equal(uploaded.status, 201);
+    const { id, kind } = await uploaded.json();
+    const mediaPath = baseUrl + '/forum/media/' + id;
+    assert.equal((await fetch(mediaPath)).status, 404);
+    assert.equal((await fetch(mediaPath + '/preview')).status, 401);
+    const preview = await fetch(mediaPath + '/preview', { headers: { Authorization: `Bearer ${token}` } });
+    assert.deepEqual(Buffer.from(await preview.arrayBuffer()), png);
+    const retained = await fetch(mediaPath + '/retain', { method: 'PATCH', headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(retained.status, 204);
+    assert.equal((await fetch(mediaPath)).status, 404);
+    const post = {
+      title: 'Round highlights', channelSlug: 'valorant', tags: [' Ranked '],
+      contentFormat: 'markdown', media: [{ id, kind }], linkUrl: 'https://example.org/round',
+    };
+    const unauthorized = await fetch(baseUrl + '/forum/posts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token2}` },
+      body: JSON.stringify(post),
+    });
+    assert.equal(unauthorized.status, 400);
+    assert.equal((await create({ ...post, media: [{ id, kind: 'video' }] })).status, 400);
+    const published = await create(post);
+    assert.equal(published.status, 201);
+    const postPath = '/forum/posts/' + published.body.id;
+    const detail = (await get(postPath)).body;
+    const ranked = (await get('/forum/feed/all?search=Round%20highlights')).body.posts[0];
+    for (const result of [published.body, detail, ranked]) {
+      assert.equal(result.hasImage, true);
+      assert.equal(result.contentFormat, 'markdown');
+      assert.equal(result.content, '');
+      assert.equal(result.linkUrl, post.linkUrl);
+      assert.deepEqual(result.tags, ['Ranked']);
+      assert.deepEqual(result.media, [{ id, kind: 'image' }]);
+    }
+    assert.deepEqual(Buffer.from(await (await fetch(mediaPath)).arrayBuffer()), png);
+    const range = await fetch(mediaPath, { headers: { Range: 'bytes=0-7' } });
+    assert.equal(range.status, 206);
+    assert.equal(range.headers.get('Content-Range'), `bytes 0-7/${png.length}`);
+    assert.deepEqual(Buffer.from(await range.arrayBuffer()), png.subarray(0, 8));
+    const patch = data => fetch(baseUrl + postPath, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(data),
+    });
+    assert.equal((await patch({ linkUrl: null, media: [] })).status, 400);
+    const source = '    code sample\n\n**Well played**  \nNext round.\n';
+    const formatted = await patch({ content: source });
+    assert.equal(formatted.status, 200);
+    const editedBody = await formatted.json();
+    assert.deepEqual(editedBody.media, [{ id, kind: 'image' }]);
+    assert.equal(editedBody.content, source);
+    const secondPost = await create({ ...post, title: 'Another angle', content: source });
+    assert.equal(secondPost.status, 201);
+    assert.equal(secondPost.body.content, source);
+    assert.equal((await patch({ media: [] })).status, 200);
+    assert.equal((await fetch(mediaPath)).status, 200);
+    assert.equal((await call(postPath, 'DELETE')).status, 200);
+    assert.equal((await call('/forum/posts/' + secondPost.body.id, 'DELETE')).status, 200);
+    assert.equal(await db.getRepository(Media).countBy({ id }), 0);
+    assert.equal((await fetch(mediaPath)).status, 404);
+  });
+
+  await t.test('adds a private upload inside an existing post and removes it independently of its gallery', async () => {
+    const service = module.get(MediaService);
+    const gallery = await service.upload(user.id, png);
+    const inline = { ...await service.upload(user.id, png), placement: 'body' };
+    const other = { ...await service.upload(user2.id, png), placement: 'body' };
+    const baseUrl = await app.getUrl();
+    const bodyWith = ({ id }) => 'Before the round.\n\n![Map overview](/forum/media/' + id + ')\n\nAfter the round.';
+    const post = await create({
+      title: 'Map review', channelSlug: 'valorant', content: 'Round review', media: [gallery],
+    });
+    assert.equal(post.status, 201);
+    const path = '/forum/posts/' + post.body.id;
+    const patch = changes => fetch(baseUrl + path, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(changes),
+    });
+    const inlineUrl = baseUrl + '/forum/media/' + inline.id;
+    assert.equal((await fetch(inlineUrl)).status, 404);
+    assert.equal((await patch({ content: bodyWith(inline), media: [gallery, inline] })).status, 400);
+    assert.equal((await patch({ contentFormat: 'markdown', content: bodyWith(other), media: [gallery, other] })).status, 400);
+    assert.equal((await patch({ contentFormat: 'markdown', content: bodyWith(inline), media: [{ ...inline, kind: 'video' }] })).status, 400);
+    assert.equal((await get(path)).body.content, 'Round review');
+    assert.equal((await fetch(baseUrl + '/forum/media/' + other.id)).status, 404);
+    const edited = await patch({ contentFormat: 'markdown', content: bodyWith(inline), media: [gallery, inline] });
+    assert.equal(edited.status, 200);
+    assert.deepEqual((await edited.json()).media, [gallery, inline]);
+    assert.deepEqual(Buffer.from(await (await fetch(inlineUrl)).arrayBuffer()), png);
+    assert.equal((await patch({ title: 'Reviewed map' })).status, 200);
+    const reopened = (await get(path)).body;
+    assert.equal(reopened.content, bodyWith(inline));
+    assert.deepEqual(reopened.media, [gallery, inline]);
+    assert.equal((await patch({ contentFormat: 'plain' })).status, 400);
+    const removed = await patch({ content: 'Round review', media: [gallery] });
+    assert.equal(removed.status, 200);
+    const updated = await removed.json();
+    assert.deepEqual(updated.media, [gallery]);
+    assert.equal(updated.hasImage, true);
+    assert.equal((await fetch(inlineUrl)).status, 404);
+    assert.equal((await call(path, 'DELETE')).status, 200);
+    await service.discard(other.id, user2.id);
+  });
+
+  await t.test('published single images and multipart uploads use the editable gallery and original image URL', async () => {
+    const baseUrl = await app.getUrl();
+    const existing = await db.getRepository(Post).save({
+      author: user, game: 'Valorant', title: 'Existing image post', content: 'Original body', image: png, hasImage: true,
+    });
+    const Backfill = load('database/migrations/migrate-post-images-to-media', 'MigratePostImagesToMedia1792368025000');
+    const migrationRunner = db.createQueryRunner();
+    try {
+      await new Backfill().up(migrationRunner);
+      await new Backfill().up(migrationRunner);
+    } finally {
+      await migrationRunner.release();
+    }
+    const migrated = (await get('/forum/posts/' + existing.id)).body;
+    const pixels = Buffer.alloc(12);
+    pixels.writeUInt32BE(1, 0);
+    pixels.writeUInt32BE(1, 4);
+    pixels.set([100, 80, 60, 255], 8);
+    const upload = new FormData();
+    upload.append('title', 'Multipart image post');
+    upload.append('channelSlug', 'valorant');
+    upload.append('image', new Blob([pixels]), 'pixels.rgba');
+    const multipart = await fetch(baseUrl + '/forum/posts', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: upload,
+    });
+    assert.equal(multipart.status, 201);
+    const createdImage = await multipart.json();
+    for (const post of [migrated, createdImage]) {
+      assert.equal(post.hasImage, true);
+      assert.equal(post.media.length, 1);
+      const [image] = post.media;
+      assert.equal(image.kind, 'image');
+      const oldPath = baseUrl + '/forum/posts/' + post.id + '/image';
+      const currentPath = baseUrl + '/forum/media/' + image.id;
+      const legacyRead = await fetch(oldPath);
+      assert.equal(legacyRead.headers.get('content-type'), 'image/png');
+      const bytes = Buffer.from(await legacyRead.arrayBuffer());
+      assert.deepEqual(bytes, Buffer.from(await (await fetch(currentPath)).arrayBuffer()));
+      if (post.id === existing.id) assert.deepEqual(bytes, png);
+      const patch = auth => fetch(baseUrl + '/forum/posts/' + post.id, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth}` },
+        body: JSON.stringify({ media: [], content: 'Updated body' }),
+      });
+      assert.equal((await patch(token2)).status, 403);
+      const removal = await patch(token);
+      assert.equal(removal.status, 200);
+      assert.equal((await removal.json()).hasImage, false);
+      assert.equal((await fetch(oldPath)).status, 404);
+      assert.equal((await fetch(currentPath)).status, 404);
+    }
+  });
 
   await t.test('a new post like refreshes the author’s inbox through the private socket', async realtime => {
     const jwt = module.get(JwtService);

@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -84,6 +85,7 @@ export class LobbiesController {
 
   @Get('db')
   @UseGuards(OptionalJwtAuthGuard)
+  @Header('Cache-Control', 'private, no-store')
   async getDatabaseLobbies(
     @Query() filters: SearchLobbiesDto,
     @Req() request: AuthenticatedRequest,
@@ -115,8 +117,13 @@ export class LobbiesController {
   }
 
   @Get(':id')
-  async getLobbyById(@Param('id', ParseUUIDPipe) id: string) {
-    return this.lobbiesService.findOne(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async getLobbyById(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.lobbiesService.findOne(id, request.user?.id);
   }
 
   // ============================================================
@@ -190,6 +197,23 @@ export class LobbiesController {
     return { message: 'Successfully joined lobby' };
   }
 
+  @Post(':id/switch')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async switchLobby(
+    @Param('id', ParseUUIDPipe) lobbyId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() confirmation: SwitchLobbyDto,
+  ) {
+    const role = await this.lobbiesService.joinLobby(
+      lobbyId,
+      this.getAuthenticatedUserId(request),
+      undefined,
+      confirmation,
+    );
+    return { message: 'Successfully joined lobby', role };
+  }
+
   @Post(':id/invitations/:messageId/switch')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
@@ -199,7 +223,12 @@ export class LobbiesController {
     @Req() request: AuthenticatedRequest,
     @Body() confirmation: SwitchLobbyDto,
   ) {
-    await this.lobbiesService.joinLobby(lobbyId, this.getAuthenticatedUserId(request), messageId, confirmation);
+    await this.lobbiesService.joinLobby(
+      lobbyId,
+      this.getAuthenticatedUserId(request),
+      messageId,
+      confirmation,
+    );
     return { message: 'Successfully joined lobby' };
   }
 
@@ -221,8 +250,15 @@ export class LobbiesController {
 
   @Get(':id/members')
   @UseGuards(JwtAuthGuard)
-  async getLobbyMembers(@Param('id', ParseUUIDPipe) lobbyId: string) {
-    return this.lobbiesService.findMembers(lobbyId);
+  @Header('Cache-Control', 'private, no-store')
+  async getLobbyMembers(
+    @Param('id', ParseUUIDPipe) lobbyId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.lobbiesService.findMembers(
+      lobbyId,
+      this.getAuthenticatedUserId(request),
+    );
   }
 
   @Patch(':id')
@@ -232,7 +268,11 @@ export class LobbiesController {
     @Req() request: AuthenticatedRequest,
     @Body() dto: CreateLobbyDto,
   ) {
-    return this.lobbiesService.editLobby(lobbyId, this.getAuthenticatedUserId(request), dto);
+    return this.lobbiesService.editLobby(
+      lobbyId,
+      this.getAuthenticatedUserId(request),
+      dto,
+    );
   }
 
   @Delete(':id')

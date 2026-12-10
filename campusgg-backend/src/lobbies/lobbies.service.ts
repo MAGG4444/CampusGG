@@ -12,7 +12,15 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Raw, Repository } from 'typeorm';
+import {
+  And,
+  EntityManager,
+  Equal,
+  FindOptionsWhere,
+  In,
+  Raw,
+  Repository,
+} from 'typeorm';
 
 import { UsersService } from '../users/users.service';
 import {
@@ -34,6 +42,7 @@ import { DirectMessage } from '../direct-messages/direct-message.entity';
 import { Connection } from '../connections/connection.entity';
 import { connectionPairKey } from '../connections/connections.service';
 import { invitationExpired } from './lobby-invitation';
+import { transferOrCloseLobby } from './transfer-or-close-lobby';
 
 @Injectable()
 export class LobbiesService {
@@ -87,11 +96,62 @@ export class LobbiesService {
   // Retrieve lobbies from PostgreSQL with optional filters
   // ============================================================
 
+  private visibleLobbyWhere(
+    search: FindOptionsWhere<Lobby>,
+    viewerId?: string,
+    detailId?: string,
+  ): FindOptionsWhere<Lobby> | FindOptionsWhere<Lobby>[] {
+    const base = detailId ? { ...search, id: detailId } : search;
+    // Private rooms keep their existing direct-link preview, outside discovery.
+    const unrestricted = {
+      ...base,
+      visibility: detailId
+        ? In([LobbyVisibility.PUBLIC, LobbyVisibility.PRIVATE])
+        : LobbyVisibility.PUBLIC,
+    };
+    if (!viewerId) return unrestricted;
+
+    const manager = this.lobbiesRepository.manager;
+    const joined = Raw(
+      (id) => {
+        const memberships = manager
+          .createQueryBuilder(LobbyMember, 'membership')
+          .select('membership.lobby_id')
+          .where('membership.user_id = :viewerId');
+        return `${id} IN (${memberships.getQuery()})`;
+      },
+      { viewerId },
+    );
+    const friendHost = Raw(
+      (id) => {
+        const friends = manager
+          .createQueryBuilder(Connection, 'friendship')
+          .select(
+            'CASE WHEN friendship.requesterId = :viewerId THEN friendship.recipientId ELSE friendship.requesterId END',
+          )
+          .where("friendship.status = 'accepted'")
+          .andWhere(
+            '(friendship.requesterId = :viewerId OR friendship.recipientId = :viewerId)',
+          );
+        return `${id} IN (${friends.getQuery()})`;
+      },
+      { viewerId },
+    );
+    return [
+      unrestricted,
+      { ...base, id: detailId ? And(Equal(detailId), joined) : joined },
+      {
+        ...base,
+        visibility: LobbyVisibility.FRIENDS,
+        host: { id: friendHost },
+      },
+    ];
+  }
+
   async findAll(
     filters: SearchLobbiesDto = {},
     userId?: string,
   ): Promise<Array<Lobby & { memberCount: number }>> {
-    const memberships = userId ? await this.findMyMemberships(userId) : [];
     const gameKeys = gameMatchKeys(filters.game);
     const search = {
       ...(gameKeys.length
@@ -120,12 +180,7 @@ export class LobbiesService {
         updatedAt: true,
         host: { id: true, username: true },
       },
-      where: memberships.length
-        ? [
-            { ...search, visibility: LobbyVisibility.PUBLIC },
-            { ...search, id: In(memberships.map(({ lobbyId }) => lobbyId)) },
-          ]
-        : { ...search, visibility: LobbyVisibility.PUBLIC },
+      where: this.visibleLobbyWhere(search, userId),
       order: {
         createdAt: 'DESC',
       },
@@ -244,9 +299,9 @@ export class LobbiesService {
   // Retrieve a specific lobby using its UUID
   // ============================================================
 
-  async findOne(id: string): Promise<Lobby> {
+  async findOne(id: string, viewerId?: string): Promise<Lobby> {
     const lobby = await this.lobbiesRepository.findOne({
-      where: { id },
+      where: this.visibleLobbyWhere({}, viewerId, id),
     });
 
     if (!lobby) {
@@ -303,16 +358,12 @@ export class LobbiesService {
           })
         : null;
       if (current && membership) {
-        await this.switchMembership(
-          manager,
-          current,
-          membership,
-          confirmation,
-        );
+        await this.switchMembership(manager, current, membership, confirmation);
       } else if (confirmation) {
         throw new ConflictException({
           code: 'LOBBY_MEMBERSHIP_CHANGED',
-          message: 'You are no longer in that lobby. Select Create Lobby to continue.',
+          message:
+            'You are no longer in that lobby. Select Create Lobby to continue.',
         });
       }
       // Construct the lobby entity
@@ -357,8 +408,13 @@ export class LobbiesService {
   // Add a user to an existing public lobby
   // ============================================================
 
-  async joinLobby(lobbyId: string, userId: string, invitationId?: string, confirmation?: SwitchLobbyDto): Promise<void> {
-    await this.lobbiesRepository.manager.transaction(async (manager) => {
+  async joinLobby(
+    lobbyId: string,
+    userId: string,
+    invitationId?: string,
+    confirmation?: SwitchLobbyDto,
+  ): Promise<LobbyMemberRole> {
+    return this.lobbiesRepository.manager.transaction(async (manager) => {
       const user = await manager.findOne(User, {
         where: { id: userId },
         lock: { mode: 'pessimistic_write' },
@@ -367,11 +423,14 @@ export class LobbiesService {
       if (!user) throw new NotFoundException(`User ${userId} not found`);
 
       // Opposing switches must take the two lobby locks in the same order.
-      const ids = confirmation ? [...new Set([lobbyId, confirmation.currentLobbyId])].sort() : [lobbyId];
+      const ids = confirmation
+        ? [...new Set([lobbyId, confirmation.currentLobbyId])].sort()
+        : [lobbyId];
       let lobby: Lobby | null = null;
       for (const id of ids) {
         const locked = await manager.findOne(Lobby, {
-          where: { id }, lock: { mode: 'pessimistic_write' },
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
         });
         if (id === lobbyId) lobby = locked;
       }
@@ -425,14 +484,19 @@ export class LobbiesService {
         where: { user: { id: userId } },
         relations: { lobby: true },
       });
-      if (existingMembership && !invitation) {
-        throw new ConflictException('You already belong to an active lobby.');
-      }
       if (existingMembership?.lobby.id === lobbyId) {
-        throw new ConflictException('You already belong to this lobby.');
+        if (confirmation && !invitation) return existingMembership.role;
+        throw new ConflictException({
+          code: 'ALREADY_IN_TARGET_LOBBY',
+          message: 'You already belong to this lobby.',
+        });
       }
       if (!existingMembership && confirmation) {
-        throw new ConflictException('Your previous lobby membership ended. Choose Join Lobby to continue.');
+        throw new ConflictException({
+          code: 'LOBBY_MEMBERSHIP_CHANGED',
+          message:
+            'Your previous lobby membership ended. Choose Join Lobby to continue.',
+        });
       }
 
       // Count all existing participants, including the host
@@ -476,6 +540,7 @@ export class LobbiesService {
           inviteAcceptedAt: new Date(),
         });
       }
+      return LobbyMemberRole.MEMBER;
     });
   }
 
@@ -553,21 +618,13 @@ export class LobbiesService {
     return count > 1 ? 'transfer' : 'close';
   }
 
-  private async leaveMembership(manager: EntityManager, lobby: Lobby, membership: LobbyMember) {
+  private async leaveMembership(
+    manager: EntityManager,
+    lobby: Lobby,
+    membership: LobbyMember,
+  ) {
     if (membership.role === LobbyMemberRole.HOST) {
-      const next = await manager.findOne(LobbyMember, {
-        where: { lobby: { id: lobby.id }, role: LobbyMemberRole.MEMBER },
-        relations: { user: true },
-        order: { joinedAt: 'ASC', id: 'ASC' },
-      });
-      if (!next) {
-        await manager.remove(Lobby, lobby);
-        return;
-      }
-      next.role = LobbyMemberRole.HOST;
-      lobby.host = next.user;
-      await manager.save(LobbyMember, next);
-      await manager.save(Lobby, lobby);
+      if ((await transferOrCloseLobby(manager, lobby)) === 'closed') return;
     }
 
     // Remove the user's membership from PostgreSQL
@@ -577,36 +634,83 @@ export class LobbiesService {
   async editLobby(lobbyId: string, userId: string, dto: CreateLobbyDto) {
     return this.lobbiesRepository.manager.transaction(async (manager) => {
       const lobby = await manager.findOne(Lobby, {
-        where: { id: lobbyId }, lock: { mode: 'pessimistic_write' },
+        where: { id: lobbyId },
+        lock: { mode: 'pessimistic_write' },
       });
       if (!lobby) throw new NotFoundException('Lobby not found');
       const host = await manager.findOne(LobbyMember, {
-        where: { lobby: { id: lobbyId }, user: { id: userId }, role: LobbyMemberRole.HOST },
+        where: {
+          lobby: { id: lobbyId },
+          user: { id: userId },
+          role: LobbyMemberRole.HOST,
+        },
       });
-      if (!host) throw new ForbiddenException('Only the current host can edit this lobby.');
+      if (!host)
+        throw new ForbiddenException(
+          'Only the current host can edit this lobby.',
+        );
       const lobbyName = dto.lobbyName.trim();
       const details = dto.details?.trim() ?? '';
       if (!lobbyName) throw new BadRequestException('Lobby name is required.');
       const game = dto.game?.trim() ? canonicalGameName(dto.game.trim()) : null;
-      const neededRoles = (dto.neededRoles ?? []).map(role => {
+      const neededRoles = (dto.neededRoles ?? []).map((role) => {
         const canonical = canonicalRole(game, role);
-        if (!canonical) throw new BadRequestException(`Invalid needed role: ${role}`);
+        if (!canonical)
+          throw new BadRequestException(`Invalid needed role: ${role}`);
         return canonical;
       });
-      const count = await manager.count(LobbyMember, { where: { lobby: { id: lobbyId } } });
+      const count = await manager.count(LobbyMember, {
+        where: { lobby: { id: lobbyId } },
+      });
       if (dto.participantLimit != null && dto.participantLimit < count)
-        throw new ConflictException('Maximum players cannot be below the current member count.');
-      const updated = await manager.save(Lobby, Object.assign(lobby, {
-        lobbyName, details, game, neededRoles,
-        ...(dto.subtitle !== undefined && { subtitle: dto.subtitle?.trim() || null }),
-        skillLevel: dto.skillLevel?.trim() || null,
-        tags: [...new Set((dto.tags ?? []).map(tag => tag.trim()).filter(Boolean))],
-        participantLimit: dto.participantLimit ?? null,
-        visibility: dto.visibility ?? lobby.visibility,
-      }));
+        throw new ConflictException(
+          'Maximum players cannot be below the current member count.',
+        );
+      const updated = await manager.save(
+        Lobby,
+        Object.assign(lobby, {
+          lobbyName,
+          details,
+          game,
+          neededRoles,
+          ...(dto.subtitle !== undefined && {
+            subtitle: dto.subtitle?.trim() || null,
+          }),
+          skillLevel: dto.skillLevel?.trim() || null,
+          tags: [
+            ...new Set(
+              (dto.tags ?? []).map((tag) => tag.trim()).filter(Boolean),
+            ),
+          ],
+          participantLimit: dto.participantLimit ?? null,
+          visibility: dto.visibility ?? lobby.visibility,
+        }),
+      );
       // Do not serialize a full host User entity.
-      const { id, subtitle, tags, skillLevel, participantLimit, visibility, createdAt, updatedAt } = updated;
-      return { id, lobbyName, details, game, neededRoles, subtitle, tags, skillLevel, participantLimit, visibility, createdAt, updatedAt };
+      const {
+        id,
+        subtitle,
+        tags,
+        skillLevel,
+        participantLimit,
+        visibility,
+        createdAt,
+        updatedAt,
+      } = updated;
+      return {
+        id,
+        lobbyName,
+        details,
+        game,
+        neededRoles,
+        subtitle,
+        tags,
+        skillLevel,
+        participantLimit,
+        visibility,
+        createdAt,
+        updatedAt,
+      };
     });
   }
 
@@ -633,16 +737,20 @@ export class LobbiesService {
   }
 
   // Retrieve the actual participants of a lobby.
-  async findMembers(lobbyId: string): Promise<
+  async findMembers(
+    lobbyId: string,
+    viewerId?: string,
+  ): Promise<
     Array<{
       id: string;
       username: string;
+      displayName: string | null;
       profilePictureVersion?: string | null;
       role: LobbyMemberRole;
     }>
   > {
     // Preserve our existing 404 behavior.
-    await this.findOne(lobbyId);
+    await this.findOne(lobbyId, viewerId);
 
     const memberships = await this.lobbiesRepository.manager
       .getRepository(LobbyMember)
@@ -662,7 +770,10 @@ export class LobbiesService {
     return memberships.map((membership) => ({
       id: membership.user.id,
       username: membership.user.username,
-      ...(membership.user.profilePictureVersion !== undefined ? { profilePictureVersion: membership.user.profilePictureVersion } : {}),
+      displayName: membership.user.displayName ?? null,
+      ...(membership.user.profilePictureVersion !== undefined
+        ? { profilePictureVersion: membership.user.profilePictureVersion }
+        : {}),
       role: membership.role,
     }));
   }

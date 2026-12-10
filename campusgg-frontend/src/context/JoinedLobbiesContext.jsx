@@ -29,6 +29,7 @@ async function authenticatedRequest(path, token, options = {}) {
     )
 
     error.status = response.status
+    error.data = data
     throw error
   }
 
@@ -69,9 +70,9 @@ function MembershipProvider({ children, userId, token }) {
       const id = String(lobbyId)
 
       setMembershipState((current) => {
+        if (role) return { userId, roles: { [id]: role } }
         const roles = { ...(current.userId === userId ? current.roles : {}) }
-        if (role) roles[id] = role
-        else delete roles[id]
+        delete roles[id]
 
         return {
           userId,
@@ -129,16 +130,19 @@ function MembershipProvider({ children, userId, token }) {
   }, [token, userId])
 
   const joinLobby = useCallback(
-    async (lobbyId, signal) => {
+    async (lobbyId, signal, confirmation) => {
       const id = String(lobbyId)
-
-      await authenticatedRequest(
-        `/lobbies/${encodeURIComponent(id)}/join`,
+      const body = confirmation && JSON.stringify({
+        currentLobbyId: confirmation.currentLobbyId,
+        consequence: confirmation.consequence,
+      })
+      const result = await authenticatedRequest(
+        `/lobbies/${encodeURIComponent(id)}/${confirmation ? 'switch' : 'join'}`,
         token,
-        { method: 'POST', signal },
+        { method: 'POST', signal, body },
       )
 
-      if (!signal?.aborted) updateMembership(id, 'member')
+      if (!signal?.aborted) updateMembership(id, result.role ?? 'member')
     },
     [token, updateMembership],
   )

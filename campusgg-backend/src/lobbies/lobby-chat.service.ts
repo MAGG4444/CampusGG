@@ -112,6 +112,7 @@ export class LobbyChatService {
         id: message.sender.id,
         username: message.sender.username,
         displayName: message.sender.displayName,
+        profilePictureVersion: message.sender.profilePictureVersion ?? null,
       },
     };
   }

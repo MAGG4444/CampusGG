@@ -2,17 +2,10 @@ import { MessageCircle, ThumbsUp } from 'lucide-react'
 
 export const forumActivityText = {
   post_like: 'liked your post',
-  reply_like: 'liked your reply in',
+  reply_like: 'liked your reply',
   post_reply: 'replied to your post',
-  reply_reply: 'replied to your reply in',
+  reply_reply: 'replied to your reply',
   post_follow: 'followed your post',
-}
-
-const toastTitles = {
-  post_like: 'New post like',
-  reply_like: 'New reply like',
-  post_reply: 'New post reply',
-  reply_reply: 'New reply to your comment',
 }
 
 export function forumNotificationTarget({ postId, replyId }) {
@@ -21,13 +14,13 @@ export function forumNotificationTarget({ postId, replyId }) {
 }
 
 export function forumActivityToast(item) {
-  if (item.readAt || !Object.hasOwn(toastTitles, item.kind)) return null
+  if (item.readAt || item.kind === 'post_follow' || !Object.hasOwn(forumActivityText, item.kind)) return null
   return {
     id: `forum-activity-${item.id}`,
     type: 'info',
     icon: item.kind.endsWith('_like') ? ThumbsUp : MessageCircle,
-    title: toastTitles[item.kind],
-    message: `${item.actorName} ${forumActivityText[item.kind]} “${item.postTitle}”.`,
+    title: `${item.actorName} ${forumActivityText[item.kind]}`,
+    message: item.kind === 'post_like' ? item.postTitle : item.replyPreview,
     target: forumNotificationTarget({
       postId: item.postId,
       replyId: item.kind === 'reply_like' || item.kind === 'reply_reply' ? item.replyId : null,

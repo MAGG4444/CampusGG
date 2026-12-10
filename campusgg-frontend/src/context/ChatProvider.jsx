@@ -16,7 +16,7 @@ function mergeMessages(previous, current) {
   for (const item of current) unique.set(item.id, item)
   return [...unique.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
 }
-function SessionChat({ children, token, userId, onOpenSidebar }) {
+function SessionChat({ children, token, socketToken, userId, onOpenSidebar }) {
   const navigate = useNavigate()
   const presence = useFriendPresence(token)
   const { addNotification, dismissNotification } = useNotifications()
@@ -79,7 +79,7 @@ function SessionChat({ children, token, userId, onOpenSidebar }) {
     // Push notifications accelerate REST refreshes. Existing polling remains
     // active when the socket is disconnected or the proxy is unavailable.
     try {
-      const stop = subscribeDirectMessages(token, refresh, () => setFriendshipRevision(value => value + 1), undefined, undefined, event => {
+      const stop = subscribeDirectMessages(socketToken, refresh, () => setFriendshipRevision(value => value + 1), undefined, undefined, event => {
         if (event.sender !== selected.current) return
         clearTimeout(typingExpiry.current)
         setTypingPeer(event.typing ? event.sender : null)
@@ -95,7 +95,7 @@ function SessionChat({ children, token, userId, onOpenSidebar }) {
       }
     }
     catch { return undefined }
-  }, [token, refresh, addNotification, dismissNotification, navigate])
+  }, [token, socketToken, refresh, addNotification, dismissNotification, navigate])
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
 
   useEffect(() => {
@@ -235,7 +235,7 @@ function SessionChat({ children, token, userId, onOpenSidebar }) {
   return <ChatContext.Provider value={{ connections, friendshipRevision, friendRemoved, feedbackRevision, forumInboxRevision, refreshFeedback: () => setFeedbackRevision(value => value + 1), detailsOpen, setDetailsOpen, chatConversations: chatConversations.map(item => ({ ...item, online: presence.get(item.id) })), presence, selectedConversationId, selectedConversation, messageDraft, setMessageDraft, selectConversation, openConversation, sendMessage, markRead, userId, error, historyError, sending, loadingOlder, loadOlder, hasOlder: history.id === selectedConversationId && Boolean(history.nextBefore), refresh }}>{children}</ChatContext.Provider>
 }
 export default function ChatProvider({ children, onOpenSidebar }) {
-  const { token, isAuthenticated, user } = useAuth()
+  const { token, accessToken, isAuthenticated, user } = useAuth()
   const session = isAuthenticated && token ? token : null
-  return <SessionChat key={session || 'anonymous'} onOpenSidebar={onOpenSidebar} token={session} userId={user?.id}>{children}</SessionChat>
+  return <SessionChat key={session || 'anonymous'} onOpenSidebar={onOpenSidebar} token={session} socketToken={accessToken} userId={user?.id}>{children}</SessionChat>
 }

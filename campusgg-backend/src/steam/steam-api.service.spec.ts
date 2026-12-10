@@ -158,4 +158,227 @@ describe('SteamApiService', () => {
       SteamApiError,
     );
   });
+
+  it('combines the shared current game with up to five recently played games', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          response: {
+            players: [
+              {
+                steamid: STEAM_ID,
+                communityvisibilitystate: 3,
+                gameid: '413150',
+                gameextrainfo: ' Stardew Valley ',
+              },
+            ],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          response: {
+            total_count: 6,
+            games: Array.from({ length: 6 }, (_, i) => ({
+              appid: i + 1,
+              playtime_2weeks: 120,
+            })),
+          },
+        }),
+      );
+    const result = await new SteamApiService(createConfig()).getActivity(
+      STEAM_ID,
+    );
+    const urls = fetchMock.mock.calls.map(([url]) => url as URL);
+    expect(urls[0].pathname).toBe('/ISteamUser/GetPlayerSummaries/v2/');
+    expect(urls[0].searchParams.get('steamids')).toBe(STEAM_ID);
+    expect(urls[1].pathname).toBe('/IPlayerService/GetRecentlyPlayedGames/v1/');
+    expect(urls[1].searchParams.get('steamid')).toBe(STEAM_ID);
+    expect(urls[1].searchParams.get('count')).toBe('5');
+    expect(result.presenceStatus).toBe('VISIBLE');
+    expect(result.currentGame).toEqual({
+      name: 'Stardew Valley',
+      appId: 413150,
+    });
+    expect(result.recentGames).toHaveLength(5);
+    expect(result.recentGames?.[0]).toMatchObject({
+      appId: 1,
+      playtime2WeeksHours: 2,
+    });
+  });
+
+  it('keeps non-Steam shortcut names without exposing a game ID for achievements', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          response: {
+            players: [
+              {
+                steamid: STEAM_ID,
+                communityvisibilitystate: 3,
+                gameid: '98765432100000000',
+                gameextrainfo: 'My game',
+              },
+            ],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ response: {} }));
+    const result = await new SteamApiService(createConfig()).getActivity(
+      STEAM_ID,
+    );
+    expect(result.currentGame?.name).toBe('My game');
+    expect(result.currentGame?.appId).toBeUndefined();
+  });
+
+  it('preserves visible presence when recent activity cannot be read', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          response: {
+            players: [
+              {
+                steamid: STEAM_ID,
+                communityvisibilitystate: 3,
+              },
+            ],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ response: {} }));
+    await expect(
+      new SteamApiService(createConfig()).getActivity(STEAM_ID),
+    ).resolves.toEqual({
+      presenceStatus: 'VISIBLE',
+      currentGame: null,
+      recentGames: null,
+    });
+  });
+
+  it('keeps an explicitly empty recent list when presence is unavailable', async () => {
+    fetchMock
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce(jsonResponse({ response: { total_count: 0 } }));
+    await expect(
+      new SteamApiService(createConfig()).getActivity(STEAM_ID),
+    ).resolves.toEqual({
+      presenceStatus: 'UNAVAILABLE',
+      currentGame: null,
+      recentGames: [],
+    });
+  });
+
+  it('does not treat another Steam account or a private profile as visible', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          response: {
+            players: [
+              {
+                steamid: 'different',
+                communityvisibilitystate: 3,
+                gameextrainfo: 'Another game',
+              },
+              { steamid: STEAM_ID, communityvisibilitystate: 1 },
+            ],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ response: {} }));
+    await expect(
+      new SteamApiService(createConfig()).getActivity(STEAM_ID),
+    ).resolves.toEqual({
+      presenceStatus: 'UNAVAILABLE',
+      currentGame: null,
+      recentGames: null,
+    });
+  });
+
+  it('counts all achievements and returns the newest three unlocked names', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        playerstats: {
+          success: true,
+          steamID: STEAM_ID,
+          achievements: [
+            { apiname: 'hidden', achieved: 0 },
+            { apiname: 'noDate', achieved: 1, unlocktime: 0 },
+            { apiname: 'third', achieved: 1, unlocktime: 100 },
+            {
+              apiname: 'first',
+              name: ' First Place ',
+              achieved: 1,
+              unlocktime: 300,
+            },
+            { apiname: 'second', achieved: 1, unlocktime: 200 },
+          ],
+        },
+      }),
+    );
+    const result = await new SteamApiService(
+      createConfig(),
+    ).getGameAchievements(STEAM_ID, 440);
+    const [url] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.pathname).toBe('/ISteamUserStats/GetPlayerAchievements/v1/');
+    expect(url.searchParams.get('appid')).toBe('440');
+    expect(url.searchParams.get('l')).toBe('english');
+    expect(result).toEqual({
+      status: 'OK',
+      total: 5,
+      unlocked: 4,
+      recent: [
+        { name: 'First Place', unlockedAt: new Date(300000).toISOString() },
+        { name: 'second', unlockedAt: new Date(200000).toISOString() },
+        { name: 'third', unlockedAt: new Date(100000).toISOString() },
+      ],
+    });
+  });
+
+  it('keeps a missing unlock time distinct from the Unix epoch', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        playerstats: {
+          success: true,
+          achievements: [{ apiname: 'winner', name: 'Winner', achieved: 1 }],
+        },
+      }),
+    );
+    await expect(
+      new SteamApiService(createConfig()).getGameAchievements(STEAM_ID, 440),
+    ).resolves.toMatchObject({
+      status: 'OK',
+      recent: [{ name: 'Winner', unlockedAt: null }],
+    });
+  });
+
+  it.each([
+    [
+      200,
+      { success: true, achievements: [{ apiname: 'locked', achieved: 0 }] },
+      'OK',
+    ],
+    [200, { success: true, achievements: [] }, 'UNSUPPORTED'],
+    [
+      400,
+      { success: false, error: 'Requested app has no stats' },
+      'UNSUPPORTED',
+    ],
+    [403, { success: false, error: 'Profile is not public' }, 'UNAVAILABLE'],
+    [200, { success: false }, 'UNAVAILABLE'],
+    [
+      200,
+      { success: true, steamID: 'different', achievements: [] },
+      'UNAVAILABLE',
+    ],
+  ])(
+    'maps Steam achievement response %i %j to %s',
+    async (status, playerstats, expected) => {
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ playerstats }), { status }),
+      );
+      await expect(
+        new SteamApiService(createConfig()).getGameAchievements(STEAM_ID, 440),
+      ).resolves.toMatchObject({ status: expected, unlocked: 0, recent: [] });
+    },
+  );
 });

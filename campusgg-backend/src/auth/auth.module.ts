@@ -11,6 +11,7 @@ import { AuthService } from './auth.service';
 import { LoginController } from './login.controller';
 import { LoginService } from './login.service';
 import { MailService } from './mail.service';
+import { AdminGuard } from './admin.guard';
 
 @Module({
   imports: [
@@ -30,9 +31,9 @@ import { MailService } from './mail.service';
 
   controllers: [AuthController, LoginController],
 
-  providers: [AuthService, LoginService, MailService],
+  providers: [AuthService, LoginService, MailService, AdminGuard],
 
-  exports: [AuthService, MailService, JwtModule],
+  exports: [AuthService, MailService, JwtModule, TypeOrmModule, AdminGuard],
 })
 export class AuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

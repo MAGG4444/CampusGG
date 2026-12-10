@@ -12,6 +12,8 @@ import { App } from 'supertest/types';
 jest.mock('@nestjs/jwt', () => ({ JwtService: class {} }));
 
 import { JwtService } from '@nestjs/jwt';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { User } from '../src/users/user.entity';
 
 import { JwtAuthGuard } from '../src/auth/jwt-auth.guard';
 import { LobbiesService } from '../src/lobbies/lobbies.service';
@@ -77,7 +79,7 @@ function bodyAs<T>(response: { body: unknown }): T {
 }
 
 const viewer = {
-  id: 'viewer',
+  id: '9e5f51bd-3bc7-4af1-8c3d-38fbe47517dc',
   email: 'viewer@purdue.edu',
   gamingProfiles: [
     {
@@ -175,11 +177,15 @@ describe('Recommendations integration (e2e)', () => {
         RecommendationsService,
         JwtAuthGuard,
         {
+          provide: getRepositoryToken(User),
+          useValue: { existsBy: jest.fn().mockResolvedValue(true) },
+        },
+        {
           provide: JwtService,
           useValue: {
             verifyAsync: jest.fn((token: string) =>
               token === 'valid-token'
-                ? Promise.resolve({ sub: 'viewer' })
+                ? Promise.resolve({ sub: viewer.id })
                 : Promise.reject(new Error('invalid token')),
             ),
           },
@@ -247,7 +253,7 @@ describe('Recommendations integration (e2e)', () => {
     expect(body.items[0].lobby.neededRoles).toEqual(['Support']);
     expect(JSON.stringify(body)).not.toContain('@purdue.edu');
     expect(lobbiesService.findRecommendationCandidates).toHaveBeenCalledWith(
-      'viewer',
+      viewer.id,
       'csgo',
     );
   });
@@ -296,12 +302,12 @@ describe('Recommendations integration (e2e)', () => {
     expect(lobbiesService.joinLobby).toHaveBeenNthCalledWith(
       1,
       'lobby-a',
-      'viewer',
+      viewer.id,
     );
     expect(lobbiesService.joinLobby).toHaveBeenNthCalledWith(
       2,
       'lobby-b',
-      'viewer',
+      viewer.id,
     );
   });
 

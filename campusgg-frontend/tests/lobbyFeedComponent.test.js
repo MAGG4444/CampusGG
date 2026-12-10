@@ -20,6 +20,7 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
     let source = result.code
     const replace = (path, value) => { source = source.replace(JSON.stringify(path), JSON.stringify(value)) }
     replace('/src/hooks/useBatchReveal.js', new URL('../src/hooks/useBatchReveal.js', import.meta.url).href)
+    replace('/src/hooks/useStickyBackground.js', new URL('../src/hooks/useStickyBackground.js', import.meta.url).href)
     replace('/src/components/DelayedPlaceholder.js', new URL('../src/components/DelayedPlaceholder.js', import.meta.url).href)
     replace('/node_modules/react/index.js', import.meta.resolve('react'))
     replace('/node_modules/react/jsx-dev-runtime.js', import.meta.resolve('react/jsx-dev-runtime'))
@@ -39,7 +40,11 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
     replace('/src/context/useJoinedLobbies.js', moduleUrl("const isLobbyJoined = id => !!globalThis.__feedTest.roles?.[id]; const getLobbyRole = id => globalThis.__feedTest.roles?.[id] || null; const joinLobby = (...args) => globalThis.__feedTest.join(...args); const refreshMemberships = async () => globalThis.__feedTest.roles || {}; export const useJoinedLobbies = () => ({ joinedLobbyIds: Object.keys(globalThis.__feedTest.roles || {}), isLobbyJoined, getLobbyRole, joinLobby, refreshMemberships });"))
     replace('/src/utils/lobbyFeedSync.js', new URL('../src/utils/lobbyFeedSync.js', import.meta.url).href)
     replace('/src/utils/currentLobby.js', new URL('../src/utils/currentLobby.js', import.meta.url).href)
-    replace('/src/components/LobbyFilters.jsx', moduleUrl('export default function Filters(props) { globalThis.__feedTest.filters = props; return null } export function ActiveLobbyFilters(props) { globalThis.__feedTest.active = props; return null }'))
+    replace('/src/components/LobbyFilters.jsx', moduleUrl(`
+      export default function Filters(props) { globalThis.__feedTest.filters = props; return null }
+      export function ActiveLobbyFilters(props) { globalThis.__feedTest.active = props; return null }
+      export function LobbyFilterDialog(props) { globalThis.__feedTest.dialog = props; return null }
+    `))
     const reactUrl = import.meta.resolve('react')
     replace('/src/components/LobbyCard.jsx', moduleUrl(`import React from ${JSON.stringify(reactUrl)}; export default function Card(props) { return React.createElement('article', { ref: props.cardRef, 'data-name': props.lobbyName, 'data-count': props.memberCount, 'data-joining': props.isJoining, 'data-joined': props.isJoined }, React.createElement('button', { onClick: props.onJoin, disabled: props.isJoining }, 'Join')) }`))
     replace('/src/components/SearchBar.jsx', moduleUrl(`import React from ${JSON.stringify(reactUrl)}; export default function Search(props) { return React.createElement('input', { 'aria-label': 'Search', value: props.value, onChange: e => props.onChange(e.target.value) }) }`))
@@ -54,14 +59,24 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
         React.createElement('button', { onClick: () => navigate(-1) }, 'Browser back'),
         React.createElement('button', { onClick: () => navigate(state.from, { replace: true }) }, 'Return after sign-in'))
     }
+    function LobbyRoute() {
+      globalThis.__feedTest.location = useLocation()
+      return React.createElement(LobbyFeed)
+    }
     const feedRoutes = () => React.createElement(MemoryRouter, { initialEntries: ['/lobby'] },
       React.createElement(Routes, null,
-        React.createElement(Route, { path: '/lobby', element: React.createElement(LobbyFeed) }),
+        React.createElement(Route, { path: '/lobby', element: React.createElement(LobbyRoute) }),
         React.createElement(Route, { path: '/signin', element: React.createElement(SignInReturn) })))
     const listeners = new Map()
     const events = { addEventListener(name, fn) { listeners.set(name, fn) }, removeEventListener(name) { listeners.delete(name) } }
     globalThis.document = { ...events, visibilityState: 'visible' }
-    globalThis.window = { ...events, setTimeout, clearTimeout }
+    const media = new EventTarget()
+    media.matches = false
+    const resize = async matches => {
+      media.matches = matches
+      await act(async () => media.dispatchEvent(Object.assign(new Event('change'), { matches })))
+    }
+    globalThis.window = { ...events, setTimeout, clearTimeout, matchMedia: () => media }
     const observers = []
     globalThis.IntersectionObserver = class {
       constructor(callback, options) { this.callback = callback; this.options = options; observers.push(this) }
@@ -144,6 +159,35 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
     await act(async () => toggle.props.onClick())
     assert.equal(globalThis.__feedTest.filters.open, false)
     assert.equal(globalThis.__feedTest.active.game, 'All Games')
+    await act(async () => search.props.onChange({ target: { value: 'Lobby' } }))
+    await resize(true)
+    const mobileToggle = renderer.root.findByProps({ 'aria-haspopup': 'dialog' })
+    const openFilters = () => act(async () => mobileToggle.props.onClick())
+    const selectFilter = (key, value) => act(async () => globalThis.__feedTest.dialog.onChange(key, value))
+    await openFilters()
+    await selectFilter('game', 'CS2')
+    await selectFilter('role', 'Entry')
+    await selectFilter('game', 'Valorant')
+    assert.equal(globalThis.__feedTest.dialog.role, '')
+    assert.equal(globalThis.__feedTest.active.game, 'All Games')
+    assert.equal(globalThis.__feedTest.location.search, '?q=Lobby')
+    await act(async () => globalThis.__feedTest.dialog.onCancel())
+    assert.equal(mobileToggle.props['aria-expanded'], false)
+    await openFilters()
+    assert.equal(globalThis.__feedTest.dialog.game, 'All Games')
+    await selectFilter('game', 'Valorant')
+    await selectFilter('skill', 'Beginner')
+    await act(async () => globalThis.__feedTest.dialog.onApply())
+    assert.equal(mobileToggle.props['aria-expanded'], false)
+    assert.equal(globalThis.__feedTest.location.search, '?q=Lobby&game=Valorant&skill=Beginner')
+    await openFilters()
+    await selectFilter('game', 'CS2')
+    await resize(false)
+    assert.equal(globalThis.__feedTest.filters.game, 'Valorant')
+    assert.equal(globalThis.__feedTest.filters.open, false)
+    await resize(true)
+    assert.equal(mobileToggle.props['aria-expanded'], false)
+    await resize(false)
     await act(async () => renderer.unmount())
     renderer = null
     mode = 'error'
@@ -153,7 +197,7 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
     await act(async () => { renderer.root.findAllByType('button').find(button => button.children.includes('Retry')).props.onClick(); await wait(0) })
     assert.match(JSON.stringify(renderer.toJSON()), /No lobbies yet/)
     assert.equal(renderer.root.findAllByType('button').some(button => button.children.includes('Clear Filters')), false)
-    await act(async () => renderer.root.findAllByType('button').find(button => button.children.includes('Create Lobby')).props.onClick())
+    await act(async () => renderer.root.findByProps({ className: 'lobby-empty-state' }).findByProps({ className: 'create-lobby-button' }).props.onClick())
     assert.equal(globalThis.__feedTest.navigated, '/create-lobby')
     await act(async () => renderer.unmount())
     renderer = null
@@ -162,6 +206,16 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
     let rejectJoin
     globalThis.__feedTest.join = () => new Promise((resolve, reject) => { rejectJoin = reject })
     await act(async () => { renderer = TestRenderer.create(feedRoutes(), { createNodeMock: nodeMock }); await wait(0) })
+    lobbies.push({ id: 'friends-room', lobbyName: 'Friends night', visibility: 'friends', game: 'Valorant', memberCount: 1 })
+    await act(async () => { listeners.get('focus')(); await wait(0) })
+    await act(async () => globalThis.__feedTest.filters.onChange('visibility', 'friends'))
+    assert.deepEqual(renderer.root.findAllByType('article').map(card => card.props['data-name']), ['Friends night'])
+    await act(async () => { globalThis.__feedTest.auth = false; renderer.update(feedRoutes()) })
+    assert.equal(renderer.root.findAllByType('article').length, 0)
+    assert.match(JSON.stringify(renderer.toJSON()), /Sign in to see lobbies shared with friends/)
+    await act(async () => { globalThis.__feedTest.auth = true; renderer.update(feedRoutes()) })
+    lobbies.pop()
+    await act(async () => { listeners.get('focus')(); await wait(0); globalThis.__feedTest.filters.onChange('visibility', 'all') })
     await act(async () => { renderer.root.findAllByType('article')[0].findByType('button').props.onClick(); await wait(0) })
     assert.equal(renderer.root.findAllByType('article')[0].props['data-joining'], true)
     assert.equal(renderer.root.findAllByType('article')[0].findByType('button').props.disabled, true)

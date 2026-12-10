@@ -31,6 +31,10 @@ export function searchPlayers(token, q, { signal, fetchImpl } = {}) {
   return people(`/connections/search?${new URLSearchParams({ q: q.trim() })}`, token, signal, fetchImpl)
 }
 
+export function getPlayerPreview(token, id, signal) {
+  return request(`/connections/${encodeURIComponent(id)}/preview`, { token, signal })
+}
+
 export async function changeConnection(token, userId, action, { signal, fetchImpl } = {}) {
   const route = Object.hasOwn(actions, action) ? actions[action] : null
   if (!route || !userId) throw new Error('Invalid connection action')

@@ -29,6 +29,39 @@
 
 .app-main { position: relative; flex: 1; }
 
+.lobby-toolbar,
+.forum-sticky-header {
+  position: sticky;
+  top: var(--connection-sidebar-top, 0px);
+  background-color: var(--bg);
+  background-image: var(--app-page-background);
+  background-size: var(--sticky-background-size, auto);
+  background-position: var(--sticky-background-position, 0 0);
+  background-repeat: no-repeat;
+}
+
+:is(.lobby-card-joined .lobby-card-action, .connection-actions .friend-message, .profile-preview-message):enabled {
+  background: var(--action-gold);
+  border-color: var(--action-gold-border);
+  color: var(--ink);
+  box-shadow: none;
+
+  &:hover { background: var(--action-gold-hover); }
+}
+
+:is(.friends-search-row .connection-icon-button, .friend-profile-discovery,
+    .connection-actions .add-friend, .profile-preview-action.add-friend):enabled {
+  color: light-dark(var(--gold-bright), var(--gold));
+  background: light-dark(transparent, var(--surface));
+  border-color: light-dark(var(--gold), var(--gold-deep));
+  box-shadow: none;
+
+  &:hover {
+    background: light-dark(var(--accent-tint, var(--bg)), var(--surface-strong));
+    border-color: var(--gold-soft);
+  }
+}
+
 .app-footer {
   width: min(100%, var(--page-width));
   margin: 0 auto;

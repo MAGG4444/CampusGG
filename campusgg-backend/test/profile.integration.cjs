@@ -24,20 +24,41 @@ test('profile API persists authenticated game-specific preferences', async (t) =
       body: { email: account.email, password: account.password },
     });
     assert.equal(result.status, 200);
-    return result.data.access_token;
+    return result.data;
   }
-  const token = await login(alice);
+  const session = await login(alice);
+  const token = session.access_token;
   const patch = (body, auth = token) =>
     request('/users/me', { method: 'PATCH', token: auth, body });
+
+  await t.test(
+    'renewing a session keeps access to the same profile',
+    async () => {
+      const renewed = await request('/api/auth/renew', {
+        method: 'POST',
+        body: { renewal_token: session.renewal_token },
+      });
+      assert.equal(renewed.status, 200);
+      assert.ok(renewed.data.renewal_token);
+      const account = await request('/users/me', {
+        token: renewed.data.access_token,
+      });
+      assert.equal(account.status, 200);
+      assert.equal(account.data.id, alice.id);
+    },
+  );
 
   await t.test(
     'migrations preserve account columns and supply safe defaults',
     async () => {
       const after = await fixture.rows();
       for (let index = 0; index < after.length; index += 1) {
-        const { bio, gaming_profiles, ...original } = after[index];
-        assert.deepEqual(original, fixture.before[index]);
+        const { bio, gaming_profiles } = after[index];
+        for (const [column, value] of Object.entries(fixture.before[index])) {
+          assert.deepEqual(after[index][column], value, column);
+        }
         assert.equal(bio, '');
+        assert.equal(after[index].is_admin, false);
         assert.deepEqual(
           gaming_profiles,
           after[index].username === 'alice'
@@ -70,8 +91,10 @@ test('profile API persists authenticated game-specific preferences', async (t) =
         'userId',
         'username',
         'email',
+        'universityName',
         'password',
         'eduVerified',
+        'isAdmin',
         'verificationToken',
       ]) {
         assert.equal(
@@ -109,6 +132,9 @@ test('profile API persists authenticated game-specific preferences', async (t) =
         id: alice.id,
         username: alice.username,
         email: alice.email,
+        isAdmin: false,
+        universityName: 'profile-test.edu',
+        profilePictureVersion: null,
         ...profile,
       });
       const other = (await fixture.rows()).find((row) => row.id === bob.id);
@@ -192,18 +218,22 @@ test('profile API persists authenticated game-specific preferences', async (t) =
     'fresh login reads persistence and public profiles omit email',
     async () => {
       const refreshed = await request('/users/me', {
-        token: await login(alice),
+        token: (await login(alice)).access_token,
       });
       assert.deepEqual(refreshed.data, {
         id: alice.id,
         username: alice.username,
         email: alice.email,
+        isAdmin: false,
+        universityName: 'profile-test.edu',
+        profilePictureVersion: null,
         ...profile,
       });
       const publicProfile = (await request(`/users/${alice.id}`)).data;
       assert.deepEqual(publicProfile, {
         id: alice.id,
         username: alice.username,
+        profilePictureVersion: null,
         ...profile,
       });
     },
@@ -234,8 +264,8 @@ test('profile API persists authenticated game-specific preferences', async (t) =
         ).status,
         200,
       );
-      const user = (await request('/users/me', { token: await login(account) }))
-        .data;
+      const credentials = await login(account);
+      const user = (await request('/users/me', { token: credentials.access_token })).data;
       assert.equal(user.bio, '');
       assert.deepEqual(user.gamingProfiles, []);
     },

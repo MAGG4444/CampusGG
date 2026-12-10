@@ -6,12 +6,13 @@ const { DataSource } = require('typeorm');
 const { User } = require('../dist/users/user.entity');
 const { Lobby } = require('../dist/lobbies/lobby.entity');
 const { LobbyMember } = require('../dist/lobbies/lobby-member.entity');
+const { Connection } = require('../dist/connections/connection.entity');
 const { LobbiesService } = require('../dist/lobbies/lobbies.service');
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
   const schema = `test_feed_${randomUUID().replaceAll('-', '')}`;
-  const db = new DataSource({ type: 'postgres', url: process.env.DATABASE_URL, schema, entities: [User, Lobby, LobbyMember], synchronize: false });
+  const db = new DataSource({ type: 'postgres', url: process.env.DATABASE_URL, schema, entities: [User, Lobby, LobbyMember, Connection], synchronize: false });
   await db.initialize();
   const runner = db.createQueryRunner();
   await runner.connect();
@@ -21,7 +22,7 @@ async function main() {
     await runner.query(`CREATE TABLE "${schema}".users (id uuid PRIMARY KEY, username varchar NOT NULL)`);
     await runner.query(`CREATE TABLE "${schema}".lobbies (
       id uuid PRIMARY KEY, lobby_name varchar NOT NULL, subtitle varchar, details varchar NOT NULL,
-      tags text[] NOT NULL, game varchar, skill_level varchar, participant_limit integer,
+      tags text[] NOT NULL, game varchar, skill_level varchar, needed_roles text[] NOT NULL DEFAULT '{}', participant_limit integer,
       visibility varchar NOT NULL, host_id uuid NOT NULL REFERENCES "${schema}".users(id),
       created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now()
     )`);
@@ -29,6 +30,9 @@ async function main() {
       id uuid PRIMARY KEY, lobby_id uuid NOT NULL REFERENCES "${schema}".lobbies(id),
       user_id uuid NOT NULL REFERENCES "${schema}".users(id), role varchar NOT NULL,
       joined_at timestamp NOT NULL DEFAULT now(), last_read_message_id uuid, last_read_at timestamptz
+    )`);
+    await runner.query(`CREATE TABLE "${schema}".connections (
+      requester_id uuid NOT NULL, recipient_id uuid NOT NULL, status varchar NOT NULL
     )`);
     const [host, member, privateHost, publicLobby, privateLobby] = Array.from({ length: 5 }, () => randomUUID());
     for (const [id, name] of [[host, 'host'], [member, 'member'], [privateHost, 'private-host']]) {
@@ -52,6 +56,32 @@ async function main() {
     assert.equal(owner.find(lobby => lobby.id === privateLobby).participantLimit, null);
     await runner.query(`DELETE FROM "${schema}".lobby_members WHERE lobby_id = $1 AND user_id = $2`, [publicLobby, member]);
     assert.equal((await service.findAll())[0].memberCount, 1);
+    const friendsLobby = randomUUID();
+    await runner.query(`INSERT INTO "${schema}".lobbies (id, lobby_name, details, tags, visibility, host_id) VALUES ($1, 'Friends night', 'details', '{}', 'friends', $2)`, [friendsLobby, host]);
+    await runner.query(`INSERT INTO "${schema}".lobby_members (id, lobby_id, user_id, role) VALUES ($1, $2, $3, 'host')`, [randomUUID(), friendsLobby, host]);
+    const ids = async viewer => (await service.findAll({}, viewer)).map(lobby => lobby.id);
+    assert.ok((await ids(host)).includes(friendsLobby));
+    assert.ok(!(await ids()).includes(friendsLobby));
+    await assert.rejects(service.findOne(friendsLobby), error => error.getStatus() === 404);
+    await assert.rejects(service.findOne(friendsLobby, privateHost), error => error.getStatus() === 404);
+    await runner.query(`INSERT INTO "${schema}".connections VALUES ($1, $2, 'pending')`, [host, member]);
+    assert.ok(!(await ids(member)).includes(friendsLobby));
+    await assert.rejects(service.findMembers(friendsLobby, member), error => error.getStatus() === 404);
+    await runner.query(`UPDATE "${schema}".connections SET status = 'accepted'`);
+    assert.ok((await ids(member)).includes(friendsLobby));
+    assert.equal((await service.findOne(friendsLobby, member)).id, friendsLobby);
+    await runner.query(`UPDATE "${schema}".connections SET requester_id = $1, recipient_id = $2`, [member, host]);
+    assert.ok((await ids(member)).includes(friendsLobby));
+    await runner.query(`UPDATE "${schema}".lobbies SET host_id = $1 WHERE id = $2`, [privateHost, friendsLobby]);
+    assert.ok(!(await ids(member)).includes(friendsLobby));
+    await runner.query(`UPDATE "${schema}".connections SET recipient_id = $1`, [privateHost]);
+    const newHostsFriend = await ids(member);
+    assert.ok(newHostsFriend.includes(friendsLobby));
+    assert.ok(!newHostsFriend.includes(privateLobby));
+    await runner.query(`DELETE FROM "${schema}".connections`);
+    assert.ok(!(await ids(member)).includes(friendsLobby));
+    await assert.rejects(service.findOne(friendsLobby, member), error => error.getStatus() === 404);
+    assert.equal((await service.findOne(friendsLobby, host)).id, friendsLobby);
     await runner.query(`INSERT INTO "${schema}".lobby_members (id, lobby_id, user_id, role) VALUES ($1, $2, $3, 'member')`, [randomUUID(), publicLobby, member]);
     assert.equal((await service.findAll())[0].memberCount, 2);
     await runner.query(`UPDATE "${schema}".lobbies SET host_id = $1 WHERE id = $2`, [member, publicLobby]);

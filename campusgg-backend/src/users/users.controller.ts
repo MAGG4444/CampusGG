@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Header,
@@ -20,6 +22,7 @@ import { User } from './user.entity';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import {
   ProfileResponseDto,
   PublicProfileDto,
@@ -35,6 +38,7 @@ export class UsersController {
     delete safeUser.tokenExpiresAt;
     delete safeUser.password;
     delete safeUser.profilePicture;
+    delete safeUser.isAdmin;
     return safeUser;
   }
 
@@ -55,7 +59,7 @@ export class UsersController {
   async findMe(@Req() request: AuthenticatedRequest) {
     if (!request.user?.id) throw new UnauthorizedException();
     return new ProfileResponseDto(
-      await this.usersService.findOne(request.user.id),
+      await this.usersService.findPrivateProfile(request.user.id),
     );
   }
 
@@ -89,6 +93,28 @@ export class UsersController {
     return new StreamableFile(await this.usersService.getProfilePicture(id), {
       type: 'image/png',
     });
+  }
+
+  @Delete('me')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(204)
+  async deleteAccount(
+    @Req() request: AuthenticatedRequest,
+    @Body(
+      new ValidationPipe({
+        expectedType: DeleteAccountDto,
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    body: unknown,
+  ): Promise<void> {
+    if (!request.user?.id) throw new UnauthorizedException();
+    await this.usersService.deleteAccount(
+      request.user.id,
+      (body as DeleteAccountDto).password,
+    );
   }
 
   @Get(':id')

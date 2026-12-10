@@ -1,4 +1,8 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Repository } from 'typeorm';
 
@@ -74,7 +78,11 @@ describe('SteamService', () => {
     createLinkUrl: jest.Mock;
     verifyCallback: jest.Mock;
   };
-  let steamApiService: { getOwnedGames: jest.Mock };
+  let steamApiService: {
+    getOwnedGames: jest.Mock;
+    getActivity: jest.Mock;
+    getGameAchievements: jest.Mock;
+  };
   let redisService: {
     tryGet: jest.Mock;
     trySet: jest.Mock<
@@ -104,7 +112,11 @@ describe('SteamService', () => {
       createLinkUrl: jest.fn(),
       verifyCallback: jest.fn(),
     };
-    steamApiService = { getOwnedGames: jest.fn() };
+    steamApiService = {
+      getOwnedGames: jest.fn(),
+      getActivity: jest.fn(),
+      getGameAchievements: jest.fn(),
+    };
     redisService = {
       tryGet: jest.fn().mockResolvedValue(null),
       trySet: jest
@@ -274,6 +286,138 @@ describe('SteamService', () => {
         NotFoundException,
       );
     });
+  });
+
+  describe('Steam activity and achievements', () => {
+    const activity = {
+      currentGame: { name: 'Dota 2' },
+      presenceStatus: 'VISIBLE',
+      recentGames: [game(570)],
+    };
+    const achievements = { status: 'OK', unlocked: 1, total: 2, recent: [] };
+
+    it('reads activity for the linked account and uses a short cache lifetime', async () => {
+      usersRepository.findOne.mockResolvedValue(linkedUser());
+      steamApiService.getActivity.mockResolvedValue(activity);
+      await expect(service.getActivity(USER_ID)).resolves.toEqual(activity);
+
+      expect(steamApiService.getActivity).toHaveBeenCalledWith(STEAM_ID);
+      expect(redisService.trySet).toHaveBeenCalledWith(
+        `steam:activity:${STEAM_ID}`,
+        JSON.stringify(activity),
+        45,
+      );
+      expect(connectionsService.assertFriends).not.toHaveBeenCalled();
+    });
+
+    it('scopes achievements to the linked Steam account and selected game', async () => {
+      usersRepository.findOne.mockResolvedValue(
+        linkedUser({ id: FRIEND_ID, steamId: FRIEND_STEAM_ID }),
+      );
+      steamApiService.getGameAchievements.mockResolvedValue(achievements);
+      await expect(
+        service.getAchievements(USER_ID, 730, FRIEND_ID),
+      ).resolves.toEqual(achievements);
+
+      expect(connectionsService.assertFriends).toHaveBeenCalledWith(
+        USER_ID,
+        FRIEND_ID,
+      );
+      expect(steamApiService.getGameAchievements).toHaveBeenCalledWith(
+        FRIEND_STEAM_ID,
+        730,
+      );
+      expect(redisService.trySet).toHaveBeenCalledWith(
+        `steam:achievements:${FRIEND_STEAM_ID}:730`,
+        JSON.stringify(achievements),
+        300,
+      );
+    });
+
+    it('rechecks the Steam link and friendship before serving cached activity', async () => {
+      usersRepository.findOne.mockResolvedValue(
+        linkedUser({ id: FRIEND_ID, steamId: FRIEND_STEAM_ID }),
+      );
+      redisService.tryGet.mockResolvedValue(JSON.stringify(activity));
+
+      await expect(service.getActivity(USER_ID, FRIEND_ID)).resolves.toEqual(
+        activity,
+      );
+      expect(redisService.tryGet).toHaveBeenCalledWith(
+        `steam:activity:${FRIEND_STEAM_ID}`,
+      );
+      expect(steamApiService.getActivity).not.toHaveBeenCalled();
+
+      connectionsService.assertFriends.mockRejectedValue(
+        new ForbiddenException(),
+      );
+      await expect(
+        service.getActivity(USER_ID, FRIEND_ID),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        service.getAchievements(USER_ID, 730, FRIEND_ID),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(usersRepository.findOne).toHaveBeenCalledTimes(1);
+      expect(redisService.tryGet).toHaveBeenCalledTimes(1);
+      expect(steamApiService.getGameAchievements).not.toHaveBeenCalled();
+    });
+
+    it('does not serve cached Steam data after unlinking or for unknown profiles', async () => {
+      usersRepository.findOne.mockResolvedValue(linkedUser({ steamId: null }));
+      await expect(service.getActivity(USER_ID)).resolves.toEqual({
+        status: 'NOT_LINKED',
+      });
+      await expect(service.getAchievements(USER_ID, 570)).resolves.toEqual({
+        status: 'NOT_LINKED',
+      });
+      usersRepository.findOne.mockResolvedValue(null);
+      await expect(service.getActivity(USER_ID)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(redisService.tryGet).not.toHaveBeenCalled();
+      expect(steamApiService.getActivity).not.toHaveBeenCalled();
+      expect(steamApiService.getGameAchievements).not.toHaveBeenCalled();
+    });
+
+    it('refetches an invalid cache entry and keeps unavailable achievements briefly', async () => {
+      const unavailable = {
+        status: 'UNAVAILABLE',
+        unlocked: 0,
+        total: 0,
+        recent: [],
+      };
+      usersRepository.findOne.mockResolvedValue(linkedUser());
+      redisService.tryGet.mockResolvedValue(JSON.stringify(activity));
+      steamApiService.getGameAchievements.mockResolvedValue(unavailable);
+
+      await expect(service.getAchievements(USER_ID, 570)).resolves.toEqual(
+        unavailable,
+      );
+      const key = `steam:achievements:${STEAM_ID}:570`;
+      expect(redisService.tryDelete).toHaveBeenCalledWith(key);
+      expect(redisService.trySet).toHaveBeenCalledWith(
+        key,
+        JSON.stringify(unavailable),
+        30,
+      );
+
+      redisService.tryGet.mockResolvedValue(JSON.stringify(unavailable));
+      await expect(service.getAchievements(USER_ID, 570)).resolves.toEqual(
+        unavailable,
+      );
+      expect(steamApiService.getGameAchievements).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([0, -1, 3.5, 4294967296])(
+      'rejects invalid Steam app ID %s',
+      async (appId) => {
+        await expect(
+          service.getAchievements(USER_ID, appId),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(usersRepository.findOne).not.toHaveBeenCalled();
+        expect(steamApiService.getGameAchievements).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('getStats', () => {

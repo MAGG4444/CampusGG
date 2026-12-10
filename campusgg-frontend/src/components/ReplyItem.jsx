@@ -1,8 +1,9 @@
 ﻿import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, MessageCircle, MoreHorizontal, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, MessageCircle, MoreHorizontal, Pencil, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useId, useLayoutEffect } from 'react'
 import { useBatchReveal } from '../hooks/useBatchReveal.js'
 import { createPortal } from 'react-dom'
+import ProfilePreview from './ProfilePreview.jsx'
 
 const INITIAL_VISIBLE_REPLIES = 3
 const MORE_REPLIES = 5
@@ -24,6 +25,7 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
   const pending = useRef(false)
   const [error, setError] = useState('')
   const editorRef = useRef(null)
+  const editorId = `edit-reply-${reply.id}`
   const menuRef = useRef(null)
   const popupRef = useRef(null)
   const owner = Boolean(currentUserId && currentUserId === reply.authorId)
@@ -31,7 +33,7 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
     const field = editorRef.current
     if (!field) return
     field.style.height = 'auto'
-    field.style.height = `${field.scrollHeight}px`
+    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`
   }, [editing, text])
   useEffect(() => {
     if (!menu) return
@@ -65,13 +67,25 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
   }
   const context = event => { if (!reply.deletedAt && !editing && subreply && !window.getSelection()?.toString()) { event.preventDefault(); setMenu(true) } }
   return <article id={`reply-${reply.id}`} tabIndex={-1} style={subreply ? { '--exit-delay': exitDelay + 'ms' } : undefined} data-reveal-id={subreply ? reply.id : undefined} className={subreply ? 'subreply' : 'main-reply'} onContextMenu={context}>
-    <div className="reply-meta"><span>{reply.author}{subreply && targetName && <> replied to {targetName}</>}</span>
+    <div className="reply-meta"><span className="post-author-line">
+      {!reply.deletedAt && reply.authorId && <ProfilePreview person={{ id: reply.authorId, name: reply.author, profilePictureVersion: reply.authorPictureVersion }} />}
+      <span>{reply.author}{subreply && targetName && <> replied to {targetName}</>}</span>
+    </span>
       {!reply.deletedAt && !subreply && <button className="reply-like" type="button" aria-label={liked ? 'Unlike reply' : 'Like reply'} aria-pressed={liked} disabled={busy || !likeReady} onClick={() => perform(() => onLike(reply))}><ThumbsUp size={16} aria-hidden="true" /> {Number(reply.likeCount) || 0}</button>}
     </div>
     {reply.deletedAt ? <p className="reply-deleted-content">This reply has been deleted.</p> : editing ? <form className="reply-edit" onSubmit={event => { event.preventDefault(); if (text.trim()) void perform(async () => { await onEdit(reply, text.trim()); onFinishEdit(reply.id) }) }}>
-      <textarea ref={editorRef} aria-label="Edit reply" rows={2} value={text} maxLength={2000} onChange={event => onChangeEdit(reply.id, event.target.value)} />
-      {error && <p role="alert">{error}</p>}
-      <div className="reply-edit-actions"><button className="reply-target-cancel" type="button" disabled={busy} onClick={() => { setError(''); onCancelEdit(reply.id) }}>Cancel</button><button className="reply-submit-button" type="submit" disabled={busy || !text.trim()}>{busy ? 'Saving...' : 'Save Changes'}</button></div>
+      <label htmlFor={editorId}><Pencil size={15} aria-hidden="true" />Edit reply</label>
+      <textarea id={editorId} ref={editorRef} autoFocus readOnly={busy} rows={2} value={text} maxLength={2000}
+        aria-describedby={error ? `${editorId}-error` : undefined}
+        onChange={event => onChangeEdit(reply.id, event.target.value)} />
+      {error && <p id={`${editorId}-error`} className="field-error" role="alert">{error}</p>}
+      <div className="reply-edit-actions">
+        <button className="reply-target-cancel" type="button" disabled={busy}
+          onClick={() => { setError(''); onCancelEdit(reply.id) }}>Cancel</button>
+        <button className="reply-submit-button" type="submit" disabled={busy || !text.trim()}>
+          {busy ? 'Saving...' : 'Save Changes'}
+        </button>
+      </div>
     </form> : <p className="reply-content">{reply.content}{subreply && reply.createdAt && <> <time dateTime={reply.createdAt} title={new Date(reply.createdAt).toLocaleString()}>{formatTime(reply.createdAt)}</time></>}</p>}
     {!editing && error && <p role="alert">{error}</p>}
     {!reply.deletedAt && !editing && <div className="reply-actions"><button type="button" onClick={() => onReply(reply)}><MessageCircle size={15} aria-hidden="true" /> Reply</button>
@@ -85,7 +99,7 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
       {expansionControl}
     </div>}
     {reply.deletedAt && expansionControl && <div className="reply-actions">{expansionControl}</div>}
-    {!reply.deletedAt && !editing && activeComposer && renderComposer()}
+    {!reply.deletedAt && !editing && activeComposer && renderComposer(reply)}
   </article>
 }
 

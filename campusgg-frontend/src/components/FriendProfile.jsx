@@ -1,20 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Flag, MessageCircle, ThumbsUp } from 'lucide-react'
 import { useAuth } from '../context/useAuth.js'
 import { useChat } from '../context/chatContext.js'
 import { changeConnection } from '../api/connections.js'
 import { request } from '../api/request.js'
 import ConfirmationModal from './ConfirmationModal.jsx'
-import FriendGameServices from './FriendGameServices.jsx'
 import PlayerProfileLayout from './PlayerProfileLayout.jsx'
-import ReportDialog from './ReportDialog.jsx'
+
+const ReportDialog = lazy(() => import('./ReportDialog.jsx'))
 
 export default function FriendProfile({ id, listPerson, sidebar, onClose, findFriendsAction }) {
   const { token } = useAuth()
-  const { presence, openConversation, friendRemoved, feedbackRevision, refreshFeedback, friendshipRevision } = useChat()
+  const { connections, presence, openConversation, friendRemoved, feedbackRevision, refreshFeedback, friendshipRevision } = useChat()
+  const knownFriend = listPerson ?? connections?.friends.find(person => person.id === id)
+  const cache = knownFriend && connections?.status === 'ready' ? connections.profileCache : null
+  const refreshConnections = connections?.refresh
   const [error, setError] = useState('')
-  const [feedback, setFeedback] = useState(null)
-  const person = feedback ?? listPerson
+  const [feedback, setFeedback] = useState(() => cache?.get(id) ?? null)
+  const [accessDenied, setAccessDenied] = useState(false)
+  const person = !accessDenied && (feedback ?? knownFriend)
   const [rollingFrom, setRollingFrom] = useState(null)
   const [feedbackError, setFeedbackError] = useState('')
   const [notice, setNotice] = useState('')
@@ -27,18 +31,26 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose, findFr
     request(path + '/profile', { token, signal: controller.signal })
       .then(data => {
         if (!controller.signal.aborted) {
+          if (data?.id !== id) throw new Error('Unexpected friend profile.')
+          cache?.set(id, data)
           setFeedback(data)
+          setAccessDenied(false)
           setFeedbackError('')
         }
       })
       .catch(err => {
         if (!controller.signal.aborted) {
-          setFeedback(null)
+          if ([401, 403, 404].includes(err.status)) {
+            cache?.delete(id)
+            setFeedback(null)
+            setAccessDenied(true)
+            refreshConnections?.()
+          }
           setFeedbackError(err.message)
         }
       })
     return () => controller.abort()
-  }, [path, token, feedbackRevision, friendshipRevision])
+  }, [path, id, token, cache, refreshConnections, feedbackRevision, friendshipRevision])
 
   async function mutate(operation, showError = setError) {
     if (lock.current) return
@@ -57,6 +69,7 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose, findFr
         setRollingFrom(feedback.total)
       }
       setFeedback(data)
+      cache?.set(id, data)
       setFeedbackError('')
       refreshFeedback()
     }, setFeedbackError)
@@ -80,7 +93,7 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose, findFr
     <div className="find-friends-body">
       {error && (dialog !== 'remove' || !person) && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {person ? <PlayerProfileLayout person={person} online={presence?.get(id)} loading={!feedback && !feedbackError}
+      {person ? <PlayerProfileLayout person={person} online={presence?.get(id)} loading={!feedback && !feedbackError} serviceToken={token}
         contact={<button className="friend-message" type="button" onClick={sidebar ? onClose : () => openConversation(person)}>
           <MessageCircle size={16} aria-hidden="true" /> Message
         </button>}
@@ -103,7 +116,6 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose, findFr
           </div>
         }
         headerFeedback={feedbackError && <small className="profile-feedback-error" role="alert">Good Player unavailable. {feedbackError}</small>}>
-        {feedback && <FriendGameServices key={id} userId={id} token={token} steamLinked={feedback.steamLinked} />}
         <footer className="connection-actions">
           <button className="remove-friend" type="button" disabled={busy} onClick={() => { setError(''); setDialog('remove') }}>Remove Friend</button>
         </footer>
@@ -112,9 +124,13 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose, findFr
     {dialog === 'remove' && person && <ConfirmationModal title="Remove Friend" destructive confirmLabel="Remove Friend" busy={busy} error={error}
       message={`Remove @${person.username} from your friends? Your chat history with this user will be permanently deleted and cannot be recovered.`}
       onCancel={() => { setDialog(null); setError('') }} onConfirm={remove} />}
-    {dialog?.userId && <ReportDialog target={dialog} onCancel={() => setDialog(null)} onSubmit={async body => {
-      await request(path + '/report', { token, method: 'POST', body: JSON.stringify(body) })
-      setNotice('Report submitted.')
-    }} />}
+    {dialog?.userId && (
+      <Suspense fallback={<p role="status">Loading report form…</p>}>
+        <ReportDialog target={dialog} onCancel={() => setDialog(null)} onSubmit={async body => {
+          await request(path + '/report', { token, method: 'POST', body: JSON.stringify(body) })
+          setNotice('Report submitted.')
+        }} />
+      </Suspense>
+    )}
   </div>
 }

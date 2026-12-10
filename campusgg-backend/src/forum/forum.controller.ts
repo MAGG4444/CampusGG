@@ -63,12 +63,23 @@ export class ForumController {
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   async image(@Param('id', ParseUUIDPipe) id: string) {
-    return new StreamableFile(await this.forumService.getPostImage(id), { type: 'image/png' });
+    const image = await this.forumService.getPostImage(id);
+    return new StreamableFile(image.bytes, { type: image.mimeType });
   }
 
   @Post()
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: MAX_IMAGE_UPLOAD_BYTES + 1, files: 1, fields: 4, parts: 8, fieldSize: 50_000 } }))
+  @UseInterceptors(
+    FileInterceptor('image', {
+      limits: {
+        fileSize: MAX_IMAGE_UPLOAD_BYTES + 1,
+        files: 1,
+        fields: 4,
+        parts: 8,
+        fieldSize: 50_000,
+      },
+    }),
+  )
   create(
     @Body() dto: CreateForumPostDto,
     @Req() request: AuthenticatedRequest,
@@ -80,7 +91,9 @@ export class ForumController {
       throw new UnauthorizedException();
     }
 
-    return image ? this.forumService.create(dto, userId, image.buffer) : this.forumService.create(dto, userId);
+    return image
+      ? this.forumService.create(dto, userId, image.buffer)
+      : this.forumService.create(dto, userId);
   }
 
   @Patch(':id')

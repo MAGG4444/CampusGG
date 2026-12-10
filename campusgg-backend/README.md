@@ -44,6 +44,24 @@ $ npm run start:dev
 $ npm run start:prod
 ```
 
+## Administrator access
+
+From the backend directory, apply the database migrations and run the role command with the target account's UUID. The account owner can read the UUID in the `id` field of their authenticated `GET /users/me` response. Both commands use the configured `DATABASE_URL` and `DATABASE_SCHEMA` (default `public`). The account must have verified its email before receiving access.
+
+```bash
+npm run migration:run
+npm run admin:role -- grant <user-uuid>
+npm run admin:role -- revoke <user-uuid>
+```
+
+Sign in to the account again to refresh the **Review reports** entry in Profile. The moderation API checks current permissions on every request, including requests from existing sessions after revocation.
+
+In **Review reports**, administrators can send a private warning to the reported player, remove a reported post or reply, or dismiss the report. Removing a post removes its discussion. Removing a reply preserves its children. The separate decision note stays in the administrator queue.
+
+Players can open **Account notices** from the **Account details** heading in Profile. Selecting a notice marks that notice as read. A player can appeal a warning or removal once and follow its progress in the same notice.
+
+Administrators review appeals under **Review reports → Appeals**. They can uphold or overturn a decision and send their explanation to the player. An overturned warning is withdrawn. Overturning a removal updates the moderation record. Previously deleted content stays removed. The response marks the affected notice unread again.
+
 ## Run tests
 
 ```bash

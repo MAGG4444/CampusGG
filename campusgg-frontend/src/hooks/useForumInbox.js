@@ -3,11 +3,21 @@ import { request } from '../api/request.js'
 import { forumNotificationsPath as inboxPath, markForumNotificationRead } from '../api/forumNotifications.js'
 import { useChat } from '../context/chatContext.js'
 
+function mergeInboxPage(previous, { items, nextCursor }, before) {
+  if (before) return { items: [...previous.items, ...items], nextCursor }
+  // A first-page refresh can overlap older pages the reader has already loaded.
+  const overlap = nextCursor && previous ? previous.items.findIndex(item => item.id === nextCursor) : -1
+  if (overlap >= 0 && overlap < previous.items.length - 1) {
+    return { items: [...items, ...previous.items.slice(overlap + 1)], nextCursor: previous.nextCursor }
+  }
+  return { items, nextCursor }
+}
+
 export function useForumInbox(token, category) {
   const { forumInboxRevision } = useChat() ?? {}
-  const [page, setPage] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [inbox, setInbox] = useState({ pages: {}, unreadCount: 0, unreadByCategory: {} })
+  const [loading, setLoading] = useState('refresh')
+  const [failure, setFailure] = useState(null)
   const [markingAll, setMarkingAll] = useState(false)
   const pending = useRef(null)
 
@@ -21,26 +31,26 @@ export function useForumInbox(token, category) {
       if (before) query.set('before', before)
       const result = await request(`${inboxPath}?${query}`, { token, signal: controller.signal })
       if (!controller.signal.aborted) {
-        setError('')
-        setPage(current => ({
-          ...result,
-          category,
-          items: before ? [...(current?.items ?? []), ...result.items] : result.items,
+        setFailure(null)
+        setInbox(current => ({
+          pages: { ...current.pages, [category]: mergeInboxPage(current.pages[category], result, before) },
+          unreadCount: result.unreadCount,
+          unreadByCategory: result.unreadByCategory,
         }))
       }
     } catch {
-      if (!controller.signal.aborted) setError('Unable to load notifications. Please try again.')
+      if (!controller.signal.aborted) setFailure({ category, message: 'Unable to load notifications. Please try again.' })
     } finally {
       if (pending.current === controller) {
         pending.current = null
-        setLoading(false)
+        setLoading(null)
       }
     }
   }, [category, token])
 
   const refresh = useCallback(() => {
-    setLoading(true)
-    setError('')
+    setLoading('refresh')
+    setFailure(null)
     return load()
   }, [load])
   const latestRefresh = useRef(refresh)
@@ -63,31 +73,42 @@ export function useForumInbox(token, category) {
 
   async function markAllRead() {
     setMarkingAll(true)
-    setError('')
+    setFailure(null)
     try {
       await request(`${inboxPath}/read`, { token, method: 'PATCH' })
+      const readAt = new Date().toISOString()
+      setInbox(current => ({
+        pages: Object.fromEntries(Object.entries(current.pages).map(([key, page]) => [
+          key, { ...page, items: page.items.map(item => item.readAt ? item : { ...item, readAt }) },
+        ])),
+        unreadCount: 0,
+        unreadByCategory: {},
+      }))
       await latestRefresh.current()
     } catch {
-      setError('Unable to mark notifications as read. Please try again.')
+      setFailure({ message: 'Unable to mark notifications as read. Please try again.' })
     } finally {
       setMarkingAll(false)
     }
   }
 
-  function openNotification(item) {
+  function openNotification(item, itemCategory) {
     if (item.readAt) return
     // The notification link remains usable if marking it as read fails.
     void markForumNotificationRead(token, item.id).then(() => {
-      setPage(current => {
-        if (!current?.items.some(entry => entry.id === item.id && !entry.readAt)) return current
+      setInbox(current => {
+        const page = current.pages[itemCategory]
+        if (!page?.items.some(entry => entry.id === item.id && !entry.readAt)) return current
         const readAt = new Date().toISOString()
         return {
           ...current,
-          items: current.items.map(entry => entry.id === item.id ? { ...entry, readAt } : entry),
+          pages: { ...current.pages, [itemCategory]: {
+            ...page, items: page.items.map(entry => entry.id === item.id ? { ...entry, readAt } : entry),
+          } },
           unreadCount: Math.max(0, current.unreadCount - 1),
           unreadByCategory: {
             ...current.unreadByCategory,
-            [category]: Math.max(0, (current.unreadByCategory?.[category] ?? 0) - 1),
+            [itemCategory]: Math.max(0, (current.unreadByCategory[itemCategory] ?? 0) - 1),
           },
         }
       })
@@ -95,17 +116,17 @@ export function useForumInbox(token, category) {
   }
 
   function loadMore() {
-    if (page?.category !== category || !page.nextCursor || pending.current) return
-    setLoading(true)
-    setError('')
-    void load(page.nextCursor)
+    const before = inbox.pages[category]?.nextCursor
+    if (!before || pending.current) return
+    setLoading('more')
+    setFailure(null)
+    void load(before)
   }
 
   return {
-    page: page?.category === category ? page : null,
-    unreadCount: page?.unreadCount ?? 0,
-    unreadByCategory: page?.unreadByCategory ?? {},
-    loading, error, markingAll, markAllRead, openNotification,
+    ...inbox,
+    error: (!failure?.category || failure.category === category) ? failure?.message : undefined,
+    loading: Boolean(loading), loadingMore: loading === 'more', markingAll, markAllRead, openNotification,
     refresh, refreshWhenIdle, loadMore,
   }
 }

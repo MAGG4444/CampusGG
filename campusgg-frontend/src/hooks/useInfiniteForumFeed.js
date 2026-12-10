@@ -14,16 +14,16 @@ export function invalidateForumFeedCache() {
 }
 // Follow changes should not discard the mounted feed or its current pages.
 export function invalidateInactiveForumFeeds() { followGeneration += 1; cache.clear() }
-let activeScope
-function cached(scope, key) {
-  if (activeScope !== scope) { cache.clear(); activeScope = scope }
+let activeAccount
+function cached(account, key) {
+  if (activeAccount !== account) { cache.clear(); activeAccount = account }
   return cache.get(key)
 }
 
 // Each mounted instance has a fixed URL and account; the parent keys it by both.
-export function useInfiniteForumFeed(url, token, scope) {
+export function useInfiniteForumFeed(url, token, scope, account = scope) {
   const key = `${scope}:${url}`
-  const [state, setState] = useState(() => cached(scope, key) || { posts: [], page: 0, total: 0, loading: true, error: false })
+  const [state, setState] = useState(() => cached(account, key) || { posts: [], page: 0, total: 0, loading: true, error: false })
   const current = useRef(state)
   const running = useRef(false)
   const abort = useRef(null)
@@ -95,7 +95,7 @@ export function useInfiniteForumFeed(url, token, scope) {
         listeners.delete(invalidate)
         abort.current?.abort()
         running.current = false
-        if (current.current.page > 0 && activeScope === scope && mountedGeneration.current === generation) cache.set(key, { ...current.current, loading: false, error: false, followGeneration: mountedFollowGeneration.current })
+        if (current.current.page > 0 && activeAccount === account && mountedGeneration.current === generation) cache.set(key, { ...current.current, loading: false, error: false, followGeneration: mountedFollowGeneration.current })
       }
     }
     return () => {
@@ -103,12 +103,12 @@ export function useInfiniteForumFeed(url, token, scope) {
       listeners.delete(invalidate)
       abort.current?.abort()
       running.current = false
-      if (current.current.page > 0 && activeScope === scope && mountedGeneration.current === generation) {
+      if (current.current.page > 0 && activeAccount === account && mountedGeneration.current === generation) {
         cache.set(key, { ...current.current, loading: false, error: false, followGeneration: mountedFollowGeneration.current })
         if (cache.size > 8) cache.delete(cache.keys().next().value)
       }
     }
-  }, [key, scope, load, update, token, url])
+  }, [key, account, load, update, token, url])
   const more = useCallback(() => { if (!current.current.loading && !current.current.error && current.current.hasMore) load(current.current.page + 1) }, [load])
   const retry = useCallback(() => { if (!current.current.loading) load(failedPage.current) }, [load])
   const refresh = useCallback(() => { if (!current.current.loading) load(1) }, [load])

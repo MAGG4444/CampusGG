@@ -6,7 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth.js'
 import { useDraftEditor } from '../hooks/useDraftEditor.js'
 import DraftNavigationDialog from '../components/DraftNavigationDialog.jsx'
-import ConfirmationModal from '../components/ConfirmationModal.jsx'
+import CurrentLobbyDialog from '../components/CurrentLobbyDialog.jsx'
 import LobbyFormFields from '../components/LobbyFormFields.jsx'
 import { validateLobbyForm } from '../utils/lobbyForm.js'
 import './CreateLobby.css'
@@ -16,12 +16,6 @@ import {
   canonicalGameName,
   rolesForGame,
 } from '../utils/profile.js'
-
-const departureMessages = {
-  leave: 'You can return to that lobby or leave it to create this one.',
-  transfer: 'If you leave to create this lobby, host ownership will transfer to another member.',
-  close: 'You’re the last member. Creating this lobby will close your current lobby and delete its chat history.',
-}
 
 function CreateLobby() {
   const navigate = useNavigate()
@@ -192,7 +186,7 @@ function CreateLobby() {
         const conflict = data?.confirmation
         if (response.status === 409 && typeof conflict?.currentLobbyId === 'string'
           && typeof conflict.currentLobbyName === 'string'
-          && Object.hasOwn(departureMessages, conflict.consequence)) {
+          && ['leave', 'transfer', 'close'].includes(conflict.consequence)) {
           setActiveLobby({ ...conflict, returnFocus: publishButton.current })
           return
         }
@@ -246,18 +240,16 @@ function CreateLobby() {
     <div className="create-lobby-wrapper create-post-wrapper page-enter">
       <DraftNavigationDialog blocker={navigationBlocker} />
       {activeLobby && (
-        <ConfirmationModal
-          title="Already in a lobby"
-          message={<>You’re currently in <strong>{activeLobby.currentLobbyName}</strong>. {departureMessages[activeLobby.consequence]}</>}
-          cancelLabel="Keep Editing"
-          confirmLabel={activeLobby.consequence === 'close' ? 'Close & Create Lobby' : 'Leave & Create Lobby'}
-          destructive={activeLobby.consequence === 'close'}
+        <CurrentLobbyDialog
+          confirmation={activeLobby}
+          mode="create"
+          destinationName={formData.lobbyName.trim()}
           busy={isPublishing}
           error={dialogError}
           returnFocus={activeLobby.returnFocus}
           onCancel={() => { if (!publishPending.current) setActiveLobby(null) }}
-          secondaryAction={{ label: 'Save Draft & View Lobby', onClick: viewCurrentLobby }}
-          onConfirm={() => publishLobby({
+          onView={viewCurrentLobby}
+          onSwitch={() => publishLobby({
             currentLobbyId: activeLobby.currentLobbyId,
             consequence: activeLobby.consequence,
           })}
@@ -314,7 +306,7 @@ function CreateLobby() {
             type="submit"
             disabled={isPublishing || blocked}
           >
-            {isPublishing ? 'Creating...' : 'Create Lobby'}
+            {isPublishing ? 'Creating...' : '+ Create'}
           </button>
         </div>
 

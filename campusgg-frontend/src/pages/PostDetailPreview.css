@@ -1,0 +1,215 @@
+.post-layout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-block-end: 8px;
+}
+
+.post-layout-bar .post-detail-eyebrow { margin: 0; }
+
+.post-layout-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+.post-layout-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-sm) - 3px);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.post-layout-switch button:hover { color: var(--text); }
+
+.post-layout-switch button[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--gold) 12%, var(--surface));
+  color: var(--gold-bright);
+}
+
+.post-detail-wrapper[data-layout="classic"] .post-replies:has(> .post-reply-form) { margin-block-start: 12px; }
+.post-detail-wrapper[data-layout="classic"] .post-replies > .post-reply-form { margin-block: 0 26px; }
+
+.app-main:has(> .post-detail-wrapper[data-layout="split"]) { display: grid; }
+
+.post-detail-wrapper[data-layout="split"] {
+  display: grid;
+  width: min(100%, var(--page-width));
+  padding-block-end: 24px;
+  container: post-layout / inline-size;
+}
+
+.post-detail-wrapper[data-layout="split"] .post-detail-reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.post-detail-wrapper[data-layout="split"] :is(.post-detail-story, .post-detail-discussion) { min-width: 0; }
+
+.post-detail-wrapper[data-layout="split"] .post-title-block h1 {
+  font-size: clamp(1.65rem, 3.2cqi, 2.4rem);
+  line-height: 1.12;
+  letter-spacing: -.026em;
+  text-wrap: balance;
+}
+
+.post-detail-wrapper[data-layout="split"] .post-detail-box :is(.post-body-plain, .post-body-markdown) {
+  max-inline-size: 68ch;
+}
+
+.post-detail-wrapper[data-layout="split"] .post-content-row > .post-detail-actions {
+  padding-block-start: 4px;
+  border-block-start: 1px solid var(--border);
+}
+
+.post-detail-wrapper[data-layout="split"] .post-replies { margin-block-start: 0; }
+.post-detail-wrapper[data-layout="split"] .post-reply-form { margin-block: 4px 16px; }
+
+.post-detail-wrapper[data-layout="split"] .main-reply .reply-meta {
+  align-items: center;
+  flex-wrap: nowrap;
+  padding-inline-end: 0;
+}
+
+.post-detail-wrapper[data-layout="split"] .main-reply .reply-like { position: static; flex: none; }
+.post-detail-wrapper[data-layout="split"] .main-reply .reply-content { padding-inline-end: 0; }
+
+@media (min-width: 601px) {
+  .post-detail-wrapper[data-layout="split"] .post-detail-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .post-detail-wrapper[data-layout="split"] .post-title-block { display: contents; }
+  .post-detail-wrapper[data-layout="split"] .post-title-block > * { grid-column: 1 / -1; }
+  .post-detail-wrapper[data-layout="split"] .post-title-block > .post-layout-bar {
+    grid-area: 1 / 1;
+    margin-block-end: 0;
+  }
+
+  .post-detail-wrapper[data-layout="split"] :is(.post-header-follow, .post-edit-status) { grid-area: 1 / 2; }
+}
+
+@media (min-height: 32rem) {
+  @container post-layout (min-width: 54rem) {
+    .post-detail-wrapper[data-layout="split"] .post-detail-top-loaded .post-detail-reading {
+      /* Let the app shell reserve space for its navigation and footer. */
+      contain: size;
+      align-self: stretch;
+      align-items: stretch;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      gap: clamp(24px, 3cqi, 40px);
+    }
+
+    .post-detail-top-loaded :is(.post-detail-story, .post-detail-discussion) {
+      min-block-size: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+      padding-inline: 4px 10px;
+      padding-block-end: 8px;
+    }
+
+    .post-detail-top-loaded :is(.post-detail-story, .post-detail-discussion):focus-visible {
+      outline: 2px solid var(--gold-bright);
+      outline-offset: 2px;
+    }
+
+    .post-detail-top-loaded .post-detail-story {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-auto-rows: max-content;
+      align-content: start;
+      align-items: center;
+    }
+
+    .post-detail-wrapper[data-layout="split"] .post-detail-story .post-detail-header { display: contents; }
+    .post-detail-story > :is(.post-detail-feedback, .post-content-row) { grid-column: 1 / -1; }
+    .post-detail-wrapper[data-layout="split"] .post-detail-story :is(.post-layout-bar, .post-header-follow, .post-edit-status) {
+      grid-row: 2;
+      margin-block: 8px;
+    }
+
+    .post-detail-story .post-layout-bar { margin-inline-end: 12px; }
+    .post-detail-story .post-title-block > :is(h1, .post-edit-title) {
+      grid-row: 1;
+      padding-block: 4px 10px;
+      border-block-end: 1px solid var(--border);
+    }
+
+    .post-detail-story .post-more-menu > .post-more-options {
+      top: auto;
+      bottom: calc(100% + 4px);
+    }
+
+    .post-detail-top-loaded .post-detail-discussion {
+      --connection-sidebar-top: 0px;
+      padding-inline-start: clamp(20px, 2.5cqi, 32px);
+      border-inline-start: 1px solid var(--border);
+    }
+
+    .post-detail-discussion .reply-heading {
+      border-block-end: 1px solid var(--border);
+    }
+  }
+}
+
+@media (max-width: 600px) {
+  .post-layout-bar { display: contents; }
+  .post-layout-switch { grid-area: 3 / 3; }
+  .post-detail-top-loaded .post-meta { grid-column: 1 / 3; }
+  .post-layout-switch button { min-width: 36px; padding-inline: 0; }
+  .post-layout-switch button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (pointer: coarse) {
+  .post-layout-switch button { min-width: 44px; min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .post-layout-switch button {
+    transition: background-color var(--transition-fast), color var(--transition-fast),
+      border-color var(--transition-fast);
+  }
+
+  .post-detail-wrapper[data-layout="split"] :is(.post-detail-story, .post-detail-discussion) {
+    animation: post-layout-appear 180ms ease-out;
+  }
+}
+
+@keyframes post-layout-appear {
+  from { opacity: .75; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}

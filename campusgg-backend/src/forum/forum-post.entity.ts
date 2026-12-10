@@ -12,9 +12,14 @@ import {
 
 import { User } from '../users/user.entity';
 import { ForumPostLike } from './forum-post-like.entity';
+import type {
+  ForumContentFormat,
+  ForumMediaReferenceDto,
+} from './dto/forum-post-composition.dto';
 
 @Entity('forum_posts')
 @Index('IDX_forum_posts_rank_date', ['createdAt', 'id'])
+@Index('IDX_forum_posts_media', { synchronize: false })
 export class ForumPost {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -30,6 +35,23 @@ export class ForumPost {
 
   @Column({ name: 'has_image', type: 'boolean', default: false })
   hasImage?: boolean;
+
+  @Column({
+    name: 'content_format',
+    type: 'varchar',
+    length: 8,
+    default: 'plain',
+  })
+  contentFormat!: ForumContentFormat;
+
+  @Column({ type: 'text', array: true, default: () => "'{}'::text[]" })
+  tags!: string[];
+
+  @Column({ name: 'link_url', type: 'varchar', length: 2048, nullable: true })
+  linkUrl!: string | null;
+
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  media!: ForumMediaReferenceDto[];
 
   @Column({
     type: 'varchar',

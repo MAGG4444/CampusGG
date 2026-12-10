@@ -90,8 +90,7 @@ function RecommendedLobbies({
         <span>None of these fit? Set the game, skill level, and roles you need.</span>
       </span>
       <span className="recommended-cta-action">
-        Create lobby
-        <ArrowRight size={15} aria-hidden="true" />
+        + Create
       </span>
     </Link>
   )
@@ -167,7 +166,7 @@ function RecommendedLobbies({
                   visibility={lobby.visibility}
                   isJoined={isLobbyJoined?.(lobby.id) ?? false}
                   isJoining={String(joiningLobbyId) === String(lobby.id)}
-                  onJoin={() => onJoin(lobby)}
+                  onJoin={event => onJoin(lobby, event.currentTarget)}
                   reasons={reasons}
                 />
               ))}

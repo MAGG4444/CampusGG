@@ -123,6 +123,23 @@ test('drafts sort by updated time and cannot be opened in the wrong editor', () 
   assert.throws(() => getDraft('alice', first.id, 'post', storage))
 })
 
+test('post drafts restore Markdown, tag choices, links and attachment references without storing file bytes', () => {
+  const storage = memoryStorage()
+  const formData = {
+    ...draftDefaults.post, channelSlug: 'valorant', content: '## Opening plays',
+    linkUrl: 'https://example.com/guide', tags: ['Guide', 'Strategy'],
+    media: [{ id: 'image-id', kind: 'image', bytes: 'private file bytes' }, { id: 'video-id', kind: 'video' }],
+  }
+  const draft = saveDraft('alice', 'post', formData, null, storage)
+  const restored = getDraft('alice', draft.id, 'post', storage).formData
+  assert.deepEqual(restored, { ...formData, media: [{ id: 'image-id', kind: 'image' }, { id: 'video-id', kind: 'video' }] })
+  const legacy = { title: 'Old post', tag: 'Strategy', game: 'Valorant', content: 'Old body' }
+  storage.setItem(storage.key(0), JSON.stringify({ ...draft, formData: legacy }))
+  assert.deepEqual(getDraft('alice', draft.id, 'post', storage).formData, {
+    ...draftDefaults.post, title: 'Old post', game: 'Valorant', content: 'Old body', tags: ['Strategy'],
+  })
+})
+
 test('storage failures propagate so callers cannot report a false success', () => {
   const storage = memoryStorage()
   const draft = saveDraft('alice', 'post', draftDefaults.post, null, storage)

@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBlocker, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth.js'
 import { useNotifications } from '../components/notifications/useNotifications.js'
 import { deleteDraft, draftDefaults, getDraft, saveDraft } from '../utils/draftStorage.js'
 import { createDraftNavigationGuard } from '../utils/draftNavigation.js'
+import { retainPostMedia } from '../api/forumMedia.js'
+import { releaseUnusedDraftMedia } from '../utils/postDraftMedia.js'
 
 function loadEditor(userId, type, id, initialValues) {
   let formData = initialValues && id === null
@@ -24,7 +26,7 @@ function loadEditor(userId, type, id, initialValues) {
 }
 
 export function useDraftEditor(type, isPublishing, initialValues) {
-  const { user } = useAuth()
+  const { user, token } = useAuth()
   const { addNotification } = useNotifications()
   const userId = user?.id
   const { state: navigationState } = useLocation()
@@ -32,6 +34,8 @@ export function useDraftEditor(type, isPublishing, initialValues) {
   const requestedId = params.get('draftId')
   const [editor, setEditor] = useState(() => loadEditor(userId, type, requestedId, initialValues))
   const published = useRef(false)
+  const mediaSave = useRef(null)
+  const [savingMedia, setSavingMedia] = useState(false)
   const [navigationGuard] = useState(createDraftNavigationGuard)
 
   // Reset synchronously on account/URL changes, before a stale form can be saved.
@@ -46,6 +50,7 @@ export function useDraftEditor(type, isPublishing, initialValues) {
 
   const { id, formData, savedData, statusMessage, blocked } = editor
   const dirty = JSON.stringify(formData) !== savedData
+  useLayoutEffect(() => () => { mediaSave.current = null }, [requestedId, type, userId])
   const navigationBlocker = useBlocker(useCallback((navigation) => (
     navigationGuard.shouldBlock(dirty, published.current, navigation)
   ), [dirty, navigationGuard]))
@@ -60,30 +65,52 @@ export function useDraftEditor(type, isPublishing, initialValues) {
   }, [])
 
   const persist = useCallback((automatic = false, afterSave) => {
-    if (blocked || published.current) return false
-    try {
-      const draft = saveDraft(userId, type, formData, id)
-      setEditor((current) => ({
-        ...current, id: draft.id, savedData: JSON.stringify(draft.formData),
-        statusMessage: automatic ? 'Draft automatically saved locally in this browser.' : 'Draft saved locally in this browser.',
-      }))
-      navigationGuard.allowDraftNavigation(() => {
-        if (id === null) {
-          setParams((current) => {
-            current.set('draftId', draft.id)
-            return current
-          }, { replace: true, state: navigationState })
-        }
-        afterSave?.()
-      })
-      return true
-    } catch {
-      setStatusMessage(userId
-        ? 'Unable to save draft. Your changes are still in this form; please try again.'
-        : 'Please sign in to save drafts.')
-      return false
+    if (blocked || published.current || mediaSave.current) return false
+    const previousMedia = JSON.parse(savedData).media || []
+    const currentMedia = formData.media || []
+    const added = currentMedia.filter(item => !previousMedia.some(old => old.id === item.id))
+    function write() {
+      try {
+        const draft = saveDraft(userId, type, formData, id)
+        releaseUnusedDraftMedia(previousMedia.filter(old => !currentMedia.some(item => item.id === old.id)), userId, token)
+        setEditor((current) => ({
+          ...current, id: draft.id, savedData: JSON.stringify(draft.formData),
+          statusMessage: automatic ? 'Draft automatically saved locally in this browser.' : 'Draft saved locally in this browser.',
+        }))
+        navigationGuard.allowDraftNavigation(() => {
+          if (id === null) {
+            setParams((current) => {
+              current.set('draftId', draft.id)
+              return current
+            }, { replace: true, state: navigationState })
+          }
+          afterSave?.()
+        })
+        return true
+      } catch {
+        setStatusMessage(userId
+          ? 'Unable to save draft. Your changes are still in this form; please try again.'
+          : 'Please sign in to save drafts.')
+        return false
+      }
     }
-  }, [blocked, userId, type, formData, id, setParams, setStatusMessage, navigationGuard, navigationState])
+    if (!added.length) return write()
+    const operation = {}
+    mediaSave.current = operation
+    setSavingMedia(true)
+    return Promise.allSettled(added.map(item => retainPostMedia(item.id, token))).then(results => {
+      if (results.some(result => result.status === 'rejected')) {
+        if (mediaSave.current === operation) setStatusMessage('Unable to save the attachments. Save the draft again to retry.')
+        return false
+      }
+      if (mediaSave.current === operation) return write()
+      releaseUnusedDraftMedia(added, userId, token)
+      return false
+    }).finally(() => {
+      if (mediaSave.current === operation) mediaSave.current = null
+      setSavingMedia(false)
+    })
+  }, [blocked, userId, token, type, formData, savedData, id, setParams, setStatusMessage, navigationGuard, navigationState])
 
   useEffect(() => {
     if (!id || !dirty || isPublishing || blocked || navigationBlocker.state !== 'unblocked') return
@@ -108,7 +135,8 @@ export function useDraftEditor(type, isPublishing, initialValues) {
     if (!window.confirm('Delete this draft and clear this form? This cannot be undone.')) return false
     try {
       if (id !== null) deleteDraft(userId, id)
-      setEditor({ ...loadEditor(userId, type, null), requestedId,
+      releaseUnusedDraftMedia([...(JSON.parse(savedData).media || []), ...(formData.media || [])], userId, token)
+      setEditor({ ...loadEditor(userId, type, null, initialValues), requestedId,
         statusMessage: 'Draft deleted. The form is now empty.' })
       navigationGuard.allowDraftNavigation(() => setParams((current) => {
         current.delete('draftId')
@@ -126,12 +154,14 @@ export function useDraftEditor(type, isPublishing, initialValues) {
     published.current = true
     try {
       if (id !== null) deleteDraft(userId, id)
+      releaseUnusedDraftMedia((JSON.parse(savedData).media || []).filter(old =>
+        !formData.media?.some(item => item.id === old.id)), userId, token)
     } catch {
       addNotification({ type: 'warning', title: 'Published; draft cleanup failed', message: 'Published successfully, but the local draft could not be removed. Delete it from My Drafts; do not publish it again.' })
     }
   }
 
-  return { formData, setFormData, statusMessage, setStatusMessage, blocked,
+  return { formData, setFormData, statusMessage, setStatusMessage, blocked, savingMedia,
     hasSavedDraft: id !== null,
     save: () => persist(), saveAndNavigate: (navigate) => persist(false, navigate),
     discard, completePublish, navigationBlocker }

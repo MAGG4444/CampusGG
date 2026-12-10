@@ -11,6 +11,11 @@ import { Repository } from 'typeorm';
 import { User } from '../users/user.entity';
 import { LoginDto } from './dto/login.dto';
 
+export interface SessionTokens {
+  access_token: string;
+  renewal_token: string;
+}
+
 @Injectable()
 export class LoginService {
   constructor(
@@ -19,7 +24,7 @@ export class LoginService {
     private readonly jwtService: JwtService,
   ) {}
 
-  async login(loginDto: LoginDto): Promise<{ access_token: string }> {
+  async login(loginDto: LoginDto): Promise<SessionTokens> {
     // Normalize the email address
     const email = loginDto.email.trim().toLowerCase();
 
@@ -57,13 +62,38 @@ export class LoginService {
       );
     }
 
-    // Sign a JWT containing the authenticated user's ID.
-    const accessToken = await this.jwtService.signAsync({
-      sub: user.id,
-    });
+    return this.issueTokens(user.id);
+  }
 
-    return {
-      access_token: accessToken,
-    };
+  async renew(credential: string): Promise<SessionTokens> {
+    let claims: Record<string, unknown>;
+    try {
+      claims = await this.jwtService.verifyAsync(credential);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+    if (
+      claims.purpose !== 'session-renewal' ||
+      typeof claims.userId !== 'string' ||
+      typeof claims.exp !== 'number'
+    ) {
+      throw new UnauthorizedException('Invalid session credential');
+    }
+    const user = await this.usersRepository.findOne({
+      where: { id: claims.userId, eduVerified: true },
+      select: { id: true },
+    });
+    if (!user)
+      throw new UnauthorizedException('Account is no longer available');
+    return this.issueTokens(user.id);
+  }
+
+  private async issueTokens(userId: string): Promise<SessionTokens> {
+    // Ordinary API guards require sub. The renewal credential cannot authorize API requests.
+    const [access_token, renewal_token] = await Promise.all([
+      this.jwtService.signAsync({ sub: userId }),
+      this.jwtService.signAsync({ purpose: 'session-renewal', userId }),
+    ]);
+    return { access_token, renewal_token };
   }
 }

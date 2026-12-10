@@ -1,12 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import type {
+  SteamActivity,
+  SteamGameAchievements,
+} from './dto/steam-activity.dto';
 import type { SteamGameDto, SteamStatsSnapshot } from './dto/steam-stats.dto';
 import { SteamApiError } from './steam-api.error';
 
-const STEAM_OWNED_GAMES_ENDPOINT =
-  'https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/';
+const STEAM_API_BASE = 'https://api.steampowered.com';
 const TOP_GAMES_CACHE_LIMIT = 50;
+const RECENT_GAMES_LIMIT = 5;
+const RECENT_ACHIEVEMENTS_LIMIT = 3;
 const CS2_APP_ID = 730;
 const DOTA2_APP_ID = 570;
 
@@ -15,6 +20,25 @@ interface SteamOwnedGamesResponse {
     game_count?: unknown;
     games?: unknown;
   };
+}
+
+interface SteamPlayerSummary {
+  steamid: string;
+  communityvisibilitystate?: number;
+  gameextrainfo?: string;
+  gameid?: string;
+}
+
+interface SteamPlayerStats {
+  steamID?: string;
+  success?: boolean;
+  error?: string;
+  achievements?: {
+    apiname: string;
+    name?: string;
+    achieved: number;
+    unlocktime?: number;
+  }[];
 }
 
 interface RawSteamGame {
@@ -29,19 +53,21 @@ interface RawSteamGame {
 export class SteamApiService {
   constructor(private readonly config: ConfigService) {}
 
-  async getOwnedGames(steamId: string): Promise<SteamStatsSnapshot> {
+  private async request<T>(
+    path: string,
+    params: Record<string, string>,
+    readErrorStatus?: number,
+  ): Promise<T> {
     const apiKey = this.config.get<string>('STEAM_API_KEY')?.trim();
 
     if (!apiKey) {
       throw new SteamApiError('Steam integration is not configured');
     }
 
-    const url = new URL(STEAM_OWNED_GAMES_ENDPOINT);
+    const url = new URL(path, STEAM_API_BASE);
     url.search = new URLSearchParams({
       key: apiKey,
-      steamid: steamId,
-      include_appinfo: '1',
-      include_played_free_games: '1',
+      ...params,
       format: 'json',
     }).toString();
 
@@ -55,18 +81,26 @@ export class SteamApiService {
       throw new SteamApiError('Steam is temporarily unavailable');
     }
 
-    if (!response.ok) {
+    if (!response.ok && response.status !== readErrorStatus) {
       throw new SteamApiError(`Steam returned HTTP ${response.status}`);
     }
 
-    let data: SteamOwnedGamesResponse;
-
     try {
-      data = (await response.json()) as SteamOwnedGamesResponse;
+      return (await response.json()) as T;
     } catch {
       throw new SteamApiError('Steam returned an invalid response');
     }
+  }
 
+  async getOwnedGames(steamId: string): Promise<SteamStatsSnapshot> {
+    const data = await this.request<SteamOwnedGamesResponse>(
+      '/IPlayerService/GetOwnedGames/v1/',
+      {
+        steamid: steamId,
+        include_appinfo: '1',
+        include_played_free_games: '1',
+      },
+    );
     const steamResponse = data?.response;
 
     if (
@@ -111,6 +145,119 @@ export class SteamApiService {
       topGames: played.slice(0, TOP_GAMES_CACHE_LIMIT),
       cs2: games.find((game) => game.appId === CS2_APP_ID) ?? null,
       dota2: games.find((game) => game.appId === DOTA2_APP_ID) ?? null,
+    };
+  }
+
+  async getActivity(steamId: string): Promise<SteamActivity> {
+    const [presence, recentGames] = await Promise.all([
+      this.getPresence(steamId).catch(() => null),
+      this.getRecentGames(steamId).catch(() => null),
+    ]);
+
+    return {
+      presenceStatus: presence ? 'VISIBLE' : 'UNAVAILABLE',
+      currentGame: presence?.currentGame ?? null,
+      recentGames,
+    };
+  }
+
+  private async getPresence(steamId: string) {
+    const data = await this.request<{
+      response?: { players?: SteamPlayerSummary[] };
+    }>('/ISteamUser/GetPlayerSummaries/v2/', { steamids: steamId });
+    const player = data?.response?.players?.find(
+      (entry) => entry?.steamid === steamId,
+    );
+    if (player?.communityvisibilitystate !== 3) return null;
+
+    const numericId = /^[1-9]\d{0,9}$/.test(player.gameid ?? '')
+      ? Number(player.gameid)
+      : 0;
+    const appId =
+      numericId > 0 && numericId <= 0xffffffff ? numericId : undefined;
+    const name =
+      player.gameextrainfo?.trim() || (appId ? `App ${appId}` : null);
+    return { currentGame: name ? { name, appId } : null };
+  }
+
+  private async getRecentGames(
+    steamId: string,
+  ): Promise<SteamGameDto[] | null> {
+    const { response } = await this.request<{
+      response?: { total_count?: number; games?: unknown[] };
+    }>('/IPlayerService/GetRecentlyPlayedGames/v1/', {
+      steamid: steamId,
+      count: String(RECENT_GAMES_LIMIT),
+    });
+
+    if (!Array.isArray(response?.games)) {
+      return response?.total_count === 0 ? [] : null;
+    }
+    if (!response.games.every((game) => this.isRawSteamGame(game))) return null;
+    return response.games
+      .slice(0, RECENT_GAMES_LIMIT)
+      .map((game) => this.toSteamGame(game));
+  }
+
+  async getGameAchievements(
+    steamId: string,
+    appId: number,
+  ): Promise<SteamGameAchievements> {
+    const unavailable: SteamGameAchievements = {
+      status: 'UNAVAILABLE',
+      unlocked: 0,
+      total: 0,
+      recent: [],
+    };
+    const data = await this.request<{ playerstats?: SteamPlayerStats }>(
+      '/ISteamUserStats/GetPlayerAchievements/v1/',
+      { steamid: steamId, appid: String(appId), l: 'english' },
+      400,
+    ).catch(() => null);
+    const stats = data?.playerstats;
+    if (!stats || (stats.steamID && stats.steamID !== steamId))
+      return unavailable;
+    if (stats.success !== true) {
+      return /^(?:requested app has no stats|(?:this )?game has no achievements)\.?$/i.test(
+        stats.error ?? '',
+      )
+        ? { ...unavailable, status: 'UNSUPPORTED' }
+        : unavailable;
+    }
+    if (!Array.isArray(stats.achievements)) return unavailable;
+    if (!stats.achievements.length)
+      return { ...unavailable, status: 'UNSUPPORTED' };
+
+    const unlocked: SteamGameAchievements['recent'] = [];
+    for (const achievement of stats.achievements) {
+      if (
+        typeof achievement?.apiname !== 'string' ||
+        !achievement.apiname.trim() ||
+        ![0, 1].includes(achievement.achieved)
+      )
+        return unavailable;
+      if (!achievement.achieved) continue;
+      const timestamp = achievement.unlocktime;
+      unlocked.push({
+        name:
+          (typeof achievement.name === 'string' && achievement.name.trim()) ||
+          achievement.apiname,
+        unlockedAt:
+          typeof timestamp === 'number' &&
+          timestamp > 0 &&
+          timestamp <= 0xffffffff
+            ? new Date(timestamp * 1000).toISOString()
+            : null,
+      });
+    }
+
+    return {
+      status: 'OK',
+      total: stats.achievements.length,
+      unlocked: unlocked.length,
+      recent: unlocked
+        .sort((a, b) => (b.unlockedAt ?? '').localeCompare(a.unlockedAt ?? ''))
+        .slice(0, RECENT_ACHIEVEMENTS_LIMIT),
     };
   }
 

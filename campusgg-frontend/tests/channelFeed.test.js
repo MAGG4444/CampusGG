@@ -17,6 +17,7 @@ test('channel direct route handles loading and invalid channels', async () => {
   try {
     let source = (await server.transformRequest('/src/components/ChannelFeed.jsx')).code
     const replace = (from, to) => { source = source.replace(JSON.stringify(from), JSON.stringify(to)) }
+    replace('/src/components/DelayedPlaceholder.js', new URL('../src/components/DelayedPlaceholder.js', import.meta.url).href)
     replace('/src/components/InfinitePostList.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default p=>React.createElement('div',{'data-url':p.url})`))
     replace('/src/components/SearchBar.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default p=>React.createElement('input',{placeholder:p.placeholder,value:p.value,onChange:e=>p.onChange(e.target.value)})`))
     replace('/src/components/ForumSort.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default p=>React.createElement('button',{className:'forum-sort-toggle',onClick:()=>p.onChange('followed')},p.value==='new'?'Newest':'Most Followed')`))
@@ -36,8 +37,24 @@ test('channel direct route handles loading and invalid channels', async () => {
     globalThis.fetch = () => new Promise(resolve => { release = resolve })
     await act(async () => { renderer = TestRenderer.create(React.createElement(ChannelFeed, { slug: 'valorant', channels: [] })); await tick() })
     assert.match(JSON.stringify(renderer.toJSON()), /Loading channel/)
+    assert.equal(renderer.root.findByProps({ role: 'status' }).props['data-placeholder-pending'], true)
+    await act(async () => new Promise(resolve => setTimeout(resolve, 200)))
+    assert.equal(renderer.root.findByProps({ role: 'status' }).props['data-placeholder-pending'], undefined)
+    assert.ok(renderer.root.findByProps({ className: 'forum-sticky-header' }))
+    assert.equal(renderer.root.findAllByProps({ 'data-url': '/forum/channels/valorant/posts?sort=new&search=' }).length, 0)
+    const catalogChannel = { slug: 'valorant', name: 'Valorant' }
+    await act(async () => renderer.update(React.createElement(ChannelFeed, { slug: 'valorant', catalogChannel })))
+    assert.equal(renderer.root.findByProps({ role: 'table' }).props['aria-label'], 'Valorant channel posts')
+    assert.ok(renderer.root.findByProps({ 'data-url': '/forum/channels/valorant/posts?sort=new&search=' }))
+    await act(async () => { release({ ok: false, status: 404 }); await tick() })
+    assert.equal(renderer.root.findAllByProps({ role: 'alert' }).length, 0)
     await act(async () => { renderer.unmount() })
-    release({ ok: false })
+    let lookups = 0
+    globalThis.fetch = async () => { lookups += 1; throw Error('Unexpected channel lookup') }
+    await act(async () => { renderer = TestRenderer.create(React.createElement(ChannelFeed, { slug: 'valorant', catalogChannel })) })
+    assert.equal(lookups, 0)
+    assert.ok(renderer.root.findByProps({ 'data-url': '/forum/channels/valorant/posts?sort=new&search=' }))
+    await act(async () => { renderer.unmount() })
     let mode = 'posts'
     globalThis.fetch = async url => url.includes('/posts?')
       ? { ok: true, json: async () => ({ posts: mode === 'empty' ? [] : [{ id: 'abc', title: 'Hello', game: 'Valorant', content: 'Text' }], total: mode === 'empty' ? 0 : 1 }) }
@@ -55,7 +72,7 @@ test('channel direct route handles loading and invalid channels', async () => {
         assert.equal(sticky.findAllByProps({ className: 'forum-table-header' }).length, 1)
         const toolbar = renderer.root.findByType('header')
         const controlOrder = toolbar.findAll(node => node.type === 'input' || node.type === 'button').map(node => node.type === 'input' ? 'search' : node.children.join(''))
-        assert.deepEqual(controlOrder, ['search', 'Newest', '+ Create Post'])
+        assert.deepEqual(controlOrder, ['search', 'Newest', '+ Create'])
         const feedUrl = () => renderer.root.findAllByType('div').find(item => item.props['data-url']).props['data-url']
         assert.match(feedUrl(), /sort=new/)
         await act(async () => renderer.root.findByType('input').props.onChange({ target: { value: 'hello' } }))

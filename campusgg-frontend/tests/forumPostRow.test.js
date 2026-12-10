@@ -23,6 +23,7 @@ test('feed row contains title, poster, time and replies without post content', a
     replace('/node_modules/react-router-dom/dist/index.mjs', url(`import React from ${react}; export const useLocation=()=>({pathname:'/forum/channel/valorant',search:'?sort=new'}); export const useNavigate=()=>(path,options)=>globalThis.__rowNavigation.push({path,...options}); export const Link=p=>React.createElement('a',{href:p.to,title:p.title,'aria-label':p['aria-label'],onClick:p.onClick,'data-origin':p.state?.fromForum},p.children)`))
     replace('/src/context/useAuth.js', url('export const useAuth=()=>({token:"user"})'))
     replace('/src/components/PostFollowButton.jsx', url(`import React from ${react}; export default ()=>React.createElement('button',null,'Follow Post')`))
+    replace('/src/components/ProfilePreview.jsx', url('export default function ProfilePreview() { return null }'))
     replace('/src/utils/forumFeedReturn.js', url('export const rememberForumFeed=()=>{}'))
     const { default: Post } = await import(url(source))
     await act(async () => { renderer = TestRenderer.create(React.createElement(Post, { id: 'post-1', title: 'A title', summary: 'Secret excerpt', author: 'Author', createdAt: '2026-01-01T00:00:00Z', replyCount: 12, followed: false })) })

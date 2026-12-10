@@ -1,27 +1,21 @@
 import {
   IsString,
-  IsOptional,
+  ValidateIf,
   MinLength,
   MaxLength,
   Matches,
 } from 'class-validator';
+import { ForumPostCompositionDto } from './forum-post-composition.dto';
 
-export class UpdateForumPostDto {
-  @IsOptional()
+export class UpdateForumPostDto extends ForumPostCompositionDto {
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @MinLength(3)
   @MaxLength(120)
   @Matches(/\S/)
   title?: string;
 
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
-  @MaxLength(10000)
-  @Matches(/\S/)
-  content?: string;
-
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @MaxLength(50)
   game?: string;

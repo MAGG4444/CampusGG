@@ -22,7 +22,7 @@ export function steamLinkFeedback(searchParams) {
   if (status === 'linked') {
     return {
       type: 'success',
-      message: 'Steam account linked. Your playtime will sync automatically.',
+      message: 'Steam account linked. Your game activity will sync automatically.',
     }
   }
 

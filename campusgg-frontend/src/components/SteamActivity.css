@@ -1,0 +1,176 @@
+.steam-activity {
+  container: steam-activity / inline-size;
+  min-width: 0;
+  --steam-art-gap: 12px;
+}
+
+.steam-activity-overview { display: grid; gap: 18px; }
+.steam-activity-overview[data-featured] {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: clamp(18px, 3vw, 36px);
+}
+
+.steam-now, .steam-recent-tile, .steam-library-switch button, .steam-achievement-error button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.steam-now {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "status time" "art art" "title title";
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 22rem;
+  padding: 0;
+}
+.steam-now-caption { display: contents; }
+.steam-now-cover { grid-area: art; }
+.steam-activity .steam-artwork-cover {
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.steam-live-label, .steam-recent-heading, .steam-idle, .steam-now small, .steam-tile-caption small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.steam-live-label {
+  grid-area: status;
+  min-height: 22px;
+  color: var(--success);
+  font-size: .85rem;
+  font-weight: 750;
+}
+.steam-live-label i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 15%, transparent);
+  margin-inline: 3px;
+}
+.steam-presence-game {
+  grid-area: title;
+  color: var(--text);
+  font: 700 1.12rem/1.25 var(--font-display);
+  overflow-wrap: anywhere;
+}
+.steam-now small, .steam-recent-heading small, .steam-tile-caption small, .steam-achievement-result time {
+  color: var(--muted);
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+.steam-now small { grid-area: time; }
+.steam-now .steam-live-label { min-height: 32px; }
+.steam-idle { color: var(--muted); font-size: .85rem; }
+.steam-recent { min-width: 0; }
+.steam-recent-heading { min-height: 22px; margin-bottom: 8px; }
+.steam-library-switch { display: inline-flex; gap: 3px; }
+.steam-library-switch button {
+  position: relative;
+  padding: 0 8px;
+  min-height: 32px;
+  border-radius: 5px;
+  color: var(--muted);
+  font: 700 .85rem/1.2 var(--font-body);
+}
+.steam-library-switch button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--gold) 13%, var(--surface));
+  color: var(--gold-bright);
+}
+.steam-library-switch button:hover { color: var(--text); }
+.steam-recent-heading small { margin-inline-start: auto; }
+
+.steam-recent-games {
+  display: flex;
+  gap: var(--steam-art-gap);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  scroll-snap-type: x proximity;
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+}
+.steam-recent-games > li { flex: 1 0 7rem; max-width: 18rem; min-width: 0; scroll-snap-align: start; }
+.steam-recent-tile { display: grid; gap: 6px; width: 100%; padding: 0; }
+.steam-tile-caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.steam-tile-caption strong { font-size: .86rem; line-height: 1.3; overflow-wrap: anywhere; }
+.steam-tile-caption small { white-space: nowrap; }
+.steam-tile-arrow { align-self: center; color: var(--muted); }
+.steam-activity :is(.steam-now, .steam-recent-tile):is(:hover, :focus-visible, [aria-expanded="true"]) .steam-artwork-cover {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 1px;
+}
+.steam-activity-note { margin: 8px 0; color: var(--muted); font-size: .88rem; }
+
+.steam-game-detail {
+  margin-top: 18px;
+  padding: 12px 0 4px;
+}
+.profile-steam .steam-game-detail {
+  border-top: 1px solid var(--border);
+}
+.steam-game-detail:focus { outline: none; }
+.steam-detail-heading, .steam-detail-times dt, .steam-detail-achievements h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.steam-detail-heading { margin-bottom: 6px; }
+.steam-detail-heading strong { font: 700 1rem/1.3 var(--font-display); overflow-wrap: anywhere; }
+.steam-detail-heading .steam-icon-action { margin-inline-start: auto; flex: none; }
+.steam-detail-heading .steam-detail-cover { flex: none; width: 64px; border-radius: 6px; }
+.steam-detail-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px clamp(16px, 4vw, 36px);
+}
+.steam-detail-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+.steam-detail-times dt, .steam-detail-achievements h3 {
+  margin: 0;
+  color: var(--muted);
+  font: 650 .8rem/1.4 var(--font-body);
+}
+.steam-detail-times dd { margin: 3px 0 0; color: var(--text); font-weight: 750; }
+.steam-detail-achievements { flex: 1 1 13rem; min-width: 0; }
+.steam-detail-achievements h3 svg { color: var(--gold-bright); }
+.steam-achievement-progress { display: flex; align-items: center; gap: 12px; min-height: 34px; }
+.steam-achievement-progress strong { flex: none; font-size: .82rem; }
+.steam-achievement-progress progress { flex: 1; min-width: 0; height: 6px; accent-color: var(--gold); }
+.steam-achievement-result ul { display: grid; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.steam-achievement-result li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: .85rem; }
+.steam-achievement-result li span { overflow-wrap: anywhere; }
+.steam-achievement-result time { flex: none; }
+.steam-achievement-error button { min-height: 44px; color: var(--gold-bright); padding: 0; font-weight: 700; }
+
+@container steam-activity (max-width: 36rem) {
+  .steam-activity-overview[data-featured] { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .steam-now {
+    max-width: none;
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+    grid-template-areas: "art status" "art title" "art time";
+    align-content: center;
+    align-items: center;
+    gap: 2px 12px;
+  }
+  .steam-now-cover { align-self: center; }
+  .steam-live-label { align-self: end; }
+  .steam-now small { align-self: start; }
+  .steam-recent-games { gap: 8px; }
+  .steam-library-switch button { min-height: 44px; }
+  .steam-now .steam-live-label { min-height: 0; }
+}

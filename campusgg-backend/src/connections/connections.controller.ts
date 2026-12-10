@@ -87,6 +87,12 @@ export class ConnectionsController {
     return this.service.profile(req.user!.id, id);
   }
 
+  @Get(':userId/preview')
+  @Header('Cache-Control', 'private, no-store')
+  preview(@Req() req: AuthenticatedRequest, @Param('userId', ParseUUIDPipe) id: string) {
+    return this.service.preview(req.user!.id, id);
+  }
+
   @Get(':userId/steam')
   @Header('Cache-Control', 'private, no-store')
   async steamPlaytime(@Req() req: AuthenticatedRequest, @Param('userId', ParseUUIDPipe) id: string) {

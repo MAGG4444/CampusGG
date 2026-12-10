@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { attemptLobbyJoin, checkCurrentLobby, currentLobbyFromFeed } from '../src/utils/currentLobby.js'
+import { attemptLobbyJoin, currentLobbyFromFeed } from '../src/utils/currentLobby.js'
 
 test('current lobby is selected independently of feed filters and disappears on deletion', () => {
   const lobbies = [{ id: 'one', lobbyName: 'Squad', game: 'Valorant' }, { id: 'two', game: 'CS2' }]
@@ -10,67 +10,39 @@ test('current lobby is selected independently of feed filters and disappears on 
   assert.equal(currentLobbyFromFeed(['one'], role, [lobbies[1]]), null)
 })
 
-test('join check uses refreshed membership and existing feed data', async () => {
-  const lobby = { id: 'one', lobbyName: 'Squad' }
-  assert.deepEqual(await checkCurrentLobby(async () => ({ one: 'member' }), [lobby]), { ...lobby, role: 'member' })
-  assert.equal(await checkCurrentLobby(async () => ({}), [lobby]), null)
-  await assert.rejects(checkCurrentLobby(async () => undefined), /verify your current lobby/)
-})
-
-test('direct detail join loads a missing lobby and handles deletion or failed responses', async () => {
-  const previous = globalThis.fetch
-  try {
-    globalThis.fetch = async () => ({ ok: true, json: async () => ({ id: 'one', lobbyName: 'Squad' }) })
-    assert.equal((await checkCurrentLobby(async () => ({ one: 'host' }))).lobbyName, 'Squad')
-    let calls = 0
-    globalThis.fetch = async () => ({ ok: false, status: 404 })
-    assert.equal(await checkCurrentLobby(async () => ++calls === 1 ? { one: 'host' } : {}), null)
-    globalThis.fetch = async () => ({ ok: false, status: 500 })
-    await assert.rejects(checkCurrentLobby(async () => ({ one: 'host' })), /Unable to load/)
-  } finally { globalThis.fetch = previous }
-})
-
-test('a deleted old lobby does not hide a newer membership during join checks', async () => {
-  const previous = globalThis.fetch
-  let checks = 0
-  try {
-    globalThis.fetch = async () => ({ ok: false, status: 404 })
-    const result = await checkCurrentLobby(
-      async () => ++checks === 1 ? { old: 'member' } : { new: 'host' },
-      [{ id: 'new', lobbyName: 'New lobby' }],
-    )
-    assert.equal(result.id, 'new')
-    assert.equal(result.role, 'host')
-  } finally { globalThis.fetch = previous }
-})
-
-test('cancelled join checks do not return another account’s lobby', async () => {
-  const controller = new AbortController()
-  controller.abort()
-  await assert.rejects(checkCurrentLobby(async () => ({ one: 'host' }), [], controller.signal), { name: 'AbortError' })
-})
-
-test('joining another lobby is blocked and returns the current lobby for navigation', async () => {
-  const current = { id: 'one', lobbyName: 'Squad' }
-  let joins = 0
-  const result = await attemptLobbyJoin({
-    lobby: { id: 'two' }, lobbies: [current],
-    refreshMemberships: async () => ({ one: 'host' }),
-    joinLobby: async () => { joins += 1 },
-  })
-  assert.deepEqual(result.current, { ...current, role: 'host' })
-  assert.equal(joins, 0)
-})
-
-test('a membership created concurrently is recovered after a 409, while other conflicts remain errors', async () => {
-  const current = { id: 'one', lobbyName: 'Squad' }
-  let checks = 0
-  const conflict = Object.assign(new Error('Lobby full'), { status: 409 })
-  const options = {
-    lobby: { id: 'two' }, lobbies: [current],
-    refreshMemberships: async () => ++checks === 1 ? {} : { one: 'member' },
-    joinLobby: async () => { throw conflict },
+test('direct join returns the current departure warning and targets the same room on confirmation', async () => {
+  const confirmation = { currentLobbyId: 'one', currentLobbyName: 'Source', destinationName: 'Target', consequence: 'transfer' }
+  const updated = { ...confirmation, consequence: 'close' }
+  const requests = []
+  const lobby = { id: 'two' }
+  const signal = new AbortController().signal
+  const joinLobby = async (id, requestSignal, consent) => {
+    assert.equal(requestSignal, signal)
+    requests.push([id, consent])
+    if (consent !== updated) throw Object.assign(new Error('Confirm switch'), { status: 409, data: { confirmation: consent ? updated : confirmation } })
   }
-  assert.equal((await attemptLobbyJoin(options)).current.id, 'one')
-  await assert.rejects(attemptLobbyJoin({ ...options, refreshMemberships: async () => ({}) }), /Lobby full/)
+  assert.equal(await attemptLobbyJoin({ lobby, joinLobby, signal }), confirmation)
+  assert.equal(await attemptLobbyJoin({ lobby, joinLobby, signal, confirmation }), updated)
+  assert.equal(await attemptLobbyJoin({ lobby, joinLobby, signal, confirmation: updated }), null)
+  assert.deepEqual(requests, [['two', undefined], ['two', confirmation], ['two', updated]])
+})
+
+test('an already joined target can open while full or missing rooms keep their errors', async () => {
+  const lobby = { id: 'two' }
+  for (const [status, message] of [[409, 'Lobby full'], [404, 'Lobby missing']]) {
+    const joinLobby = async () => { throw Object.assign(new Error(message), { status }) }
+    await assert.rejects(attemptLobbyJoin({ lobby, joinLobby }), { message })
+  }
+  const joinLobby = async () => { throw Object.assign(new Error('Already joined'), { status: 409, data: { code: 'ALREADY_IN_TARGET_LOBBY' } }) }
+  assert.equal(await attemptLobbyJoin({ lobby, joinLobby }), null)
+})
+
+test('an aborted join cannot start a request or show stale confirmation', async () => {
+  const controller = new AbortController()
+  const options = { lobby: { id: 'two' }, signal: controller.signal, joinLobby: () => {
+    controller.abort()
+    throw Object.assign(new Error('Stale request'), { status: 409, data: { confirmation: {} } })
+  } }
+  await assert.rejects(attemptLobbyJoin(options), { name: 'AbortError' })
+  await assert.rejects(attemptLobbyJoin({ ...options, joinLobby: () => assert.fail() }), { name: 'AbortError' })
 })

@@ -1,5 +1,9 @@
 import { request } from './request.js'
-import { profilePayload } from '../utils/profile.js'
+import { profilePayload, profileResponseFields } from '../utils/profile.js'
+
+export function deleteCurrentUser(password, token, fetchImpl) {
+  return request('/users/me', { method: 'DELETE', token, fetchImpl, body: JSON.stringify({ password }) })
+}
 
 export async function updateUserProfile(values, token, fetchImpl) {
   if (!token) throw new Error('Please sign in before updating your profile.')
@@ -12,7 +16,7 @@ export async function updateUserProfile(values, token, fetchImpl) {
   if (!data || typeof data.id !== 'string' || !data.id) {
     throw new Error('Invalid profile response from server.')
   }
-  return { id: data.id, ...profilePayload(data), ...(data.profilePictureVersion !== undefined ? { profilePictureVersion: data.profilePictureVersion } : {}) }
+  return { id: data.id, ...profileResponseFields(data) }
 }
 
 export async function getCurrentUser(token, fetchImpl) {
@@ -26,7 +30,7 @@ export async function getCurrentUser(token, fetchImpl) {
     id: data.id,
     username: data.username,
     email: data.email,
-    ...profilePayload(data),
-    ...(data.profilePictureVersion !== undefined ? { profilePictureVersion: data.profilePictureVersion } : {}),
+    ...profileResponseFields(data),
+    isAdmin: data.isAdmin === true,
   }
 }

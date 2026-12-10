@@ -5,7 +5,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
+import { isUUID } from 'class-validator';
 import type { Request } from 'express';
+import { Repository } from 'typeorm';
+import { User } from '../users/user.entity';
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -15,7 +19,10 @@ export interface AuthenticatedRequest extends Request {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    @InjectRepository(User) private readonly users: Repository<User>,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -45,11 +52,15 @@ export class JwtAuthGuard implements CanActivate {
       typeof payload !== 'object' ||
       payload === null ||
       !('sub' in payload) ||
-      typeof payload.sub !== 'string'
+      typeof payload.sub !== 'string' ||
+      !isUUID(payload.sub)
     ) {
       throw new UnauthorizedException('Invalid token payload');
     }
 
+    if (!(await this.users.existsBy({ id: payload.sub }))) {
+      throw new UnauthorizedException('Account is no longer available');
+    }
     request.user = {
       id: payload.sub,
     };

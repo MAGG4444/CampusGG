@@ -15,20 +15,22 @@ test('urgent notifications are queued ahead of waiting informational notificatio
 })
 
 test('unread likes and replies produce forum toasts while post follows stay in the inbox', () => {
-  const item = { id: 'event-id', postId: 'post-id', replyId: 'reply-id', actorName: 'Campus Player', postTitle: 'Looking for a squad', readAt: null }
+  const item = { id: 'event-id', postId: 'post-id', replyId: 'reply-id', actorName: 'Campus Player', postTitle: 'Looking for a squad', replyPreview: 'Meet at eight?', readAt: null }
   const messages = {
     post_like: 'liked your post',
-    reply_like: 'liked your reply in',
+    reply_like: 'liked your reply',
     post_reply: 'replied to your post',
-    reply_reply: 'replied to your reply in',
+    reply_reply: 'replied to your reply',
   }
   for (const [kind, text] of Object.entries(messages)) {
     const toast = forumActivityToast({ ...item, kind })
     assert.equal(toast.id, 'forum-activity-event-id')
     assert.equal(toast.type, 'info')
-    assert.equal(toast.message, `Campus Player ${text} “Looking for a squad”.`)
+    assert.equal(toast.title, `Campus Player ${text}`)
+    assert.equal(toast.message, kind === 'post_like' ? item.postTitle : item.replyPreview)
     assert.equal(toast.target, kind.startsWith('reply_') ? '/forum/post-id#reply-reply-id' : '/forum/post-id')
   }
   assert.equal(forumActivityToast({ ...item, kind: 'post_follow' }), null)
+  assert.equal(forumActivityToast({ ...item, kind: 'post_reply', replyPreview: null }).message, null)
   assert.equal(forumActivityToast({ ...item, kind: 'post_reply', readAt: '2026-12-09T00:00:00Z' }), null)
 })

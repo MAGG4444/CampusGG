@@ -1,0 +1,52 @@
+.steam-profile-heading, .steam-profile-tools, .friend-steam-footer,
+.friend-service > .steam-disclosure {
+  display: flex;
+  align-items: center;
+}
+.steam-profile-heading { gap: 9px; margin-bottom: 10px; }
+.steam-profile-heading > svg, .friend-service > .steam-disclosure > svg:first-child {
+  color: var(--text);
+  flex-shrink: 0;
+}
+.steam-profile-tools { margin-inline-start: auto; }
+.steam-icon-action {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.steam-icon-action:not(:disabled):hover, .steam-icon-action:focus-visible {
+  color: var(--text);
+  background: var(--surface-soft);
+}
+.steam-icon-action.danger:not(:disabled):hover { color: var(--danger); }
+.steam-icon-action:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 1px;
+}
+.friend-service > .steam-disclosure {
+  min-height: 44px;
+  gap: 9px;
+  list-style: none;
+  cursor: pointer;
+}
+.friend-service > .steam-disclosure::-webkit-details-marker { display: none; }
+.steam-disclosure-chevron {
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.friend-service[open] > summary .steam-disclosure-chevron { transform: rotate(180deg); }
+.steam-library-count {
+  color: var(--muted);
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.friend-steam-footer { justify-content: space-between; }
+.friend-steam { min-width: 0; }
+.friend-steam-loading { margin: 0; color: var(--muted); font-size: .85rem; }

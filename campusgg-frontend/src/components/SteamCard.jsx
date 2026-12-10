@@ -2,58 +2,25 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ExternalLink,
-  Gamepad2,
   Link2,
   RefreshCw,
   Unlink,
 } from 'lucide-react'
 import ConfirmationModal from './ConfirmationModal.jsx'
+import SteamActivity from './SteamActivity.jsx'
+import SteamLogo from './SteamLogo.jsx'
+import { SteamLibraryCount, SteamProfileLink } from './SteamAccountInfo.jsx'
 import {
   getSteamLinkUrl,
   getSteamStats,
   unlinkSteamAccount,
 } from '../api/steam.js'
 import {
-  formatPlaytime,
   STEAM_PRIVACY_URL,
   steamSyncedLabel,
 } from '../utils/steam.js'
 
 const TOP_GAMES = 5
-
-function GameIcon({ game, size = 28 }) {
-  if (game.iconUrl) {
-    return (
-      <img
-        src={game.iconUrl}
-        alt=""
-        width={size}
-        height={size}
-        loading="lazy"
-      />
-    )
-  }
-
-  return (
-    <span className="steam-game-icon" aria-hidden="true">
-      <Gamepad2 size={Math.round(size * 0.6)} />
-    </span>
-  )
-}
-
-function SteamHighlight({ game }) {
-  if (!game) return null
-
-  return (
-    <div className="steam-highlight">
-      <GameIcon game={game} size={40} />
-      <div>
-        <strong>{game.name}</strong>
-        <span>{formatPlaytime(game.playtimeForeverMinutes, game.playtimeForeverHours)}</span>
-      </div>
-    </div>
-  )
-}
 
 export default function SteamCard({ token, onNavigate }) {
   const [stats, setStats] = useState(null)
@@ -62,6 +29,7 @@ export default function SteamCard({ token, onNavigate }) {
   const [actionError, setActionError] = useState('')
   const [actionBusy, setActionBusy] = useState('')
   const [confirmingUnlink, setConfirmingUnlink] = useState(false)
+  const [refreshVersion, setRefreshVersion] = useState(0)
   const controllerRef = useRef(null)
 
   const requestStats = useCallback(
@@ -143,6 +111,7 @@ export default function SteamCard({ token, onNavigate }) {
   async function handleSync() {
     setActionError('')
     setActionBusy('sync')
+    setRefreshVersion(version => version + 1)
 
     try {
       await loadStats({ refresh: true })
@@ -173,25 +142,8 @@ export default function SteamCard({ token, onNavigate }) {
 
   const busy = actionBusy !== ''
 
-  function renderActions({ showSync = true, syncLabel } = {}) {
-    return (
-      <div className="steam-actions">
-        {showSync && (
-          <button className="steam-action steam-action-primary" type="button"
-            onClick={handleSync} disabled={busy || loading}>
-            <RefreshCw size={16} aria-hidden="true"
-              className={loading ? 'steam-spin' : undefined} />
-            {syncLabel ?? (loading ? 'Syncing…' : 'Sync now')}
-          </button>
-        )}
-        <button className="steam-action steam-action-danger" type="button"
-          onClick={() => { setActionError(''); setConfirmingUnlink(true) }}
-          disabled={busy || loading}>
-          <Unlink size={16} aria-hidden="true" /> Unlink
-        </button>
-      </div>
-    )
-  }
+  const linked = stats && stats.status !== 'NOT_LINKED'
+  const syncLabel = loading ? 'Syncing Steam' : 'Sync Steam now'
 
   function renderBody() {
     if (loading && !stats && !loadError) {
@@ -221,9 +173,7 @@ export default function SteamCard({ token, onNavigate }) {
       return (
         <>
           <p className="steam-copy">
-            Link your Steam account to display your Counter-Strike 2 and
-            Dota 2 playtime. Playtime is shown for context only and never
-            affects lobby recommendations.
+            Show your Steam games and achievements on your profile.
           </p>
           <button className="steam-action steam-action-primary" type="button"
             onClick={handleLink} disabled={busy}>
@@ -234,40 +184,7 @@ export default function SteamCard({ token, onNavigate }) {
       )
     }
 
-    if (stats.status === 'OK') {
-      return (
-        <>
-          <p className="steam-copy">
-            Playtime synced from Steam. Shown for context only; it does not
-            affect lobby recommendations.
-          </p>
-          {(stats.cs2 || stats.dota2) && (
-            <div className="steam-highlights">
-              <SteamHighlight game={stats.cs2} />
-              <SteamHighlight game={stats.dota2} />
-            </div>
-          )}
-          {stats.topGames?.length ? (
-            <div className="steam-games-block">
-              <h3>Most played</h3>
-              <ol className="steam-games">
-                {stats.topGames.map((game) => (
-                  <li key={game.appId}>
-                    <GameIcon game={game} />
-                    <span className="steam-game-name">{game.name}</span>
-                    <span className="steam-game-time">
-                      {formatPlaytime(game.playtimeForeverMinutes, game.playtimeForeverHours)}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
-          <p className="steam-meta">{steamSyncedLabel(stats.fetchedAt)}</p>
-          {renderActions()}
-        </>
-      )
-    }
+    if (stats.status === 'OK') return null
 
     if (stats.status === 'PRIVATE_OR_EMPTY') {
       return (
@@ -275,9 +192,8 @@ export default function SteamCard({ token, onNavigate }) {
           <div className="steam-notice steam-notice-warning">
             <AlertTriangle size={18} aria-hidden="true" />
             <p>
-              Steam returned no game details. Your profile’s game details may
-              be private. Set <strong>Game details</strong> to{' '}
-              <strong>Public</strong> in Steam, then re-sync.
+              Steam shared no games. If your library has games, set <strong>Game details</strong> to{' '}
+              <strong>Public</strong> and sync again.
             </p>
           </div>
           <a className="steam-privacy-link" href={STEAM_PRIVACY_URL}
@@ -286,7 +202,6 @@ export default function SteamCard({ token, onNavigate }) {
             <ExternalLink size={14} aria-hidden="true" />
           </a>
           <p className="steam-meta">{steamSyncedLabel(stats.fetchedAt)}</p>
-          {renderActions()}
         </>
       )
     }
@@ -297,22 +212,35 @@ export default function SteamCard({ token, onNavigate }) {
           <AlertTriangle size={18} aria-hidden="true" />
           <p>{stats.message || 'Steam is temporarily unavailable. Please try again shortly.'}</p>
         </div>
-        {renderActions({ syncLabel: loading ? 'Retrying…' : 'Try again' })}
+        <button className="steam-action steam-action-primary" type="button"
+          onClick={handleSync} disabled={busy || loading}>
+          <RefreshCw size={16} aria-hidden="true" /> {loading ? 'Retrying…' : 'Try again'}
+        </button>
       </>
     )
   }
 
   return (
     <section className="profile-section profile-steam" aria-labelledby="steam-heading">
-      <div className="steam-heading-row">
-        <Gamepad2 size={24} aria-hidden="true" />
+      <div className="steam-profile-heading">
+        <SteamLogo size={26} />
         <h2 id="steam-heading">Steam</h2>
-        {stats?.profileUrl && (
-          <a className="steam-profile-link" href={stats.profileUrl}
-            target="_blank" rel="noreferrer">
-            View profile
-            <ExternalLink size={13} aria-hidden="true" />
-          </a>
+        {stats?.status === 'OK' && <SteamLibraryCount stats={stats} />}
+        {linked && (
+          <div className="steam-profile-tools">
+            <SteamProfileLink href={stats.profileUrl} />
+            {stats.status !== 'UNAVAILABLE' && (
+              <button className="steam-icon-action" type="button" aria-label={syncLabel}
+                title={stats.fetchedAt ? `${syncLabel} · ${steamSyncedLabel(stats.fetchedAt)}` : syncLabel}
+                onClick={handleSync} disabled={busy || loading}>
+                <RefreshCw size={17} aria-hidden="true" className={loading ? 'steam-spin' : undefined} />
+              </button>
+            )}
+            <button className="steam-icon-action danger" type="button" aria-label="Unlink Steam" title="Unlink Steam"
+              onClick={() => { setActionError(''); setConfirmingUnlink(true) }} disabled={busy || loading}>
+              <Unlink size={17} aria-hidden="true" />
+            </button>
+          </div>
         )}
       </div>
 
@@ -325,12 +253,15 @@ export default function SteamCard({ token, onNavigate }) {
         )}
       </div>
 
+      {linked && (
+        <SteamActivity key={stats.steamId} token={token} stats={stats} refreshVersion={refreshVersion} />
+      )}
       {renderBody()}
 
       {confirmingUnlink && (
         <ConfirmationModal
           title="Unlink Steam account?"
-          message="Your Steam playtime will be removed from CampusGG. You can link an account again at any time."
+          message="Your Steam activity, achievements and playtime will be removed from your profile. You can link an account again at any time."
           confirmLabel="Unlink Steam"
           destructive
           busy={actionBusy === 'unlink'}

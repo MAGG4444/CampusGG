@@ -1,4 +1,4 @@
-const API_URL =
+export const API_URL =
   import.meta.env?.VITE_API_URL || 'http://localhost:3000'
 
 const unauthorizedListeners = new Set()
@@ -10,21 +10,22 @@ export function onUnauthorized(listener) {
 
 // Only replay idempotent reads. A failed mutation may already have committed.
 export async function apiFetch(path, { token, fetchImpl = fetch, ...options } = {}) {
-  const init = {
-    ...options,
-    headers: {
-      ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  }
   const retryRead = token && (options.method ?? 'GET') === 'GET'
   for (let attempt = 0; ; attempt++) {
     options.signal?.throwIfAborted()
+    const accessToken = token?.readAccessToken ? token.readAccessToken() : token
+    const init = {
+      ...options,
+      headers: {
+        ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...options.headers,
+      },
+    }
     try {
       const response = await fetchImpl(`${API_URL}${path}`, init)
       if (response.status === 401 && token && !options.signal?.aborted) {
-        for (const listener of unauthorizedListeners) listener(token)
+        for (const listener of unauthorizedListeners) listener(accessToken)
       }
       const transient = response.status === 408 || response.status >= 500
       if (!retryRead || !transient || attempt >= 2) return response

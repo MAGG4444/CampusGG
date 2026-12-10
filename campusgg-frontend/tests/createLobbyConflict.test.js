@@ -17,6 +17,7 @@ test('lobby creation offers to keep editing, save and return, or leave and publi
   const saved = []
   globalThis.__lobbyCreateTest = {
     form, requests, destinations, saved,
+    saveAndNavigate(navigate) { saved.push(form); navigate(); return true },
     response: async body => body.confirmation
       ? { status: 201, ok: true, json: async () => ({ id: 'new' }) }
       : { status: 409, ok: false, json: async () => ({ confirmation: conflict }) },
@@ -34,8 +35,8 @@ test('lobby creation offers to keep editing, save and return, or leave and publi
     replace('/node_modules/react-router-dom/dist/index.mjs', moduleUrl("export const useLocation=()=>({search:''}); export const useNavigate=()=>path=>globalThis.__lobbyCreateTest.destinations.push(path); export const Link=()=>null"))
     replace('/src/api/request.js', moduleUrl('export const apiFetch=async (_path,options)=>{const body=JSON.parse(options.body); const fixture=globalThis.__lobbyCreateTest; fixture.requests.push(body); return fixture.response(body)}'))
     replace('/src/context/useAuth.js', moduleUrl("export const useAuth=()=>({token:'token'})"))
-    replace('/src/hooks/useDraftEditor.js', moduleUrl("export const useDraftEditor=()=>{const fixture=globalThis.__lobbyCreateTest;return {formData:fixture.form,statusMessage:'',setStatusMessage(){},saveAndNavigate(navigate){fixture.saved.push(fixture.form);navigate();return true},completePublish(){}}}"))
-    replace('/src/components/ConfirmationModal.jsx', moduleUrl('export default function Modal(){return null}'))
+    replace('/src/hooks/useDraftEditor.js', moduleUrl("export const useDraftEditor=()=>{const fixture=globalThis.__lobbyCreateTest;return {formData:fixture.form,statusMessage:'',setStatusMessage(){},saveAndNavigate:fixture.saveAndNavigate,completePublish(){}}}"))
+    replace('/src/components/CurrentLobbyDialog.jsx', moduleUrl('export default function Modal(){return null}'))
     for (const path of ['/src/components/DraftNavigationDialog.jsx', '/src/components/LobbyFormFields.jsx']) {
       replace(path, emptyComponent)
     }
@@ -48,26 +49,37 @@ test('lobby creation offers to keep editing, save and return, or leave and publi
     const dialogs = () => renderer.root.findAll(node => node.type?.name === 'Modal')
     const submit = () => renderer.root.findByType('form').props.onSubmit({ preventDefault() {} })
     await act(async () => submit())
-    const message = dialogs()[0].props.message.props.children
-    assert.equal(message[1].props.children, 'Current lobby')
-    assert.match(message.at(-1), /host ownership will transfer/)
+    const dialog = dialogs()[0].props
+    assert.equal(dialog.mode, 'create')
+    assert.equal(dialog.confirmation.currentLobbyName, conflict.currentLobbyName)
+    assert.equal(dialog.confirmation.consequence, 'transfer')
+    assert.equal(dialog.destinationName, form.lobbyName)
     assert.equal(requests.length, 1)
     assert.equal(Object.hasOwn(requests[0], 'confirmation'), false)
     await act(async () => dialogs()[0].props.onCancel())
     assert.equal(dialogs().length, 0)
     assert.equal(requests.length, 1)
+    const fixture = globalThis.__lobbyCreateTest
+    const saveAndNavigate = fixture.saveAndNavigate
+    fixture.saveAndNavigate = () => false
     await act(async () => submit())
-    await act(async () => dialogs()[0].props.secondaryAction.onClick())
+    await act(async () => dialogs()[0].props.onView(conflict.currentLobbyId))
+    assert.match(dialogs()[0].props.error, /unable to save your draft/i)
+    assert.deepEqual(destinations, [])
+    fixture.saveAndNavigate = saveAndNavigate
+    await act(async () => dialogs()[0].props.onCancel())
+    await act(async () => submit())
+    await act(async () => dialogs()[0].props.onView(conflict.currentLobbyId))
     assert.deepEqual(saved, [form])
     assert.deepEqual(destinations, ['/lobby/current'])
-    assert.equal(requests.length, 2)
-    await act(async () => dialogs()[0].props.onConfirm())
-    assert.deepEqual(requests[2], {
+    assert.equal(requests.length, 3)
+    await act(async () => dialogs()[0].props.onSwitch())
+    assert.deepEqual(requests.at(-1), {
       ...requests[0],
       confirmation: { currentLobbyId: 'current', consequence: 'transfer' },
     })
-    assert.equal(requests[2].visibility, 'private')
-    assert.equal(Object.hasOwn(requests[2], 'details'), false)
+    assert.equal(requests.at(-1).visibility, 'private')
+    assert.equal(Object.hasOwn(requests.at(-1), 'details'), false)
     assert.deepEqual(destinations, ['/lobby/current', '/lobby'])
   } finally {
     if (renderer) await act(async () => renderer.unmount())

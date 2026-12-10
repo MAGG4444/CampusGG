@@ -49,10 +49,41 @@ function Navbar({ headerRef }) {
   const { isAuthenticated, token } = useAuth()
   const { connections } = useChat() ?? {}
   const { channels, error, retry } = useForumChannels()
-  const [forumOpen, setForumOpen] = useState(false)
-  // useLocation causes this component to re-render when the page changes,
-  // including right after signup stores the pending verification email.
-  const { pathname } = useLocation()
+  const { pathname, key: locationKey } = useLocation()
+  const [menu, setMenu] = useState(null)
+  const forumRef = useRef(null)
+  if (menu && menu.locationKey !== locationKey) setMenu(null)
+  const forumOpen = menu?.name === 'forum'
+
+  function openMenu(name) {
+    setMenu({ name, locationKey })
+  }
+
+  function closeMenu(name) {
+    setMenu(current => current?.name === name ? null : current)
+  }
+
+  useEffect(() => {
+    if (!forumOpen) return
+    function dismissOutside(event) {
+      if (!forumRef.current?.contains(event.target)) closeMenu('forum')
+    }
+    function dismissOnEscape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      closeMenu('forum')
+      if (forumRef.current?.contains(document.activeElement)) {
+        event.preventDefault()
+        forumRef.current.querySelector('a')?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissOnEscape)
+    }
+  }, [forumOpen])
+
   const incomingCount = isAuthenticated && !/^\/chat\/?$/.test(pathname)
     ? connections?.incoming.length ?? 0
     : 0
@@ -61,15 +92,15 @@ function Navbar({ headerRef }) {
     !isAuthenticated && Boolean(sessionStorage.getItem(PENDING_EMAIL_KEY))
 
   const authItem = isAuthenticated
-    ? { to: '/profile', label: 'Profile', variant: 'login', icon: UserRound }
-    : { to: '/signin', label: 'Sign In', variant: 'login', icon: LogIn }
+    ? { to: '/profile', label: 'Profile', icon: UserRound }
+    : { to: '/signin', label: 'Sign In', icon: LogIn }
+  const AuthIcon = authItem.icon
 
   const visibleItems = [
     ...navItems,
     ...(hasPendingVerification
       ? [{ to: '/verify-email', label: 'Verify Email', icon: MailCheck }]
       : []),
-    authItem,
   ]
 
   return (
@@ -83,14 +114,25 @@ function Navbar({ headerRef }) {
             <i key={i} className="brand-letter" data-final={i >= 6}>{letter}<b>{word[i]}</b></i>)}</span>
         </Link>
         <nav className="nav" aria-label="Primary navigation">
-          {isAuthenticated && token && <ForumNotificationInbox key={token} token={token} />}
           {visibleItems.map((item) => {
             const Icon = item.icon
             if (item.to === '/forum') return (
-              <div className={`nav-forum ${forumOpen ? 'is-open' : ''}`} key={item.to} onMouseEnter={() => setForumOpen(true)} onMouseLeave={() => setForumOpen(false)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setForumOpen(false) }} onKeyDown={(event) => { if (event.key === 'Escape') { setForumOpen(false); event.currentTarget.querySelector('a')?.focus() } }}>
-                <NavLink className={({ isActive }) => `nav-link ${isActive ? 'nav-link-active' : ''}`} to="/forum" aria-controls="nav-forum-channels" aria-expanded={forumOpen} aria-keyshortcuts="ArrowDown" title="Forum (press Down Arrow for game channels)" onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setForumOpen(true); const region = event.currentTarget.parentElement; requestAnimationFrame(() => region.querySelector('.nav-forum-menu a, .nav-forum-menu button')?.focus()) } }} onClick={() => setForumOpen(false)}><Icon size={17} aria-hidden="true" />Forum</NavLink>
+              <div ref={forumRef} className={`nav-forum ${forumOpen ? 'is-open' : ''}`} key={item.to}
+                onPointerEnter={event => { if (event.pointerType !== 'touch') openMenu('forum') }}
+                onPointerLeave={event => { if (event.pointerType !== 'touch') closeMenu('forum') }}
+                onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) closeMenu('forum') }}>
+                <NavLink className={({ isActive }) => `nav-link ${isActive ? 'nav-link-active' : ''}`} to="/forum"
+                  aria-controls="nav-forum-channels" aria-expanded={forumOpen} aria-keyshortcuts="ArrowDown"
+                  title="Forum (press Down Arrow for game channels)" onClick={() => closeMenu('forum')}
+                  onKeyDown={event => {
+                    if (event.key !== 'ArrowDown') return
+                    event.preventDefault()
+                    openMenu('forum')
+                    const region = event.currentTarget.parentElement
+                    requestAnimationFrame(() => region.querySelector('.nav-forum-menu.is-open :is(a, button)')?.focus())
+                  }}><Icon size={17} aria-hidden="true" />Forum</NavLink>
                 <div className={`nav-forum-menu ${forumOpen ? 'is-open' : ''}`} id="nav-forum-channels" aria-label="Game channels" aria-hidden={!forumOpen} inert={!forumOpen}>
-                  {error ? <p role="alert">{error} <button type="button" onClick={retry}>Retry</button></p> : !channels ? <p role="status">Loading channels...</p> : channels.length === 0 ? <p>No channels available.</p> : channels.map((channel) => <Link key={channel.id} to={`/forum/channel/${channel.slug}`} onClick={() => setForumOpen(false)}><ChannelLogo channel={channel} small />{channel.name}</Link>)}
+                  {error ? <p role="alert">{error} <button type="button" onClick={retry}>Retry</button></p> : !channels ? <p role="status">Loading channels...</p> : channels.length === 0 ? <p>No channels available.</p> : channels.map((channel) => <Link key={channel.id} to={`/forum/channel/${channel.slug}`} onClick={() => closeMenu('forum')}><ChannelLogo channel={channel} small />{channel.name}</Link>)}
                 </div>
               </div>
             )
@@ -100,15 +142,7 @@ function Navbar({ headerRef }) {
                 aria-label={item.to === '/chat' && incomingCount
                   ? `Friends, ${incomingCount} pending friend ${incomingCount === 1 ? 'request' : 'requests'}`
                   : undefined}
-                className={({ isActive }) =>
-                  [
-                    'nav-link',
-                    isActive ? 'nav-link-active' : '',
-                    item.variant === 'login' ? 'login-button' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')
-                }
+                className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`}
                 to={item.to}
               >
                 {item.to === '/chat' ? <span className="friends-nav-icon" aria-hidden="true">
@@ -119,6 +153,12 @@ function Navbar({ headerRef }) {
               </NavLink>
             )
           })}
+          {isAuthenticated && token && <ForumNotificationInbox key={token} token={token}
+            open={menu?.name === 'notifications'}
+            onOpenChange={open => open ? openMenu('notifications') : closeMenu('notifications')} />}
+          <NavLink to={authItem.to} className={({ isActive }) => `nav-link login-button${isActive ? ' nav-link-active' : ''}`}>
+            <AuthIcon size={17} strokeWidth={2} aria-hidden="true" />{authItem.label}
+          </NavLink>
         </nav>
       </div>
     </header>

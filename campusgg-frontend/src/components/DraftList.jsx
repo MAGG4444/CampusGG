@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { deleteDraft, listDrafts } from '../utils/draftStorage.js'
+import { useAuth } from '../context/useAuth.js'
+import { releaseUnusedDraftMedia } from '../utils/postDraftMedia.js'
 import '../pages/Profile.css'
 import '../pages/CreateLobby.css'
 import '../pages/Drafts.css'
@@ -15,6 +17,7 @@ function readDrafts(userId) {
 }
 
 export default function DraftList({ userId, filter, setFilter }) {
+  const { token } = useAuth()
   const [result, setResult] = useState(() => readDrafts(userId))
   const [message, setMessage] = useState('')
 
@@ -33,6 +36,7 @@ export default function DraftList({ userId, filter, setFilter }) {
     if (!window.confirm(`Delete “${title}”? This cannot be undone.`)) return
     try {
       deleteDraft(userId, draft.id)
+      releaseUnusedDraftMedia(draft.formData.media, userId, token)
       setResult(readDrafts(userId))
       setMessage('Draft deleted.')
     } catch {

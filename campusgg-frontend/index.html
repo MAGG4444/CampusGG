@@ -3,11 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <script>
-      try {
-        document.documentElement.dataset.theme = localStorage.getItem('campusgg-theme') === 'light' ? 'light' : 'dark'
-      } catch { document.documentElement.dataset.theme = 'dark' }
+      function applySavedTheme() {
+        try {
+          document.documentElement.dataset.theme = localStorage.getItem('campusgg-theme') === 'light' ? 'light' : 'dark'
+        } catch { document.documentElement.dataset.theme = 'dark' }
+      }
+      applySavedTheme()
+      window.addEventListener('storage', event => {
+        if (event.key === 'campusgg-theme' || event.key === null) applySavedTheme()
+      })
     </script>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/src/assets/campusgg_logo.svg" />
+    <link rel="stylesheet" href="%BASE_URL%pointer-glow.css" />
+    <script type="module" src="%BASE_URL%pointer-glow.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#091425" />
     <meta name="description" content="CampusGG connects campus gamers through lobbies, discussions, and shared play." />

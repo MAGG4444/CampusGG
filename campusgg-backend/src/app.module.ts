@@ -16,6 +16,7 @@ import { SteamModule } from './steam/steam.module';
 import { RiotDemoModule } from './riot/riot-demo.module';
 import { ConnectionsModule } from './connections/connections.module';
 import { DirectMessagesModule } from './direct-messages/direct-messages.module';
+import { ModerationModule } from './moderation/moderation.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { DirectMessagesModule } from './direct-messages/direct-messages.module';
       useFactory: (configService: ConfigService) => ({
         type: 'postgres',
         url: configService.getOrThrow<string>('DATABASE_URL'),
+        schema: configService.get<string>('DATABASE_SCHEMA') || 'public',
 
         autoLoadEntities: true,
 
@@ -45,6 +47,7 @@ import { DirectMessagesModule } from './direct-messages/direct-messages.module';
     RiotDemoModule,
     ConnectionsModule,
     DirectMessagesModule,
+    ModerationModule,
   ],
 
   controllers: [AppController, DatabaseController],

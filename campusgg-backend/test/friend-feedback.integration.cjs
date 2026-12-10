@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Test } = require('@nestjs/testing');
 const { JwtModule, JwtService } = require('@nestjs/jwt');
+const { getRepositoryToken } = require('@nestjs/typeorm');
 const { ValidationPipe } = require('@nestjs/common');
 const { DataSource } = require('typeorm');
 const { User } = require('../dist/users/user.entity');
@@ -13,6 +14,7 @@ const { DirectMessagesController } = require('../dist/direct-messages/direct-mes
 const { Connection } = require('../dist/connections/connection.entity');
 const { ConnectionsService } = require('../dist/connections/connections.service');
 const { ConnectionsController } = require('../dist/connections/connections.controller');
+const { SteamService } = require('../dist/steam/steam.service');
 const { AddPlayerFeedback1792368017000 } = require('../dist/database/migrations/1792368017000-add-player-feedback');
 
 test('friend feedback and permanent pair-scoped history removal', async t => {
@@ -33,7 +35,7 @@ test('friend feedback and permanent pair-scoped history removal', async t => {
   assert.equal((await db.runMigrations()).length, 0);
   const users = db.getRepository(User);
   const accounts = await users.save(['Alice', 'Bob', 'Carol'].map(username => ({
-    username, email: username + '@example.edu', eduVerified: true,
+    username, email: username + (username === 'Bob' ? '@mit.edu' : '@example.edu'), eduVerified: true,
     bio: 'Test bio', gamingProfiles: [{ game: 'Chess', preferredRoles: ['Support'], experienceLevel: 'Expert' }],
   })));
   const service = new ConnectionsService(db.getRepository(Connection), users);
@@ -41,7 +43,12 @@ test('friend feedback and permanent pair-scoped history removal', async t => {
   const module = await Test.createTestingModule({
     imports: [JwtModule.register({ secret: randomUUID(), signOptions: { expiresIn: '10m' } })],
     controllers: [ConnectionsController, DirectMessagesController],
-    providers: [{ provide: ConnectionsService, useValue: service }, { provide: DirectMessagesService, useValue: dm }],
+    providers: [
+      { provide: ConnectionsService, useValue: service },
+      { provide: getRepositoryToken(User), useValue: db.getRepository(User) },
+      { provide: DirectMessagesService, useValue: dm },
+      { provide: SteamService, useValue: {} },
+    ],
   }).compile();
   app = module.createNestApplication({ logger: false });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
@@ -57,8 +64,22 @@ test('friend feedback and permanent pair-scoped history removal', async t => {
   assert.equal((await api(alice.id, '/endorsement', 'PUT', { endorsed: true })).status, 400);
   assert.equal((await api(bob.id, '/report', 'POST', { reason: 'spam' })).status, 403);
   assert.equal((await api(bob.id, '/endorsement', 'PUT', { endorsed: true })).status, 403);
+  assert.equal((await api(bob.id, '/profile')).status, 403);
   await befriend(bob);
   await befriend(carol);
+  for (const [user, universityName] of [[bob, 'Massachusetts Institute of Technology'], [carol, null]]) {
+    for (const response of [
+      await api(user.id, '/preview'),
+      await api(user.id, '/profile'),
+      await api(user.id, '/endorsement', 'PUT', { endorsed: false }),
+    ]) {
+      assert.equal(response.status, 200);
+      const profile = await response.json();
+      assert.equal(profile.universityName, universityName);
+      assert.equal(Object.hasOwn(profile, 'email'), false);
+      assert.ok(!JSON.stringify(profile).includes(user.email.split('@')[1]));
+    }
+  }
   await dm.send(alice.id, bob.id, 'Original message');
   await dm.send(bob.id, alice.id, 'Reply');
   await dm.send(alice.id, carol.id, 'Keep this conversation');
@@ -77,9 +98,13 @@ test('friend feedback and permanent pair-scoped history removal', async t => {
     assert.deepEqual(profile.gamingProfiles, bob.gamingProfiles);
     assert.equal(profile.email, undefined);
   }
+  const oldBobIds = new Set((await dm.history(alice.id, bob.id)).items.map(message => message.id));
+  const carolHistory = await dm.history(alice.id, carol.id);
   assert.equal((await api(bob.id, '', 'DELETE')).status, 200);
   assert.equal((await dm.list(alice.id)).items.length, 1);
   await befriend(bob);
-  assert.deepEqual((await dm.history(alice.id, bob.id)).items, []);
-  assert.equal((await dm.history(alice.id, carol.id)).items.length, 1);
+  const newBobMessages = (await dm.history(alice.id, bob.id)).items;
+  assert.equal(newBobMessages.length, 1);
+  assert.ok(!oldBobIds.has(newBobMessages[0].id));
+  assert.deepEqual(await dm.history(alice.id, carol.id), carolHistory);
 });

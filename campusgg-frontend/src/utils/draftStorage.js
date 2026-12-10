@@ -7,7 +7,8 @@ export const draftDefaults = {
     details: '', participantLimit: 'unlimited', visibility: 'public',
   },
   post: {
-    title: '', tag: 'All Categories', game: '', channelSlug: '', content: '', visibility: 'Public',
+    title: '', game: '', channelSlug: '', content: '', visibility: 'Public',
+    tags: [], linkUrl: '', media: [],
   },
 }
 
@@ -29,11 +30,21 @@ function sanitizeForm(type, data) {
       source = { ...data, details: data.subtitle.trim() }
     }
   }
+  if (type === 'post' && source.tags === undefined && tags.includes(source.tag) && source.tag !== 'All Categories') {
+    source = { ...source, tags: [source.tag] }
+  }
   const result = {}
   for (const [field, defaultValue] of Object.entries(draftDefaults[type])) {
     const value = source[field] === undefined ? defaultValue : source[field]
     if (field === 'participantLimit') {
       if (!['unlimited', 2, 5, 10, 20, 50, 100].includes(value)) throw new Error('Invalid participant limit.')
+    } else if (field === 'media') {
+      if (!Array.isArray(value) || value.length > 4 || !value.every(item =>
+        isObject(item) && isId(item.id) && ['image', 'video'].includes(item.kind))) {
+        throw new Error('Invalid draft attachments.')
+      }
+      result.media = value.map(({ id, kind }) => ({ id, kind }))
+      continue
     } else if (Array.isArray(defaultValue)) {
       if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
         throw new Error('Invalid draft list.')
@@ -44,7 +55,10 @@ function sanitizeForm(type, data) {
     result[field] = Array.isArray(value) ? [...value] : value
   }
   if (type === 'lobby' && !result.game.trim()) result.neededRoles = []
-  const selectedTags = type === 'lobby' ? result.tags : [result.tag]
+  if (type === 'post' && (result.tags.length > 5 || result.tags.some(tag => !tag.trim() || tag.length > 24))) {
+    throw new Error('Invalid post tags.')
+  }
+  const selectedTags = type === 'lobby' ? result.tags : []
   const visibility = type === 'lobby'
     ? ['public', 'private', 'friends']
     : ['Public', 'Private', 'Visible to Lobby Members']
@@ -122,4 +136,12 @@ export function saveDraft(userId, type, formData, id = null, storage = localStor
 
 export function deleteDraft(userId, id, storage = localStorage) {
   storage.removeItem(draftKey(userId, id))
+}
+
+export function deleteAccountDrafts(userId, storage = localStorage) {
+  const prefix = userPrefix(userId)
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+  for (const key of keys) {
+    if (key?.startsWith(prefix)) storage.removeItem(key)
+  }
 }

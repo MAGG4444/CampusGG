@@ -1,10 +1,10 @@
 import campusLogo from '../assets/campusgg_logo.svg'
 import { ArrowRight, Gamepad2, MessageSquareText, ShieldCheck, UsersRound, Zap } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { chaseAvatars } from '../components/campus-chase/avatars.js'
 import RevealText, { RevealUnit } from '../components/RevealText.jsx'
 import { inkNavigate } from '../utils/inkNavigate.js'
 import { useNavigate, Link } from 'react-router-dom'
-import VersionLabel from '../components/VersionLabel.jsx'
 import './Home.css'
 
 const highlights = [
@@ -97,11 +97,20 @@ function SquadConnection({ start, curve, avatarOffset, pointer }) {
   </>
 }
 
-function SquadAvatar({ start, curve, pose, hintOrder, pointer, children }) {
+const bubblePoses = [
+  { start: [88, 103], curve: [88, 151, 125, 170, 161, 170], pose: 'translate(52 49) rotate(-8 34 34)', outline: 'M13 0h42q13 0 13 13v40q0 13-13 13H42l-11 9v-9H13Q0 66 0 53V13Q0 0 13 0Z' },
+  { start: [352, 82], curve: [305, 82, 296, 131, 270, 145], pose: 'translate(325 53) rotate(9 26 26)', outline: 'M10 0h33q10 0 10 10v31q0 10-10 10H22l-10 7v-7h-2Q0 51 0 41V10Q0 0 10 0Z' },
+  { start: [319, 288], curve: [283, 288, 293, 238, 257, 230], pose: 'translate(311 254) rotate(6 28 28)', outline: 'M11 0h34q11 0 11 11v33q0 11-11 11H24l-10 7v-7h-3Q0 55 0 44V11Q0 0 11 0Z' },
+]
+
+function SquadAvatar({ index, pointer, onSelect, locked, selected }) {
+  const { start, curve, pose, outline } = bubblePoses[index]
+  const skin = chaseAvatars[index]
   const [offset, setOffset] = useState(center)
   const position = useRef(center)
   const lastPointer = useRef(null)
   const drag = useRef(null)
+  const suppressClick = useRef(false)
   const frame = useRef(0)
   const avatar = useRef(null)
   const interacted = useRef(false)
@@ -130,11 +139,11 @@ function SquadAvatar({ start, curve, pose, hintOrder, pointer, children }) {
           const t = (now - begin) / 1000
           if (t >= .72 || motion.matches) { place(center); return }
           const lift = 24 * Math.exp(-5 * t) * Math.sin(15 * t)
-          place({ x: (hintOrder === 0 ? -.45 : .45) * lift, y: -lift })
+          place({ x: (index === 0 ? -.45 : .45) * lift, y: -lift })
           frame.current = requestAnimationFrame(hint)
         }
         frame.current = requestAnimationFrame(hint)
-      }, 720 + hintOrder * 160)
+      }, 720 + index * 160)
     }, { threshold: .6 }) : null
     observer?.observe(avatar.current.ownerSVGElement)
     return () => {
@@ -143,15 +152,16 @@ function SquadAvatar({ start, curve, pose, hintOrder, pointer, children }) {
       clearTimeout(timer)
       cancelAnimationFrame(frame.current)
     }
-  }, [hintOrder, place])
+  }, [index, place])
 
   function grab(event) {
-    if (event.button !== 0 || drag.current) return
+    if (locked || event.button !== 0 || drag.current) return
     interacted.current = true
+    suppressClick.current = false
     cancelAnimationFrame(frame.current)
     lastPointer.current = null
     const cursor = pointerSample(event)
-    drag.current = { id: event.pointerId, x: cursor.x - position.current.x, y: cursor.y - position.current.y }
+    drag.current = { id: event.pointerId, x: cursor.x - position.current.x, y: cursor.y - position.current.y, clientX: event.clientX, clientY: event.clientY }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -163,6 +173,7 @@ function SquadAvatar({ start, curve, pose, hintOrder, pointer, children }) {
   function move(event) {
     if (drag.current) {
       if (drag.current.id !== event.pointerId) return
+      if (Math.hypot(event.clientX - drag.current.clientX, event.clientY - drag.current.clientY) > 7) suppressClick.current = true
       const cursor = pointerSample(event)
       place(limitVector(cursor.x - drag.current.x, cursor.y - drag.current.y, 40))
       return
@@ -178,6 +189,7 @@ function SquadAvatar({ start, curve, pose, hintOrder, pointer, children }) {
 
   function release(event) {
     if (drag.current?.id !== event.pointerId) return
+    if (event.type !== 'pointerup' || Math.hypot(event.clientX - drag.current.clientX, event.clientY - drag.current.clientY) > 7) suppressClick.current = true
     drag.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     lastPointer.current = null
@@ -188,18 +200,34 @@ function SquadAvatar({ start, curve, pose, hintOrder, pointer, children }) {
     springBack(frame, position.current, place)
   }
 
+  function select(event) {
+    if (locked || (event.detail && suppressClick.current)) return
+    interacted.current = true
+    onSelect(index, avatar.current)
+  }
+
   const { x, y } = offset
   return <>
     <SquadConnection start={start} curve={curve} avatarOffset={offset} pointer={pointer} />
     <g ref={avatar} className="squad-avatar" transform={`translate(${x} ${y}) ${pose}`}
+      role="button" tabIndex={locked ? -1 : 0} aria-label={`Play Campus Chase as ${skin.name}`}
+      data-selected={selected || undefined}
+      onClick={select} onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          if (!event.repeat) select(event)
+        }
+      }}
       onPointerEnter={enter} onPointerLeave={() => { lastPointer.current = null }}
       onPointerDown={grab} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
-      {children}
+      <rect className="squad-avatar-hit" x={skin.cx - 39} y={skin.cy - 39} width="78" height="78" fill="transparent" />
+      <path className="squad-bubble" d={outline} />
+      <g className="squad-face"><path fill={skin.color} d={skin.body} /><path fill="#20252c" d={skin.face} /></g>
     </g>
   </>
 }
 
-function SquadMap() {
+function SquadMap({ onSelect, locked, selected }) {
   const pointer = useRef({ previous: null, current: null })
   function clearPointer() {
     pointer.current = { previous: null, current: null }
@@ -211,7 +239,7 @@ function SquadMap() {
   }
 
   return (
-    <svg className="squad-map" viewBox="0 0 440 360" fill="none" aria-hidden="true" focusable="false"
+    <svg className="squad-map" viewBox="0 0 440 360" fill="none" role="group" aria-label="Choose your Campus Chase avatar" focusable="false"
       onPointerMoveCapture={trackPointer} onPointerDownCapture={clearPointer} onPointerLeave={clearPointer}>
       <defs>
         <pattern id="squad-dots" width="16" height="16" patternUnits="userSpaceOnUse">
@@ -223,35 +251,99 @@ function SquadMap() {
         <mask id="squad-field"><ellipse cx="220" cy="180" rx="212" ry="165" fill="url(#squad-fade)" /></mask>
       </defs>
       <rect width="440" height="360" fill="url(#squad-dots)" mask="url(#squad-field)" opacity=".36" />
-      <SquadAvatar pointer={pointer} hintOrder={0} start={[88, 103]} curve={[88, 151, 125, 170, 161, 170]} pose="translate(52 49) rotate(-8 34 34)">
-        <path className="squad-bubble" d="M13 0h42q13 0 13 13v40q0 13-13 13H42l-11 9v-9H13Q0 66 0 53V13Q0 0 13 0Z" />
-        <path fill="#e9bc62" d="M14 18h6v6h6v-6h16v6h6v-6h6v24h-6v6H20v-6h-6z" />
-        <path fill="#20252c" d="M22 30h6v6h-6zm18 0h6v6h-6zm-10 9h8v4h-8z" />
-      </SquadAvatar>
-      <SquadAvatar pointer={pointer} hintOrder={1} start={[352, 82]} curve={[305, 82, 296, 131, 270, 145]} pose="translate(325 53) rotate(9 26 26)">
-        <path className="squad-bubble" d="M10 0h33q10 0 10 10v31q0 10-10 10H22l-10 7v-7h-2Q0 51 0 41V10Q0 0 10 0Z" />
-        <path fill="#94d5c6" d="M16 10h4v5h14v-5h4v5h-4v4h5v5h5v12h-5v-5h-5v6h-5v-5h-6v5h-5v-6h-5v5H8V24h5v-5h7v-4h-4z" />
-        <path fill="#20252c" d="M18 23h5v5h-5zm13 0h5v5h-5z" />
-      </SquadAvatar>
-      <SquadAvatar pointer={pointer} hintOrder={2} start={[319, 288]} curve={[283, 288, 293, 238, 257, 230]} pose="translate(311 254) rotate(6 28 28)">
-        <path className="squad-bubble" d="M11 0h34q11 0 11 11v33q0 11-11 11H24l-10 7v-7h-3Q0 55 0 44V11Q0 0 11 0Z" />
-        <path fill="#beb0e3" d="M12 11h7v6h18v-6h7v24h-5v5H17v-5h-5z" />
-        <path fill="#20252c" d="M18 23h7v5h-7zm14 0h7v5h-7zm-7 9h7v3h-7z" />
-      </SquadAvatar>
+      {chaseAvatars.map((skin, index) => (
+        <SquadAvatar key={skin.name} index={index} pointer={pointer} onSelect={onSelect}
+          locked={locked} selected={selected === index} />
+      ))}
     </svg>
+  )
+}
+
+function avatarOrigin(element, skin) {
+  const avatarMatrix = element.getScreenCTM()
+  const stageMatrix = element.ownerSVGElement.getScreenCTM()
+  const matrix = stageMatrix.inverse().multiply(avatarMatrix)
+  const point = new DOMPoint(skin.cx, skin.cy).matrixTransform(matrix)
+  return { x: point.x, y: point.y, width: skin.width, angle: skin.angle }
+}
+
+function HomeArena() {
+  const [stage, setStage] = useState('cover')
+  const [session, setSession] = useState(null)
+  const trigger = useRef(null)
+  const loadRequest = useRef(null)
+  const restoreFocus = useRef(false)
+
+  useEffect(() => () => { loadRequest.current = null }, [])
+
+  useLayoutEffect(() => {
+    if (!session && restoreFocus.current) {
+      restoreFocus.current = false
+      trigger.current?.focus({ preventScroll: true })
+    }
+  }, [session])
+
+  async function startGame(skin, element) {
+    if (session || loadRequest.current) return
+    const request = {}
+    loadRequest.current = request
+    trigger.current = element
+    setStage('loading')
+    try {
+      const { default: Player } = await import('../components/campus-chase/CampusChase.jsx')
+      if (loadRequest.current !== request || !element.isConnected) return
+      setSession({ Player, skin, origin: avatarOrigin(element, chaseAvatars[skin]) })
+    } catch {
+      if (loadRequest.current === request) setStage('error')
+    } finally {
+      if (loadRequest.current === request) loadRequest.current = null
+    }
+  }
+
+  const getReturnOrigin = useCallback(() => {
+    if (trigger.current?.isConnected && session) {
+      return avatarOrigin(trigger.current, chaseAvatars[session.skin])
+    }
+    return session?.origin
+  }, [session])
+
+  const finish = useCallback(() => {
+    restoreFocus.current = true
+    setSession(null)
+    setStage('cover')
+  }, [])
+
+  let hint = 'Pick an avatar to play Campus Chase'
+  if (stage === 'loading') hint = 'Opening Campus Chase…'
+  if (stage === 'error') hint = 'Campus Chase couldn’t load. Pick an avatar to retry.'
+  const Player = session?.Player
+  return (
+    <div className="arena-reveal">
+      <div className="home-arena" data-chase-stage={stage} onKeyDown={event => {
+        if (stage === 'loading' && event.key === 'Escape') {
+          loadRequest.current = null
+          setStage('cover')
+        }
+      }}>
+        <div className="arena-cover" inert={session ? true : undefined}>
+          <SquadMap onSelect={startGame} locked={Boolean(session) || stage === 'loading'} selected={session?.skin} />
+          <div className="arena-core">
+            <img className="arena-logo" src={campusLogo} alt="" />
+            <strong>CampusGG</strong>
+            <span>Find your next team</span>
+          </div>
+          <span className="arena-play-hint" role="status"><Gamepad2 size={15} aria-hidden="true" />{hint}</span>
+        </div>
+        {Player && <Player skin={session.skin} origin={session.origin} getReturnOrigin={getReturnOrigin}
+          onStageChange={setStage} onExit={finish} />}
+      </div>
+    </div>
   )
 }
 
 function Home() {
   const page = useRef(null)
   const navigate = useNavigate()
-  const glow = useRef(null)
-
-  function moveGlow(event) {
-    if (event.pointerType !== 'mouse') return
-    glow.current.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`
-    glow.current.dataset.active = 'true'
-  }
   useEffect(() => {
     if (!window.IntersectionObserver || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const elements = page.current.querySelectorAll('.home-section-heading h2, .home-highlight-card')
@@ -269,8 +361,7 @@ function Home() {
     return () => observer.disconnect()
   }, [])
   return (
-    <div className="home-page" ref={page} onPointerMove={moveGlow} onPointerLeave={() => delete glow.current.dataset.active}>
-      <div className="home-pointer-glow" ref={glow} aria-hidden="true" />
+    <div className="home-page" ref={page}>
       <section className="home-hero" aria-labelledby="home-title">
         <div className="home-hero-copy">
           <p className="page-kicker"><RevealText>Your campus. Your games. Your people.</RevealText></p>
@@ -289,19 +380,9 @@ function Home() {
             <RevealUnit><span className="home-signal"><Zap size={15} aria-hidden="true" /> Real-time discovery</span></RevealUnit>
             <RevealUnit><span className="home-signal"><Gamepad2 size={15} aria-hidden="true" /> All skill levels</span></RevealUnit>
           </div>
-          <div className="home-version-terms">
-            <VersionLabel />
-          </div>
         </div>
 
-        <div className="arena-reveal"><div className="home-arena">
-          <SquadMap />
-          <div className="arena-core">
-            <img className="arena-logo" src={campusLogo} alt="" />
-            <strong>CampusGG</strong>
-            <span>Find your next team</span>
-          </div>
-        </div></div>
+        <HomeArena />
       </section>
 
       <section className="home-highlights" aria-labelledby="community-heading">

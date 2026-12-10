@@ -13,13 +13,13 @@ function jsonResponse(body, status = 200) {
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
-test('friend Steam stats render games and hide when unavailable', async () => {
+test('friend Steam stats show linked library metadata and hide when unavailable', async () => {
   const originalFetch = globalThis.fetch
   const originalAct = globalThis.IS_REACT_ACT_ENVIRONMENT
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const server = await createServer({
     envDir: false,
-    server: { middlewareMode: true },
+    server: { middlewareMode: true, ws: false },
     appType: 'custom',
   })
   let renderer
@@ -39,42 +39,19 @@ test('friend Steam stats render games and hide when unavailable', async () => {
     assert.equal(renderer.toJSON(), null)
     await act(async () => renderer.unmount())
 
-    globalThis.fetch = async () => jsonResponse({
+    const stats = {
       status: 'OK',
       profileUrl: 'https://steamcommunity.com/profiles/76561198000000001',
       fetchedAt: '2026-02-03T04:05:06.000Z',
       gameCount: 2,
-      cs2: {
-        appId: 730,
-        name: 'Counter-Strike 2',
-        playtimeForeverMinutes: 7260,
-        playtimeForeverHours: 121,
-        playtime2WeeksMinutes: 0,
-        playtime2WeeksHours: 0,
-        iconUrl: null,
-      },
-      dota2: null,
       topGames: [
-        {
-          appId: 730,
-          name: 'Counter-Strike 2',
-          playtimeForeverMinutes: 7260,
-          playtimeForeverHours: 121,
-          playtime2WeeksMinutes: 0,
-          playtime2WeeksHours: 0,
-          iconUrl: null,
-        },
-        {
-          appId: 570,
-          name: 'Dota 2',
-          playtimeForeverMinutes: 120,
-          playtimeForeverHours: 2,
-          playtime2WeeksMinutes: 0,
-          playtime2WeeksHours: 0,
-          iconUrl: null,
-        },
+        { appId: 730, name: 'Counter-Strike 2', playtimeForeverMinutes: 7260 },
       ],
-    })
+    }
+    globalThis.fetch = async url => {
+      if (url.endsWith('/stats?top=5')) return jsonResponse(stats)
+      return jsonResponse({ presenceStatus: 'VISIBLE', currentGame: null, recentGames: [] })
+    }
 
     await act(async () => {
       renderer = TestRenderer.create(React.createElement(FriendSteamStats, {
@@ -84,13 +61,11 @@ test('friend Steam stats render games and hide when unavailable', async () => {
       await tick()
     })
 
-    const html = JSON.stringify(renderer.toJSON())
-    assert.match(html, /Steam/)
-    assert.match(html, /Counter-Strike 2/)
-    assert.match(html, /121 hrs/)
-    assert.match(html, /Dota 2/)
-    assert.match(html, /2 games/)
-    assert.match(html, /View profile/)
+    const footer = renderer.root.findByProps({ className: 'friend-steam-footer' })
+    const count = footer.findByProps({ className: 'steam-library-count' })
+    assert.equal(count.children.join(''), '2 games')
+    assert.match(count.props.title, /^Last synced /)
+    assert.equal(footer.findByProps({ 'aria-label': 'Open Steam profile' }).props.href, stats.profileUrl)
   } finally {
     if (renderer) await act(async () => renderer.unmount())
     globalThis.fetch = originalFetch

@@ -1,5 +1,5 @@
 import { validate } from 'class-validator';
-import { FindManyOptions, FindOperator, In, Repository } from 'typeorm';
+import { FindManyOptions, FindOperator, Repository } from 'typeorm';
 import { BadRequestException } from '@nestjs/common';
 
 import { CreateLobbyDto, PublishLobbyDto } from './dto/create-lobby.dto';
@@ -11,6 +11,39 @@ import { LobbyMember, LobbyMemberRole } from './lobby-member.entity';
 import { MAX_RECOMMENDATION_CANDIDATES } from '../recommendations/recommendation.config';
 
 describe('LobbiesService', () => {
+  it('returns the display name and avatar version used by the lobby member list', async () => {
+    const repository = {
+      findOne: jest.fn().mockResolvedValue({ id: 'lobby' }),
+      manager: {
+        getRepository: () => ({
+          find: jest.fn().mockResolvedValue([
+            {
+              user: {
+                id: 'player',
+                username: 'player_handle',
+                displayName: 'Campus Player',
+                profilePictureVersion: 'avatar-version',
+                email: 'private',
+              },
+              role: LobbyMemberRole.HOST,
+            },
+          ]),
+        }),
+      },
+    } as unknown as Repository<Lobby>;
+    const service = new LobbiesService(repository, {} as UsersService);
+
+    await expect(service.findMembers('lobby')).resolves.toEqual([
+      {
+        id: 'player',
+        username: 'player_handle',
+        displayName: 'Campus Player',
+        profilePictureVersion: 'avatar-version',
+        role: LobbyMemberRole.HOST,
+      },
+    ]);
+  });
+
   it('returns the authenticated user’s lobby roles without exposing user or lobby data', async () => {
     const find = jest.fn().mockResolvedValue([
       {
@@ -80,17 +113,18 @@ describe('LobbiesService', () => {
     expect(query.getRawMany).not.toHaveBeenCalled();
   });
 
-  it('lists only public lobbies and the authenticated user’s memberships', async () => {
+  it('scopes discovery to public lobbies, memberships and friends-visible lobbies from accepted friends', async () => {
     const { service, find } = setup();
-    jest
-      .spyOn(service, 'findMyMemberships')
-      .mockResolvedValue([
-        { lobbyId: 'private-id', role: LobbyMemberRole.MEMBER },
-      ]);
     await service.findAll({}, 'user');
-    expect(find.mock.calls[0][0].where).toEqual([
+    expect(find.mock.calls[0][0].where).toMatchObject([
       { visibility: LobbyVisibility.PUBLIC },
-      { id: In(['private-id']) },
+      { id: { type: 'raw', objectLiteralParameters: { viewerId: 'user' } } },
+      {
+        visibility: LobbyVisibility.FRIENDS,
+        host: {
+          id: { type: 'raw', objectLiteralParameters: { viewerId: 'user' } },
+        },
+      },
     ]);
   });
 
