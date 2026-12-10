@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 
 export type ForumContentFormat = 'plain' | 'markdown';
+export const MAX_POST_ATTACHMENTS = 4;
 
 export class ForumMediaReferenceDto {
   @IsUUID('4')
@@ -72,7 +73,7 @@ export class ForumPostCompositionDto {
 
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
-  @ArrayMaxSize(4)
+  @ArrayMaxSize(MAX_POST_ATTACHMENTS)
   @ArrayUnique((item: ForumMediaReferenceDto | null) => item?.id)
   @IsObject({ each: true })
   @ValidateNested({ each: true })

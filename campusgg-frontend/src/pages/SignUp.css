@@ -91,3 +91,7 @@
     grid-column: auto;
   }
 }
+
+.signup-terms-consent { display: flex; gap: 10px; align-items: flex-start; font-size: .86rem; line-height: 1.5; margin: 8px 0; }
+.signup-terms-consent input { flex: 0 0 auto; margin-top: 4px; width: 16px; height: 16px; accent-color: #b89037; }
+.signup-terms-consent a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }

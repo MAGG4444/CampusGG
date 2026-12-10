@@ -33,7 +33,7 @@ test('post detail renders compact discussion, permissions and navigation', async
   const originalImage = { id: 'original-image', kind: 'image' }
   const uploadedImage = { id: 'new-image', kind: 'image' }
   const originalLink = 'https://example.com/old'
-  globalThis.__detail.fields = { tags: ['Guide'], linkUrl: originalLink, media: [originalImage] }
+  globalThis.__detail.fields = { tags: ['Guide'], linkUrl: originalLink, media: [originalImage], hasImage: true }
   const removedMedia = []
   globalThis.fetch = async (url, options = {}) => {
     if (url.endsWith('/forum/media') && options.method === 'POST') {
@@ -116,6 +116,8 @@ test('post detail renders compact discussion, permissions and navigation', async
     await act(async () => renderer.root.findByType('select').props.onChange({target:{value:'popular'}}))
     assert.equal(renderer.root.findByType('select').props.value, 'popular')
     assert.equal(renderer.root.findByProps({ className: 'post-detail-box' }).findByType('p').children[0], 'Short post\nSecond line')
+    const postImage = renderer.root.findByProps({ className: 'post-detail-box' }).findByType('img')
+    assert.ok(postImage.props.src.endsWith('/forum/media/' + originalImage.id))
     assert.equal(renderer.root.findAllByType('a').find(link => link.props.className === 'post-detail-eyebrow').props.href, '/forum/channel/valorant')
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Unlike post' }).props['aria-pressed'], true)
     const reactionButton = label => renderer.root.findByProps({ 'aria-label': label })

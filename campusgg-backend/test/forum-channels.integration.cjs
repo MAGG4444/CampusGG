@@ -356,6 +356,7 @@ test('persistent channels filter historical posts and paginate deterministically
     const detail = (await get(postPath)).body;
     const ranked = (await get('/forum/feed/all?search=Round%20highlights')).body.posts[0];
     for (const result of [published.body, detail, ranked]) {
+      assert.equal(result.hasImage, true);
       assert.equal(result.contentFormat, 'markdown');
       assert.equal(result.content, '');
       assert.equal(result.linkUrl, post.linkUrl);
@@ -387,6 +388,59 @@ test('persistent channels filter historical posts and paginate deterministically
     assert.equal((await call('/forum/posts/' + secondPost.body.id, 'DELETE')).status, 200);
     assert.equal(await db.getRepository(Media).countBy({ id }), 0);
     assert.equal((await fetch(mediaPath)).status, 404);
+  });
+
+  await t.test('published single images and multipart uploads use the editable gallery and original image URL', async () => {
+    const baseUrl = await app.getUrl();
+    const existing = await db.getRepository(Post).save({
+      author: user, game: 'Valorant', title: 'Existing image post', content: 'Original body', image: png, hasImage: true,
+    });
+    const Backfill = load('database/migrations/migrate-post-images-to-media', 'MigratePostImagesToMedia1792368025000');
+    const migrationRunner = db.createQueryRunner();
+    try {
+      await new Backfill().up(migrationRunner);
+      await new Backfill().up(migrationRunner);
+    } finally {
+      await migrationRunner.release();
+    }
+    const migrated = (await get('/forum/posts/' + existing.id)).body;
+    const pixels = Buffer.alloc(12);
+    pixels.writeUInt32BE(1, 0);
+    pixels.writeUInt32BE(1, 4);
+    pixels.set([100, 80, 60, 255], 8);
+    const upload = new FormData();
+    upload.append('title', 'Multipart image post');
+    upload.append('channelSlug', 'valorant');
+    upload.append('image', new Blob([pixels]), 'pixels.rgba');
+    const multipart = await fetch(baseUrl + '/forum/posts', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: upload,
+    });
+    assert.equal(multipart.status, 201);
+    const createdImage = await multipart.json();
+    for (const post of [migrated, createdImage]) {
+      assert.equal(post.hasImage, true);
+      assert.equal(post.media.length, 1);
+      const [image] = post.media;
+      assert.equal(image.kind, 'image');
+      const oldPath = baseUrl + '/forum/posts/' + post.id + '/image';
+      const currentPath = baseUrl + '/forum/media/' + image.id;
+      const legacyRead = await fetch(oldPath);
+      assert.equal(legacyRead.headers.get('content-type'), 'image/png');
+      const bytes = Buffer.from(await legacyRead.arrayBuffer());
+      assert.deepEqual(bytes, Buffer.from(await (await fetch(currentPath)).arrayBuffer()));
+      if (post.id === existing.id) assert.deepEqual(bytes, png);
+      const patch = auth => fetch(baseUrl + '/forum/posts/' + post.id, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth}` },
+        body: JSON.stringify({ media: [], content: 'Updated body' }),
+      });
+      assert.equal((await patch(token2)).status, 403);
+      const removal = await patch(token);
+      assert.equal(removal.status, 200);
+      assert.equal((await removal.json()).hasImage, false);
+      assert.equal((await fetch(oldPath)).status, 404);
+      assert.equal((await fetch(currentPath)).status, 404);
+    }
   });
 
   await t.test('a new post like refreshes the author’s inbox through the private socket', async realtime => {

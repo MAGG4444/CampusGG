@@ -5,6 +5,7 @@ import { chaseAvatars } from '../components/campus-chase/avatars.js'
 import RevealText, { RevealUnit } from '../components/RevealText.jsx'
 import { inkNavigate } from '../utils/inkNavigate.js'
 import { useNavigate, Link } from 'react-router-dom'
+import VersionLabel from '../components/VersionLabel.jsx'
 import './Home.css'
 
 const highlights = [
@@ -387,6 +388,9 @@ function Home() {
           <div className="home-signal-row" aria-label="CampusGG community highlights">
             <RevealUnit><span className="home-signal"><Zap size={15} aria-hidden="true" /> Real-time discovery</span></RevealUnit>
             <RevealUnit><span className="home-signal"><Gamepad2 size={15} aria-hidden="true" /> All skill levels</span></RevealUnit>
+          </div>
+          <div className="home-version-terms">
+            <VersionLabel />
           </div>
         </div>
 

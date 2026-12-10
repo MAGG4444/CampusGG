@@ -4,3 +4,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
 }
+
+.version-terms-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+.version-terms-link:hover { text-decoration-thickness: 2px; }
+.version-terms-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

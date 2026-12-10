@@ -178,7 +178,7 @@ export class ForumRankingService {
         ? 'LEFT JOIN post_follows ON post_follows.post_id = p.id'
         : '';
     const sql = `WITH eligible AS (
-      SELECT p.id, p.title, p.content, p.content_format, p.tags, p.link_url, p.media, p.game, p.created_at, a.username, a."display_name"
+      SELECT p.id, p.title, p.content, p.content_format, p.tags, p.link_url, p.media, p.game, p.has_image, p.created_at, a.username, a."display_name"
       FROM ${p} p JOIN ${u} a ON a.id = p.author_id ${whereSql}
     ), candidates AS (${candidates}
     ), likes AS (
@@ -191,7 +191,7 @@ export class ForumRankingService {
     ), selected AS (
       ${selection}
     ) SELECT totals.total, selected.created_at AS "createdAt",
-      json_build_object('id', id, 'title', title, 'content', content, 'game', game,
+      json_build_object('id', id, 'title', title, 'content', content, 'game', game, 'hasImage', has_image,
         'contentFormat', content_format, 'tags', tags, 'linkUrl', link_url, 'media', media,
         'author', json_build_object('username', username, 'displayName', display_name),
         'likeCount', "likeCount", 'replyCount', "replyCount") AS post

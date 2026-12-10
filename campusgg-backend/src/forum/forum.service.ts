@@ -16,7 +16,11 @@ import { User } from '../users/user.entity';
 import { ForumPost } from './forum-post.entity';
 import { ForumMedia } from './forum-media.entity';
 import { removeUnusedForumMedia } from './forum-media.service';
-import { ForumPostCompositionDto } from './dto/forum-post-composition.dto';
+import {
+  ForumPostCompositionDto,
+  MAX_POST_ATTACHMENTS,
+} from './dto/forum-post-composition.dto';
+import { encodePostImage } from './post-image';
 import { ForumChannel } from './forum-channel.entity';
 import { ForumComment } from './forum-comment.entity';
 import { ForumPostLike } from './forum-post-like.entity';
@@ -88,6 +92,7 @@ export class ForumService {
         'post.tags',
         'post.linkUrl',
         'post.media',
+        'post.hasImage',
         'post.game',
         'post.createdAt',
         'post.updatedAt',
@@ -164,13 +169,36 @@ export class ForumService {
         );
       }
       post.media = dto.media.map(({ id, kind }) => ({ id, kind }));
+      post.hasImage = post.media.some(({ kind }) => kind === 'image');
+      post.image = null;
     }
-    if (!post.content.trim() && !post.linkUrl && !post.media.length) {
+    if (
+      !post.content.trim() &&
+      !post.linkUrl &&
+      !post.media.length &&
+      !post.hasImage
+    ) {
       throw new BadRequestException('Add body text, a link, or an attachment.');
     }
   }
 
-  async create(dto: CreateForumPostDto, userId: string) {
+  async getPostImage(id: string) {
+    const image = await this.posts
+      .createQueryBuilder('post')
+      .leftJoin(
+        ForumMedia,
+        'attachment',
+        `attachment.id = (jsonb_path_query_first(post.media, '$[*] ? (@.kind == "image")')->>'id')::uuid`,
+      )
+      .select('COALESCE(attachment.bytes, post.image)', 'bytes')
+      .addSelect("COALESCE(attachment.mime_type, 'image/png')", 'mimeType')
+      .where('post.id = :id AND post.has_image = true', { id })
+      .getRawOne<{ bytes: Buffer | null; mimeType: string }>();
+    if (!image?.bytes) throw new NotFoundException('Post image not found');
+    return { bytes: image.bytes, mimeType: image.mimeType };
+  }
+
+  async create(dto: CreateForumPostDto, userId: string, image?: Buffer) {
     const author = await this.users.findOneBy({
       id: userId,
       eduVerified: true,
@@ -204,7 +232,29 @@ export class ForumService {
         linkUrl: null,
         media: [],
       });
-      await this.applyComposition(manager, post, dto, userId);
+      let composition: ForumPostCompositionDto = dto;
+      if (image !== undefined) {
+        const media = dto.media ?? [];
+        if (media.length >= MAX_POST_ATTACHMENTS) {
+          throw new BadRequestException(
+            `Attach at most ${MAX_POST_ATTACHMENTS} files.`,
+          );
+        }
+        const bytes = encodePostImage(image);
+        const attachment = await manager.save(ForumMedia, {
+          ownerId: userId,
+          kind: 'image',
+          mimeType: 'image/png',
+          byteSize: bytes.length,
+          bytes,
+          retained: true,
+        });
+        composition = {
+          ...dto,
+          media: [{ id: attachment.id, kind: 'image' }, ...media],
+        };
+      }
+      await this.applyComposition(manager, post, composition, userId);
       return manager.save(post);
     });
 

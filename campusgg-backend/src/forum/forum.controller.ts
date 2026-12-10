@@ -4,6 +4,10 @@ import {
   Controller,
   DefaultValuePipe,
   Get,
+  Header,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
   Param,
   ParseIntPipe,
   ParseUUIDPipe,
@@ -20,6 +24,8 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 
 import { ForumService } from './forum.service';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { MAX_IMAGE_UPLOAD_BYTES } from './post-image';
 import { CreateForumPostDto } from './dto/create-forum-post.dto';
 import { UpdateForumPostDto } from './dto/update-forum-post.dto';
 
@@ -53,11 +59,31 @@ export class ForumController {
     return this.forumService.findOne(id);
   }
 
+  @Get(':id/image')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async image(@Param('id', ParseUUIDPipe) id: string) {
+    const image = await this.forumService.getPostImage(id);
+    return new StreamableFile(image.bytes, { type: image.mimeType });
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard)
+  @UseInterceptors(
+    FileInterceptor('image', {
+      limits: {
+        fileSize: MAX_IMAGE_UPLOAD_BYTES + 1,
+        files: 1,
+        fields: 4,
+        parts: 8,
+        fieldSize: 50_000,
+      },
+    }),
+  )
   create(
     @Body() dto: CreateForumPostDto,
     @Req() request: AuthenticatedRequest,
+    @UploadedFile() image?: { buffer: Buffer },
   ) {
     const userId = request.user?.id;
 
@@ -65,7 +91,9 @@ export class ForumController {
       throw new UnauthorizedException();
     }
 
-    return this.forumService.create(dto, userId);
+    return image
+      ? this.forumService.create(dto, userId, image.buffer)
+      : this.forumService.create(dto, userId);
   }
 
   @Patch(':id')
