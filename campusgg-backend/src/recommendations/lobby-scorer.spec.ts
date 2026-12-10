@@ -306,6 +306,39 @@ describe('rankLobbyRecommendations', () => {
     expect(results[2].exploration).toBe(true);
   });
 
+  it('keeps the exploration label when the card already has three reasons', () => {
+    const stale = new Date(NOW - 10 * 24 * HOUR);
+    const results = rankLobbyRecommendations(
+      [
+        lobby({
+          id: 'best',
+          hostId: 'host-a',
+          memberCount: 4,
+          updatedAt: stale,
+        }),
+        lobby({
+          id: 'second',
+          hostId: 'host-b',
+          memberCount: 4,
+          updatedAt: stale,
+        }),
+        lobby({
+          id: 'explore-rich',
+          hostId: 'host-c',
+          memberCount: 1,
+          updatedAt: new Date(NOW - 30 * 60 * 1000),
+        }),
+      ],
+      viewer,
+      { now: NOW },
+    );
+
+    expect(results).toHaveLength(3);
+    expect(results[2].lobby.id).toBe('explore-rich');
+    expect(results[2].reasons[0]).toBe('New lobby — be the first to join');
+    expect(results[2].reasons).toContain('Needs Support — your main role');
+  });
+
   it('suppresses lobbies below the minimum score', () => {
     const results = rankLobbyRecommendations(
       [

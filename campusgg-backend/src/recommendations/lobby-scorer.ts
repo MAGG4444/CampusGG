@@ -228,12 +228,16 @@ function sameLobbyRank(a: ScoredLobby, b: ScoredLobby): boolean {
   );
 }
 
+const EXPLORATION_REASON = 'New lobby — be the first to join';
+
+/**
+ * Put the exploration label first so it survives the three-reason cap. A card
+ * that already has a role, skill, and campus reason would otherwise drop the
+ * only explanation for why it appears outside the normal ranking.
+ */
 function withExplorationReason(reasons: string[]): string[] {
-  const next = [...reasons];
-  if (!next.includes('New lobby — be the first to join')) {
-    next.push('New lobby — be the first to join');
-  }
-  return next.slice(0, 3);
+  const next = reasons.filter((reason) => reason !== EXPLORATION_REASON);
+  return [EXPLORATION_REASON, ...next].slice(0, 3);
 }
 
 function campusOf(item: ScoredLobby): string | null {
