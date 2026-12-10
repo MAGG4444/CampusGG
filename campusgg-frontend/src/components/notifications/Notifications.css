@@ -78,6 +78,13 @@
 
 .notification-open::after { position: absolute; inset: 0; content: ""; }
 .notification-open:hover { text-decoration: underline; }
+.notification-toast-actionable :is(.notification-open, .notification-copy p) {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .notification-toast-actionable:has(.notification-open:focus-visible) {
   outline: 2px solid var(--notification-accent);
   outline-offset: -2px;

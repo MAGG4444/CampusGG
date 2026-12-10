@@ -4,6 +4,7 @@ import {
   Get,
   HttpStatus,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Query,
   Redirect,
@@ -44,6 +45,29 @@ export class SteamController {
   @UseGuards(JwtAuthGuard)
   unlink(@Req() request: AuthenticatedRequest) {
     return this.steamService.unlinkSteam(this.userId(request));
+  }
+
+  @Get(['activity', 'friends/:userId/activity'])
+  @UseGuards(JwtAuthGuard)
+  activity(
+    @Req() request: AuthenticatedRequest,
+    @Param('userId', new ParseUUIDPipe({ optional: true })) friendId?: string,
+  ) {
+    return this.steamService.getActivity(this.userId(request), friendId);
+  }
+
+  @Get(['achievements/:appId', 'friends/:userId/achievements/:appId'])
+  @UseGuards(JwtAuthGuard)
+  achievements(
+    @Req() request: AuthenticatedRequest,
+    @Param('appId', ParseIntPipe) appId: number,
+    @Param('userId', new ParseUUIDPipe({ optional: true })) friendId?: string,
+  ) {
+    return this.steamService.getAchievements(
+      this.userId(request),
+      appId,
+      friendId,
+    );
   }
 
   @Get('stats')

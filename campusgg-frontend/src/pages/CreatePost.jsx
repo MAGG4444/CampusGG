@@ -7,6 +7,11 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth.js'
 import { useDraftEditor } from '../hooks/useDraftEditor.js'
 import DraftNavigationDialog from '../components/DraftNavigationDialog.jsx'
+import PostBodyEditor from '../components/PostBodyEditor.jsx'
+import PostTags from '../components/PostTags.jsx'
+import { AttachmentEditor } from '../components/PostAttachments.jsx'
+import { validatePostFields } from '../utils/postComposition.js'
+import { releaseUnusedDraftMedia } from '../utils/postDraftMedia.js'
 import { createForumPost } from '../api/forum.js'
 import { useForumChannels } from '../context/forumChannelsContext.js'
 import { invalidateForumFeedCache } from '../hooks/useInfiniteForumFeed.js'
@@ -21,18 +26,20 @@ function CreatePostEditor() {
   // Saving a new draft adds draftId to the URL without changing its entry point.
   const [backPath] = useState(() => draftEditorReturnTo(location, '/forum'))
   const fromDrafts = backPath === '/my-content?tab=drafts'
-  const { token } = useAuth()
+  const { token, user } = useAuth()
 
   const { channels, error: channelError, retry: retryChannels } = useForumChannels()
 
   const [errors, setErrors] = useState({})
   const [isPublishing, setIsPublishing] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const publishingRef = useRef(false)
   const {
     formData, setFormData, statusMessage, setStatusMessage, blocked,
     hasSavedDraft, save: handleSave, discard, completePublish,
-    navigationBlocker,
-  } = useDraftEditor('post', isPublishing, { channelSlug: slug || '' })
+    navigationBlocker, savingMedia,
+  } = useDraftEditor('post', isPublishing || uploading, { channelSlug: slug || '' })
+  const busy = Boolean(isPublishing || uploading || savingMedia || blocked)
 
   const channel = channels?.find((item) => item.slug === formData.channelSlug) ||
     (!formData.channelSlug && formData.game ? channels?.find((item) => item.aliases?.includes(formData.game.trim().toLowerCase())) : null)
@@ -40,6 +47,9 @@ function CreatePostEditor() {
   const canPublishChannel = Boolean(channel && !channelMismatch && (!slug || channel.slug === slug))
 
   function updateField(field, value) {
+    if (field === 'media') {
+      releaseUnusedDraftMedia(formData.media.filter(old => !value.some(item => item.id === old.id)), user?.id, token)
+    }
     setFormData((current) => ({
       ...current,
       [field]: value,
@@ -48,26 +58,14 @@ function CreatePostEditor() {
     setErrors((current) => ({
       ...current,
       [field]: undefined,
+      ...(['media', 'linkUrl'].includes(field) ? { content: undefined } : {}),
     }))
 
     setStatusMessage('')
   }
 
   function validateForm() {
-    const next = {}
-
-    if (formData.title.trim().length < 3) {
-      next.title = 'Title must be at least 3 characters.'
-    }
-
-    if (!formData.content.trim()) {
-      next.content = 'Post content is required.'
-    }
-
-    if (formData.content.trim().length > 10000) {
-      next.content = 'Post content must be 10,000 characters or less.'
-    }
-
+    const next = validatePostFields(formData)
     if (!canPublishChannel) next.game = 'Choose a valid game channel before publishing.'
 
     return next
@@ -76,7 +74,7 @@ function CreatePostEditor() {
   async function handlePublish(event) {
     event.preventDefault()
 
-    if (blocked || publishingRef.current) return
+    if (busy || publishingRef.current) return
 
     const nextErrors = validateForm()
 
@@ -101,8 +99,12 @@ function CreatePostEditor() {
       const post = await createForumPost(
         {
           title: formData.title.trim(),
-          content: formData.content.trim(),
+          content: formData.content,
           channelSlug: channel.slug,
+          contentFormat: 'markdown',
+          tags: formData.tags,
+          linkUrl: formData.linkUrl.trim() || null,
+          media: formData.media,
         },
         token
       )
@@ -153,6 +155,7 @@ function CreatePostEditor() {
               placeholder="Type a title"
               value={formData.title}
               maxLength={100}
+              disabled={isPublishing || blocked}
               aria-invalid={Boolean(errors.title)}
               aria-describedby={errors.title ? 'post-title-error' : undefined}
               onChange={(event) => updateField('title', event.target.value)}
@@ -177,32 +180,14 @@ function CreatePostEditor() {
             {errors.game && <div className="field-error" role="alert">{errors.game}</div>}
         </div>}
 
+        {canPublishChannel && <PostTags tags={formData.tags} disabled={busy}
+          onChange={value => updateField('tags', value)} />}
+        <AttachmentEditor key={new URLSearchParams(location.search).get('draftId') || 'new'}
+          media={formData.media} linkUrl={formData.linkUrl} onChange={updateField}
+          token={token} busy={busy} uploading={uploading} onUploading={setUploading} error={errors.linkUrl} />
         <div className="create-form-group create-post-content-group">
-          <label
-            className="sr-only"
-            htmlFor="post-content"
-          >
-            Post content
-          </label>
-
-          <textarea
-            className="create-post-content-input"
-            id="post-content"
-            maxLength={5000}
-            placeholder="Write your post..."
-            value={formData.content}
-            aria-invalid={Boolean(errors.content)}
-            aria-describedby={errors.content ? 'post-content-error' : undefined}
-            onChange={(event) =>
-              updateField('content', event.target.value)
-            }
-          />
-
-          {errors.content && (
-            <div id="post-content-error" className="field-error" role="alert">
-              {errors.content}
-            </div>
-          )}
+          <PostBodyEditor value={formData.content} onChange={value => updateField('content', value)}
+            error={errors.content} disabled={Boolean(isPublishing || blocked)} />
         </div>
 
         <div className="create-actions create-post-actions">
@@ -211,7 +196,7 @@ function CreatePostEditor() {
               className="footer-action footer-delete"
               type="button"
               onClick={handleDelete}
-              disabled={isPublishing}
+              disabled={busy}
             >
               Delete draft
             </button>
@@ -220,19 +205,19 @@ function CreatePostEditor() {
             className="footer-action footer-save"
             type="button"
             onClick={handleSave}
-            disabled={isPublishing || blocked}
+            disabled={busy}
           >
-            Save Draft
+            {savingMedia ? 'Saving…' : 'Save Draft'}
           </button>
 
           <button
             className="footer-action footer-publish"
             type="submit"
-            disabled={isPublishing || blocked || !canPublishChannel}
+            disabled={busy || !canPublishChannel}
           >
             {isPublishing
               ? 'Publishing...'
-              : 'Publish'}
+              : '+ Create'}
           </button>
 
         </div>
@@ -253,5 +238,6 @@ function CreatePostEditor() {
 
 export default function CreatePost() {
   const { slug } = useParams()
-  return <CreatePostEditor key={slug || 'global'} />
+  const { user } = useAuth()
+  return <CreatePostEditor key={`${user?.id || ''}/${slug || ''}`} />
 }

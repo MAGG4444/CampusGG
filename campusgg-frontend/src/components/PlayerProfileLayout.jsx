@@ -3,6 +3,7 @@ import { channelForGame } from '../utils/channelPresentation.js'
 import { sameGame } from '../utils/profile.js'
 import ChannelLogo from './ChannelLogo.jsx'
 import ChatAvatar from './chat/ChatAvatar.jsx'
+import ProfileUniversity from './ProfileUniversity.jsx'
 
 function gameProfiles(person) {
   if (person.gamingProfiles) return person.gamingProfiles
@@ -25,6 +26,7 @@ export default function PlayerProfileLayout({
         <div className="friend-identity-name">
           <h3>{person.name}</h3>
           {person.username && <p>@{person.username}</p>}
+          <ProfileUniversity name={person.universityName} />
           {relationship && <span className="friend-identity-relationship">{relationship}</span>}
         </div>
         {contact && <div className="connection-actions friend-contact">{contact}</div>}

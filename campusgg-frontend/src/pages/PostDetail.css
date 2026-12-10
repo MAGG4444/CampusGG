@@ -10,13 +10,14 @@
 .post-title-block .post-detail-eyebrow { display: inline-block; margin: 0 0 8px; color: var(--gold-bright); font-size: .76rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .post-title-block h1 { overflow-wrap: anywhere; font-family: var(--font-display); font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.2; }
 .post-title-block .post-meta { margin-top: 8px; color: var(--muted); font-size: .85rem; }
+.post-author-line { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .post-detail-feedback:not(:empty) { padding: 10px 4px; color: var(--gold-soft); font-size: .86rem; }
 .post-content-row { display: block; }
 .post-detail-box { padding: 18px 0; color: var(--text); overflow-wrap: anywhere; }
 .post-edit-title { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--gold-bright); font-family: var(--font-display); font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 700; line-height: 1.2; }
 .post-edit-title:focus, .post-edit-form textarea:focus { outline: 0; box-shadow: none; background: transparent; }
 .post-edit-status { color: var(--muted); font-size: .8rem; }
-.post-edit-form { border-top: 1px solid var(--border); }
+.post-edit-form { display: grid; gap: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .post-edit-form textarea { display: block; width: 100%; min-height: 90px; padding: 12px 0; resize: vertical; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--text); font: inherit; line-height: 1.7; }
 .post-edit-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
 .post-detail-box p, .reply-box p { font-size: .95rem; line-height: 1.7; }
@@ -79,6 +80,26 @@
 .reply-target-cancel:hover:not(:disabled) { background: var(--surface-soft); }
 .reply-form textarea { width: 100%; min-height: 100px; padding: 12px; resize: vertical; border: 1px solid var(--border); border-radius: 10px; background: rgba(5,14,26,.7); color: var(--text); font: inherit; line-height: 1.6; }
 .reply-form textarea:focus { border-color: var(--gold); outline: 2px solid rgba(213,178,82,.2); }
+.post-reply-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.post-reply-form textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 46px;
+  max-height: 12rem;
+  padding: 10px 14px;
+  field-sizing: content;
+  background: var(--surface-soft);
+  line-height: 1.5;
+}
+.post-reply-form textarea::placeholder { color: var(--muted); }
 .reply-submit-button { justify-self: end; min-height: 46px; padding: 0 18px; display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 11px; background: var(--gradient-gold); color: var(--ink); box-shadow: var(--shadow-gold); }
 .reply-submit-button:hover:not(:disabled) { filter: brightness(1.04); }
 .reply-submit-button:disabled, .reply-target-cancel:disabled { opacity: .5; cursor: not-allowed; }
@@ -116,6 +137,8 @@
   .post-detail-top-loaded :is(.post-header-follow, .post-edit-status) { grid-area: 1 / 3; }
   .post-detail-top-loaded .post-title-block :is(h1, .post-edit-title) { grid-area: 2 / 1 / 3 / -1; }
   .post-detail-top-loaded .post-meta { grid-area: 3 / 1 / 4 / -1; margin-top: 0; }
+  .post-detail-top-loaded .post-tag-strip { grid-column: 1 / -1; grid-row: 4; margin-top: 2px; }
+  .post-detail-top-loaded #edit-title-error { grid-column: 1 / -1; }
   .reply-heading-title { gap: 8px; }
   .reply-heading-back { position: static; width: 44px; height: 44px; flex-shrink: 0; }
   .reply-heading-back[aria-hidden='true'] { display: none; }

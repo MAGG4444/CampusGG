@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 
 import {
   getFriendSteamStats,
+  getSteamAchievements,
+  getSteamActivity,
   getSteamLinkUrl,
   getSteamStats,
   unlinkSteamAccount,
@@ -24,7 +26,7 @@ function jsonResponse(body, status = 200) {
 test('steam link feedback maps success and stable error reasons', () => {
   assert.deepEqual(steamLinkFeedback(new URLSearchParams('steam=linked')), {
     type: 'success',
-    message: 'Steam account linked. Your playtime will sync automatically.',
+    message: 'Steam account linked. Your game activity will sync automatically.',
   })
 
   const alreadyLinked = steamLinkFeedback('steam=error&reason=already_linked')
@@ -181,6 +183,46 @@ test('unlink API sends DELETE and validates the response', async () => {
     unlinkSteamAccount('token', async () => jsonResponse({ status: 'OK' })),
     /Invalid Steam unlink response/,
   )
+})
+
+test('activity and achievement reads use the selected profile and support cancellation', async () => {
+  const activity = { presenceStatus: 'VISIBLE', currentGame: { name: 'Portal 2' }, recentGames: [] }
+  const achievements = { status: 'OK', unlocked: 2, total: 10, recent: [] }
+  const signal = new AbortController().signal
+  const paths = []
+  const options = {
+    signal,
+    fetchImpl: async (input, init) => {
+      assert.equal(init.headers.Authorization, 'Bearer token')
+      assert.equal(init.signal, signal)
+      const { pathname } = new URL(input)
+      paths.push(pathname)
+      return jsonResponse(pathname.endsWith('/activity') ? activity : achievements)
+    },
+  }
+  assert.deepEqual(await getSteamActivity('token', options), activity)
+  assert.deepEqual(await getSteamAchievements('token', 620, options), achievements)
+  const friendOptions = { ...options, userId: 'friend/id' }
+  assert.deepEqual(await getSteamActivity('token', friendOptions), activity)
+  assert.deepEqual(await getSteamAchievements('token', 620, friendOptions), achievements)
+  assert.deepEqual(paths, [
+    '/steam/activity', '/steam/achievements/620',
+    '/steam/friends/friend%2Fid/activity', '/steam/friends/friend%2Fid/achievements/620',
+  ])
+})
+
+test('unlinked, inaccessible and unsupported Steam data remain distinct from zero progress', async () => {
+  const reply = body => ({ fetchImpl: async () => jsonResponse(body) })
+  const privateActivity = { presenceStatus: 'UNAVAILABLE', currentGame: null, recentGames: null }
+  assert.deepEqual(await getSteamActivity('token', reply(privateActivity)), privateActivity)
+  assert.deepEqual(await getSteamActivity('token', reply({ status: 'NOT_LINKED' })), { status: 'NOT_LINKED' })
+  for (const status of ['NOT_LINKED', 'UNAVAILABLE', 'UNSUPPORTED']) {
+    assert.deepEqual(await getSteamAchievements('token', 620, reply({ status })), { status })
+  }
+  await assert.rejects(getSteamActivity('token', reply({})), /Invalid Steam activity/)
+  await assert.rejects(getSteamAchievements('token', 620, reply({ status: 'OK' })), /Invalid Steam achievements/)
+  await assert.rejects(getSteamAchievements('token', 0), /valid Steam game/)
+  await assert.rejects(getSteamActivity('token', { userId: '' }), /friend is required/i)
 })
 
 test('API errors surface backend messages', async () => {

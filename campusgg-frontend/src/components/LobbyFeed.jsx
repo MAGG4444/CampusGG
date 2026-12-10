@@ -380,7 +380,7 @@ function LobbyFeed({ restore, onRemember }) {
           type="button"
           onClick={() => navigate('/create-lobby')}
         >
-          + Create Lobby
+          + Create
         </button>
       </div>
       <div className={`lobby-feed-layout ${filtersOpen ? 'filters-open' : ''}`}>
@@ -429,7 +429,7 @@ function LobbyFeed({ restore, onRemember }) {
           <div className="lobby-empty-actions">
             {hasConstraints && <button type="button" className="lobby-empty-secondary" onClick={clearAllConstraints}>Clear Filters</button>}
             {!hasConstraints && <button type="button" className="lobby-empty-secondary" onClick={handleFindSquad}>Find a squad</button>}
-            <button type="button" className="create-lobby-button" onClick={() => navigate('/create-lobby')}>Create Lobby</button>
+            <button type="button" className="create-lobby-button" onClick={() => navigate('/create-lobby')}>+ Create</button>
           </div>
         </div>
       ) : (

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import ChatAvatar from './chat/ChatAvatar.jsx'
 import PlayerIdentityLine from './PlayerIdentityLine.jsx'
 import PlayerProfileLayout from './PlayerProfileLayout.jsx'
+import ProfilePreview from './ProfilePreview.jsx'
 
 const relationshipLabels = {
   friend: 'Friends',
@@ -87,6 +88,7 @@ export default function FindFriends({ viewerId, onRequest, onCancel, onAccept, p
     try {
       if (!await onRequest(person)) throw new Error('Could not send friend request.')
       setRequests(previous => ({ ...previous, [person.id]: null }))
+      return true
     } catch (err) {
       setPinned(previous => {
         const suggested = new Set(previous.suggested), recent = new Set(previous.recent)
@@ -95,6 +97,7 @@ export default function FindFriends({ viewerId, onRequest, onCancel, onAccept, p
         return { suggested, recent }
       })
       setRequests(previous => ({ ...previous, [person.id]: { error: err.message || 'Could not send friend request.' } }))
+      return false
     } finally {
       pendingRequests.current.delete(person.id)
     }
@@ -110,9 +113,13 @@ export default function FindFriends({ viewerId, onRequest, onCancel, onAccept, p
       {state?.error && <small role="alert" className="request-error">{state.error}</small>}</>
 
   }
-  function requestRow(person) { return <li key={person.id} className="find-friends-row"><button type="button" className="find-friends-person" onClick={() => { setSelection({ id: person.id, source: drawer }); setDrawer(null) }}><ChatAvatar name={person.name} userId={person.id} profilePictureVersion={person.profilePictureVersion} /><span><strong>{person.name}</strong>{person.username && <PlayerIdentityLine person={person} viewerGames={games} />}</span></button><div className="connection-actions">{actions(person, true)}</div></li> }
+  function requestRow(person) { return <li key={person.id} className="find-friends-row">
+    <ProfilePreview person={person}><ChatAvatar name={person.name} userId={person.id} profilePictureVersion={person.profilePictureVersion} /></ProfilePreview>
+    <button type="button" className="find-friends-person" onClick={() => { setSelection({ id: person.id, source: drawer }); setDrawer(null) }}><span><strong>{person.name}</strong>{person.username && <PlayerIdentityLine person={person} viewerGames={games} />}</span></button>
+    <div className="connection-actions">{actions(person, true)}</div>
+  </li> }
   function tilt(event) {
-    if (event.pointerType === 'touch' || !matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return
+    if (event.pointerType === 'touch' || event.target.closest('.profile-preview') || !matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return
     const card = event.currentTarget
     const rect = card.getBoundingClientRect()
     const angle = fraction => Math.max(-8, Math.min(8, (fraction - .5) * 16))
@@ -121,11 +128,14 @@ export default function FindFriends({ viewerId, onRequest, onCancel, onAccept, p
   function playerCard(person, section) {
     const isRecent = section === 'recent'
     return <li key={person.id} className="find-friends-row find-player-card" onPointerMove={tilt} onPointerLeave={event => event.currentTarget.style.removeProperty('transform')}>
-      <button type="button" className="find-friends-person" onClick={() => { leaveGrid(); setSelection({ id: person.id, source: section }) }}>
-        <span className="find-card-header"><ChatAvatar name={person.name} userId={person.id} profilePictureVersion={person.profilePictureVersion} /><span className="find-card-identity"><strong title={person.name}>{person.name}</strong>{person.username && <PlayerIdentityLine person={person} viewerGames={isRecent ? undefined : games} />}</span></span>
-        {isRecent && person.sharedGame && <span className="find-card-meta">{person.sharedGame}</span>}
-        {isRecent && <span className="find-card-meta">{person.sharedSessions} shared {person.sharedSessions === 1 ? 'lobby' : 'lobbies'} · {new Date(person.lastSharedAt).toLocaleDateString()}</span>}
-      </button>
+      <div className="find-card-header">
+        <ProfilePreview person={person} requestFriend={() => addFriend(person)}><ChatAvatar name={person.name} userId={person.id} profilePictureVersion={person.profilePictureVersion} /></ProfilePreview>
+        <button type="button" className="find-friends-person" onClick={() => { leaveGrid(); setSelection({ id: person.id, source: section }) }}>
+          <span className="find-card-identity"><strong title={person.name}>{person.name}</strong>{person.username && <PlayerIdentityLine person={person} viewerGames={isRecent ? undefined : games} />}</span>
+          {isRecent && person.sharedGame && <span className="find-card-meta">{person.sharedGame}</span>}
+          {isRecent && <span className="find-card-meta">{person.sharedSessions} shared {person.sharedSessions === 1 ? 'lobby' : 'lobbies'} · {new Date(person.lastSharedAt).toLocaleDateString()}</span>}
+        </button>
+      </div>
       <div className="find-card-footer"><div className="connection-actions">{actions(person)}</div></div>
     </li>
   }

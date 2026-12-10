@@ -1,17 +1,8 @@
-import { io } from 'socket.io-client'
+import { createAppSocket } from './appSocket.js'
 
-export function subscribeDirectMessages(token, onChange, onConnectionsChange, connect = io, config = import.meta.env || {}, onTyping, onForumNotificationsChange) {
+export function subscribeDirectMessages(token, onChange, onConnectionsChange, connect, config, onTyping, onForumNotificationsChange) {
   if (!token) return () => {}
-  const pageOrigin = globalThis.location?.origin || 'http://localhost:5173'
-  const apiOrigin = new URL(config.VITE_API_URL || 'http://localhost:3000', pageOrigin).origin
-  const origin = new URL(config.VITE_SOCKET_URL || apiOrigin, pageOrigin).origin
-  const socket = connect(`${origin}/direct-messages`, {
-    path: config.VITE_SOCKET_PATH || '/socket.io',
-    auth: { token },
-    autoConnect: false,
-    reconnection: true,
-    timeout: 8000,
-  })
+  const socket = createAppSocket('direct-messages', { token }, connect, config)
   let timer
   const pending = new Set()
   const notificationIds = new Set()

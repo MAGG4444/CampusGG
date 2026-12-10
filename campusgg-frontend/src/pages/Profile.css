@@ -4,7 +4,8 @@
 .profile-avatar { width: clamp(64px, 8vw, 94px); aspect-ratio: 1; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 50%; color: var(--gold-bright); background: var(--surface); border: 1px solid var(--border-strong); font: 750 clamp(1.6rem, 4vw, 2.6rem) var(--font-display); }
 .profile-identity { min-width: 0; overflow-wrap: anywhere; }
 .profile-header h1 { margin: 0; font: 750 clamp(2rem, 5vw, 3.65rem)/1.06 var(--font-display); letter-spacing: -.045em; }
-.profile-username { margin: 4px 0 0; color: var(--muted); }
+.profile-identity-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 4px; }
+.profile-username { margin: 0; color: var(--muted); }
 .profile-bio { margin: 12px 0 0; max-width: 62ch; color: var(--text-soft); white-space: pre-line; }
 .profile-identity-actions, .profile-sections, .profile-section-heading, .profile-text-action, .profile-content { display: flex; align-items: center; }
 .profile-identity-actions { gap: 8px; flex-wrap: wrap; margin-top: 18px; }
@@ -39,6 +40,7 @@
 }
 @media (max-width: 640px) {
   .profile-header { padding: 34px 78px 22px 0; flex-direction: column; gap: 12px; }
+  .profile-identity-meta { flex-direction: column; align-items: flex-start; }
   .profile-header .theme-lamp { right: -8px; }
   .profile-identity-actions { gap: 6px; }
   .profile-panel { padding-top: 18px; }
@@ -101,8 +103,6 @@
 .steam-heading-row { display: flex; align-items: center; gap: 11px; margin-bottom: 14px; }
 .steam-heading-row > svg { flex-shrink: 0; color: var(--gold-bright); }
 .steam-heading-row h2 { margin: 0; }
-.steam-profile-link { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--gold-bright); font-size: 0.8rem; font-weight: 800; text-decoration: none; }
-.steam-profile-link:hover { text-decoration: underline; }
 .steam-copy { margin: 0 0 16px; color: var(--muted); line-height: 1.65; }
 .steam-loading { margin: 0; }
 .steam-action-error { margin: 0 0 14px; }
@@ -110,13 +110,10 @@
 .steam-action { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 15px; border: 1px solid var(--border-strong); border-radius: 11px; font: inherit; font-size: 0.84rem; font-weight: 800; }
 .steam-action-primary { border-color: var(--gold); background: var(--gold); color: #071321; }
 .steam-action-primary:not(:disabled):hover { background: var(--gold-bright); }
-.steam-action-danger { border-color: rgba(255, 113, 120, 0.3); background: rgba(255, 113, 120, 0.08); color: #ff9da2; }
 .steam-highlights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
 .steam-highlight { min-width: 0; display: flex; align-items: center; gap: 12px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(5, 15, 28, 0.42); }
-.steam-highlight > img, .steam-highlight > .steam-game-icon { flex: 0 0 40px; width: 40px; height: 40px; }
 .steam-highlight strong { display: block; overflow: hidden; color: var(--gold-bright); text-overflow: ellipsis; white-space: nowrap; }
 .steam-highlight span { color: var(--muted); font-size: 0.8rem; font-weight: 700; }
-.steam-games-block h3 { margin: 20px 0 10px; color: var(--text-soft); font-size: 0.76rem; font-weight: 850; letter-spacing: 0.09em; text-transform: uppercase; }
 .steam-games { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .steam-games li { min-width: 0; display: flex; align-items: center; gap: 11px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: rgba(5, 15, 28, 0.32); }
 .steam-game-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -148,7 +145,6 @@
 
 @media (max-width: 680px) {
   .steam-highlights { grid-template-columns: 1fr; }
-  .steam-profile-link { margin-left: 0; }
   .steam-heading-row { flex-wrap: wrap; }
   .steam-actions, .steam-action { width: 100%; }
   .profile-edit-actions { align-items: stretch; flex-direction: column-reverse; }

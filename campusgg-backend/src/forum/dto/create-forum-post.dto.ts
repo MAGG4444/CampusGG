@@ -1,15 +1,11 @@
 import { IsString, IsOptional, MinLength, MaxLength } from 'class-validator';
+import { ForumPostCompositionDto } from './forum-post-composition.dto';
 
-export class CreateForumPostDto {
+export class CreateForumPostDto extends ForumPostCompositionDto {
   @IsString()
   @MinLength(3)
   @MaxLength(120)
   title!: string;
-
-  @IsString()
-  @MinLength(1)
-  @MaxLength(10000)
-  content!: string;
 
   @IsOptional()
   @IsString()

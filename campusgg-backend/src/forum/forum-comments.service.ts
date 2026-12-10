@@ -96,6 +96,7 @@ export class ForumCommentsService {
           id: author.id,
           username: author.username,
           displayName: author.displayName,
+          profilePictureVersion: author.profilePictureVersion,
         },
         createdAt: saved.createdAt,
         updatedAt: saved.updatedAt,
@@ -129,6 +130,7 @@ export class ForumCommentsService {
         'author.id',
         'author.username',
         'author.displayName',
+        'author.profilePictureVersion',
       ])
       .where('post.id = :postId', { postId })
       .orderBy('comment.createdAt', 'ASC')
@@ -215,6 +217,7 @@ export class ForumCommentsService {
           id: comment.author.id,
           username: comment.author.username,
           displayName: comment.author.displayName,
+          profilePictureVersion: comment.author.profilePictureVersion,
         },
         createdAt: updated.createdAt,
         updatedAt: updated.updatedAt,

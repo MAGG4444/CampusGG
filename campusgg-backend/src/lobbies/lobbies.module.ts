@@ -9,6 +9,7 @@ import { LobbiesService } from './lobbies.service';
 import { AuthModule } from '../auth/auth.module';
 import { LobbyMessage } from './lobby-message.entity';
 import { LobbyChatService } from './lobby-chat.service';
+import { LobbyTypingGateway } from './lobby-typing.gateway';
 
 @Module({
   imports: [
@@ -17,7 +18,7 @@ import { LobbyChatService } from './lobby-chat.service';
     AuthModule,
   ],
   controllers: [LobbiesController],
-  providers: [LobbiesService, LobbyChatService],
+  providers: [LobbiesService, LobbyChatService, LobbyTypingGateway],
   exports: [LobbiesService],
 })
 export class LobbiesModule {}

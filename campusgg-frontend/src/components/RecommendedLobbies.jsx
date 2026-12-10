@@ -90,8 +90,7 @@ function RecommendedLobbies({
         <span>None of these fit? Set the game, skill level, and roles you need.</span>
       </span>
       <span className="recommended-cta-action">
-        Create lobby
-        <ArrowRight size={15} aria-hidden="true" />
+        + Create
       </span>
     </Link>
   )

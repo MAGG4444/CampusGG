@@ -55,6 +55,43 @@ export async function getFriendSteamStats(
   return data
 }
 
+function steamProfilePath(userId) {
+  if (userId === undefined) return '/steam'
+  if (!userId) throw new Error('A friend is required to view Steam stats.')
+  return `/steam/friends/${encodeURIComponent(userId)}`
+}
+
+export async function getSteamActivity(token, { userId, signal, fetchImpl } = {}) {
+  if (!token) throw new Error('Please sign in to view Steam activity.')
+
+  const data = await request(`${steamProfilePath(userId)}/activity`, { token, signal, fetchImpl })
+  if (data?.status === 'NOT_LINKED') return data
+  if (!['VISIBLE', 'UNAVAILABLE'].includes(data?.presenceStatus)
+      || !(data.currentGame === null || typeof data.currentGame?.name === 'string')
+      || !(data.recentGames === null || Array.isArray(data.recentGames))) {
+    throw new Error('Invalid Steam activity response from server.')
+  }
+  return data
+}
+
+export async function getSteamAchievements(token, appId, { userId, signal, fetchImpl } = {}) {
+  if (!token) throw new Error('Please sign in to view Steam achievements.')
+  if (!Number.isInteger(appId) || appId < 1 || appId > 0xffffffff) {
+    throw new Error('A valid Steam game is required.')
+  }
+
+  const data = await request(`${steamProfilePath(userId)}/achievements/${appId}`, {
+    token, signal, fetchImpl,
+  })
+  if (['NOT_LINKED', 'UNSUPPORTED', 'UNAVAILABLE'].includes(data?.status)) return data
+  if (data?.status !== 'OK' || !Number.isInteger(data.unlocked)
+      || !Number.isInteger(data.total) || data.unlocked < 0 || data.total < data.unlocked
+      || !Array.isArray(data.recent)) {
+    throw new Error('Invalid Steam achievements response from server.')
+  }
+  return data
+}
+
 export async function unlinkSteamAccount(token, fetchImpl) {
   if (!token) throw new Error('Please sign in before unlinking Steam.')
 

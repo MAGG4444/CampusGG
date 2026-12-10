@@ -1,6 +1,6 @@
 import { Bell, Bookmark, Inbox, MessageCircle, ThumbsUp } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useForumInbox } from '../hooks/useForumInbox.js'
 import { forumActivityText, forumNotificationTarget } from '../utils/forumNotificationPresentation.js'
 import CountBadge from './CountBadge.jsx'
@@ -14,12 +14,11 @@ const categories = [
   { id: 'follows', label: 'Follows', icon: Bookmark, empty: 'No post follows yet.' },
 ]
 
-export default function ForumNotificationInbox({ token }) {
+export default function ForumNotificationInbox({ token, open, onOpenChange }) {
   const [category, setCategory] = useState(categories[0])
   const triggerRef = useRef(null)
   const panelRef = useRef(null)
   const panelId = useId()
-  const location = useLocation()
   const {
     page, unreadCount, unreadByCategory, loading, error, markingAll,
     markAllRead, openNotification, refresh, refreshWhenIdle, loadMore,
@@ -38,10 +37,10 @@ export default function ForumNotificationInbox({ token }) {
     return () => window.removeEventListener('resize', positionPanel)
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const panel = panelRef.current
-    if (panel?.matches(':popover-open')) panel.hidePopover()
-  }, [location.key])
+    if (!open && panel?.matches(':popover-open')) panel.hidePopover()
+  }, [open])
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -50,10 +49,13 @@ export default function ForumNotificationInbox({ token }) {
     return () => window.clearInterval(timer)
   }, [refreshWhenIdle])
 
-  function handleTrigger() {
-    if (panelRef.current.matches(':popover-open')) return
-    positionPanel()
-    void refresh()
+  function handleBeforeToggle(event) {
+    const opening = event.newState === 'open'
+    onOpenChange(opening)
+    if (opening) {
+      positionPanel()
+      void refresh()
+    }
   }
 
   return (
@@ -61,11 +63,11 @@ export default function ForumNotificationInbox({ token }) {
       <button ref={triggerRef} className="nav-link notification-inbox-trigger" type="button"
         data-unread={unreadCount > 0}
         aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-        title="Notifications" popoverTarget={panelId} onClick={handleTrigger}>
+        title="Notifications" popoverTarget={panelId} aria-controls={panelId} aria-expanded={open}>
         <Bell size={18} aria-hidden="true" />
         <CountBadge count={unreadCount} cap={99} className="notification-inbox-badge" />
       </button>
-      <section ref={panelRef} id={panelId} className="notification-inbox" popover="auto"
+      <section ref={panelRef} id={panelId} className="notification-inbox" popover="auto" onBeforeToggle={handleBeforeToggle}
         aria-labelledby={`${panelId}-heading`}>
         <div className="notification-inbox-header">
           <h2 id={`${panelId}-heading`}>Notifications</h2>

@@ -153,7 +153,7 @@ test('sticky toolbar, incremental rendering, filtering and background refresh', 
     await act(async () => { renderer.root.findAllByType('button').find(button => button.children.includes('Retry')).props.onClick(); await wait(0) })
     assert.match(JSON.stringify(renderer.toJSON()), /No lobbies yet/)
     assert.equal(renderer.root.findAllByType('button').some(button => button.children.includes('Clear Filters')), false)
-    await act(async () => renderer.root.findAllByType('button').find(button => button.children.includes('Create Lobby')).props.onClick())
+    await act(async () => renderer.root.findByProps({ className: 'lobby-empty-state' }).findByProps({ className: 'create-lobby-button' }).props.onClick())
     assert.equal(globalThis.__feedTest.navigated, '/create-lobby')
     await act(async () => renderer.unmount())
     renderer = null

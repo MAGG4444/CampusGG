@@ -76,7 +76,8 @@ export function AuthProvider({ children, onExpired }) {
     let cancelled = false
     getCurrentUser(original.token).then((account) => {
       if (cancelled || profileRequest.current || sessionRef.current !== original) return
-      const updated = sessionWithProfile(original, account)
+      if (account.id !== original.user.id) return
+      const updated = { ...original, user: { ...original.user, ...account } }
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(updated))
       sessionRef.current = updated
       setSession(updated)

@@ -29,6 +29,8 @@ test('deleted lobby clears membership and returns to feed; network failure prese
     replace('/src/context/useJoinedLobbies.js', moduleUrl("const forgotten = globalThis.__detailTest.forgotten; const forgetLobby = id => forgotten.push(id); const refreshLobbyMembers = async () => []; const refreshMemberships = async () => ({}); export const useJoinedLobbies = () => ({ forgetLobby, refreshLobbyMembers, refreshMemberships });"))
     replace('/src/utils/myContentNavigation.js', moduleUrl("export const myContentReturnTo = () => '/my-content?tab=lobbies';"))
     replace('/src/utils/currentLobby.js', moduleUrl('export const attemptLobbyJoin = async () => ({});'))
+    replace('/src/components/ProfilePreview.jsx', moduleUrl('export default function ProfilePreview() { return null }'))
+    replace('/src/components/chat/ChatAvatar.jsx', moduleUrl('export default function ChatAvatar() { return null }'))
     replace('/src/components/notifications/useNotifications.js', moduleUrl('const addNotification = () => {}; export const useNotifications = () => ({ addNotification });'))
     for (const path of ['/src/components/LobbyChat.jsx', '/src/components/ConfirmationModal.jsx', '/src/components/CurrentLobbyDialog.jsx', '/src/components/InviteFriendsDialog.jsx', '/src/components/EditLobbyDialog.jsx']) replace(path, moduleUrl('export default function Stub() { return null }'))
     source = source.replace('import "/src/pages/LobbyDetail.css";', '')

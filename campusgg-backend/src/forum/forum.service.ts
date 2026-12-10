@@ -10,10 +10,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 
 import { User } from '../users/user.entity';
 import { ForumPost } from './forum-post.entity';
+import { ForumMedia } from './forum-media.entity';
+import { removeUnusedForumMedia } from './forum-media.service';
+import { ForumPostCompositionDto } from './dto/forum-post-composition.dto';
 import { ForumChannel } from './forum-channel.entity';
 import { ForumComment } from './forum-comment.entity';
 import { ForumPostLike } from './forum-post-like.entity';
@@ -54,7 +57,13 @@ export class ForumService {
         .clone()
         .select('post.id', 'id')
         .addSelect('post.title', 'title')
-        .addSelect('LEFT(post.content, 240)', 'preview')
+        .addSelect(
+          `LEFT(COALESCE(NULLIF(TRIM(post.content), ''), post.linkUrl,
+          CASE WHEN jsonb_array_length(post.media) = 1 THEN '1 attachment'
+               WHEN jsonb_array_length(post.media) > 1 THEN jsonb_array_length(post.media) || ' attachments'
+               ELSE '' END), 240)`,
+          'preview',
+        )
         .addSelect('post.createdAt', 'createdAt')
         .orderBy('post.createdAt', 'DESC')
         .addOrderBy('post.id', 'DESC')
@@ -75,12 +84,17 @@ export class ForumService {
         'post.id',
         'post.title',
         'post.content',
+        'post.contentFormat',
+        'post.tags',
+        'post.linkUrl',
+        'post.media',
         'post.game',
         'post.createdAt',
         'post.updatedAt',
         'author.id',
         'author.username',
         'author.displayName',
+        'author.profilePictureVersion',
       ]);
   }
 
@@ -103,14 +117,56 @@ export class ForumService {
         dislikeCount: string;
       }>();
 
-    const counts = new Map(
-      results.map((row) => [row.postId, row]),
-    );
+    const counts = new Map(results.map((row) => [row.postId, row]));
 
     for (const post of posts) {
       const totals = counts.get(post.id);
       post.likeCount = Number(totals?.likeCount ?? 0);
       post.dislikeCount = Number(totals?.dislikeCount ?? 0);
+    }
+  }
+
+  private async applyComposition(
+    manager: EntityManager,
+    post: ForumPost,
+    dto: ForumPostCompositionDto,
+    userId: string,
+  ) {
+    if (dto.contentFormat !== undefined) post.contentFormat = dto.contentFormat;
+    if (dto.content !== undefined) {
+      post.content =
+        post.contentFormat === 'markdown' ? dto.content : dto.content.trim();
+    }
+    if (dto.tags !== undefined) post.tags = dto.tags;
+    if (dto.linkUrl !== undefined) post.linkUrl = dto.linkUrl;
+    if (dto.media !== undefined) {
+      if (dto.media.length) {
+        const uploads = await manager
+          .getRepository(ForumMedia)
+          .createQueryBuilder('upload')
+          .select(['upload.id', 'upload.kind'])
+          .where({ id: In(dto.media.map((item) => item.id)), ownerId: userId })
+          .orderBy('upload.id', 'ASC')
+          .setLock('pessimistic_write')
+          .getMany();
+        const kinds = new Map(
+          uploads.map((upload) => [upload.id, upload.kind]),
+        );
+        if (dto.media.some((item) => kinds.get(item.id) !== item.kind)) {
+          throw new BadRequestException(
+            'An attachment is unavailable. Remove or replace it before publishing.',
+          );
+        }
+        await manager.update(
+          ForumMedia,
+          { id: In(uploads.map((item) => item.id)), retained: false },
+          { retained: true },
+        );
+      }
+      post.media = dto.media.map(({ id, kind }) => ({ id, kind }));
+    }
+    if (!post.content.trim() && !post.linkUrl && !post.media.length) {
+      throw new BadRequestException('Add body text, a link, or an attachment.');
     }
   }
 
@@ -137,14 +193,20 @@ export class ForumService {
     if (!channel || (game && !channel.aliases.includes(game))) {
       throw new BadRequestException('Invalid game channel');
     }
-    const post = this.posts.create({
-      title: dto.title.trim(),
-      content: dto.content.trim(),
-      game: channel.name,
-      author,
+    const saved = await this.posts.manager.transaction(async (manager) => {
+      const post = manager.create(ForumPost, {
+        title: dto.title.trim(),
+        game: channel.name,
+        author,
+        content: '',
+        contentFormat: 'plain',
+        tags: [],
+        linkUrl: null,
+        media: [],
+      });
+      await this.applyComposition(manager, post, dto, userId);
+      return manager.save(post);
     });
-
-    const saved = await this.posts.save(post);
 
     return this.findOne(saved.id);
   }
@@ -219,54 +281,58 @@ export class ForumService {
     return post;
   }
 
-  async update(id: string, dto: UpdateForumPostDto, userId: string) {
-    const post = await this.posts.findOne({
-      where: { id },
-      relations: { author: true },
-    });
-
-    if (!post) {
-      throw new NotFoundException('Forum post not found');
-    }
-
-    // Only the author can edit their own post
+  private async lockOwnedPost(
+    manager: EntityManager,
+    id: string,
+    userId: string,
+  ) {
+    const post = await manager
+      .getRepository(ForumPost)
+      .createQueryBuilder('post')
+      .innerJoin('post.author', 'author')
+      .addSelect('author.id')
+      .where('post.id = :id', { id })
+      .setLock('pessimistic_write', undefined, ['post'])
+      .getOne();
+    if (!post) throw new NotFoundException('Forum post not found');
     if (post.author.id !== userId) {
-      throw new ForbiddenException("You cannot edit another user's post");
+      throw new ForbiddenException('Only the author can change this post.');
     }
+    return post;
+  }
 
-    if (dto.title !== undefined) {
-      post.title = dto.title.trim();
-    }
-
-    if (dto.content !== undefined) {
-      post.content = dto.content.trim();
-    }
-
-    if (dto.game !== undefined) {
-      post.game = dto.game.trim() || null;
-    }
-
-    await this.posts.save(post);
-
+  async update(id: string, dto: UpdateForumPostDto, userId: string) {
+    await this.posts.manager.transaction(async (manager) => {
+      const post = await this.lockOwnedPost(manager, id, userId);
+      const oldMedia = post.media;
+      if (dto.title !== undefined) post.title = dto.title.trim();
+      if (dto.game !== undefined) post.game = dto.game?.trim() || null;
+      await this.applyComposition(manager, post, dto, userId);
+      await manager.save(post);
+      if (dto.media !== undefined) {
+        const retained = new Set(post.media.map((item) => item.id));
+        const removed = oldMedia
+          .map((item) => item.id)
+          .filter((mediaId) => !retained.has(mediaId));
+        if (removed.length)
+          await removeUnusedForumMedia(manager, userId, removed);
+      }
+    });
     return this.findOne(id);
   }
 
   async remove(id: string, userId: string) {
-    const post = await this.posts.findOne({
-      where: { id },
-      relations: { author: true },
+    await this.posts.manager.transaction(async (manager) => {
+      const post = await this.lockOwnedPost(manager, id, userId);
+      await manager.remove(post);
+      if (post.media.length) {
+        await removeUnusedForumMedia(
+          manager,
+          userId,
+          post.media.map((item) => item.id),
+        );
+      }
     });
-
-    if (!post) {
-      throw new NotFoundException('Forum post not found');
-    }
-
-    // Only the author can delete their own post
-    if (post.author.id !== userId) {
-      throw new ForbiddenException("You cannot delete another user's post");
-    }
-
-    await this.posts.remove(post);
 
     return {
       message: 'Forum post deleted successfully',
@@ -293,27 +359,30 @@ export class ForumService {
       throw new ForbiddenException('A verified account is required');
     }
 
-    await this.notifications.withActivity(this.likes.manager, async (manager, record) => {
-      await manager
-        .createQueryBuilder()
-        .insert()
-        .into(ForumPostLike)
-        .values({
-          post: { id: postId },
-          user: { id: userId },
-          isDislike,
-        })
-        .orUpdate(['is_dislike'], ['post_id', 'user_id'])
-        .execute();
-      if (!isDislike) {
-        await record({
-          recipientId: post.author.id,
-          actorId: userId,
-          postId,
-          kind: 'post_like',
-        });
-      }
-    });
+    await this.notifications.withActivity(
+      this.likes.manager,
+      async (manager, record) => {
+        await manager
+          .createQueryBuilder()
+          .insert()
+          .into(ForumPostLike)
+          .values({
+            post: { id: postId },
+            user: { id: userId },
+            isDislike,
+          })
+          .orUpdate(['is_dislike'], ['post_id', 'user_id'])
+          .execute();
+        if (!isDislike) {
+          await record({
+            recipientId: post.author.id,
+            actorId: userId,
+            postId,
+            kind: 'post_like',
+          });
+        }
+      },
+    );
 
     return this.getLikeCount(postId);
   }
@@ -350,7 +419,10 @@ export class ForumService {
 
     const count = (isDislike: boolean) =>
       this.likes.count({ where: { post: { id: postId }, isDislike } });
-    const [likeCount, dislikeCount] = await Promise.all([count(false), count(true)]);
+    const [likeCount, dislikeCount] = await Promise.all([
+      count(false),
+      count(true),
+    ]);
 
     return {
       postId,

@@ -129,12 +129,13 @@ describe('UsersController', () => {
 
     expect(service.findOne).toHaveBeenCalledWith('uuid-1');
     expect(result).toHaveProperty('email', 'student@purdue.edu');
+    expect(result.universityName).toBe('Purdue University');
   });
 
   it('updates only the authenticated user profile', async () => {
     service.updateProfile!.mockResolvedValue({
       id: 'uuid-1',
-      email: 'student@purdue.edu',
+      email: 'student@unlisted-campus.edu',
       username: 'student',
       displayName: 'Updated Name',
       gamingProfiles: [
@@ -146,10 +147,12 @@ describe('UsersController', () => {
       ],
     });
 
-    await controller.updateMe({ user: { id: 'uuid-1' } } as never, {
-      displayName: 'Updated Name',
-    });
+    const result = await controller.updateMe(
+      { user: { id: 'uuid-1' } } as never,
+      { displayName: 'Updated Name' },
+    );
 
+    expect(result.universityName).toBe('unlisted-campus.edu');
     expect(service.updateProfile).toHaveBeenCalledWith('uuid-1', {
       displayName: 'Updated Name',
     });

@@ -43,7 +43,11 @@ describe('LobbyChatService', () => {
       id: 'message-a',
       content: 'hello',
       createdAt: new Date(),
-      sender: { id: 'user-a', username: 'alice' },
+      sender: {
+        id: 'user-a',
+        username: 'alice',
+        profilePictureVersion: 'avatar-version',
+      },
     });
     const result = await service.send('lobby-a', 'user-a', ' hello ');
     expect(manager.create).toHaveBeenCalledWith(LobbyMessage, {
@@ -52,6 +56,7 @@ describe('LobbyChatService', () => {
       content: 'hello',
     });
     expect(result.sender.id).toBe('user-a');
+    expect(result.sender.profilePictureVersion).toBe('avatar-version');
     expect(manager.findOne).toHaveBeenCalledWith(expect.anything(), {
       where: { lobby: { id: 'lobby-a' }, user: { id: 'user-a' } },
     });

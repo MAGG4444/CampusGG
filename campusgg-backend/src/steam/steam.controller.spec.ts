@@ -26,6 +26,8 @@ describe('SteamController', () => {
     createLinkUrl: jest.Mock;
     handleCallback: jest.Mock;
     unlinkSteam: jest.Mock;
+    getActivity: jest.Mock;
+    getAchievements: jest.Mock;
     getStats: jest.Mock;
     getFriendStats: jest.Mock;
   };
@@ -38,6 +40,8 @@ describe('SteamController', () => {
       createLinkUrl: jest.fn(),
       handleCallback: jest.fn(),
       unlinkSteam: jest.fn(),
+      getActivity: jest.fn(),
+      getAchievements: jest.fn(),
       getStats: jest.fn(),
       getFriendStats: jest.fn(),
     };
@@ -98,6 +102,32 @@ describe('SteamController', () => {
       stats,
     );
     expect(steamService.getStats).toHaveBeenCalledWith(USER_ID, query);
+  });
+
+  it.each([undefined, '00000000-0000-4000-8000-000000000002'])(
+    'requests activity and achievements for the selected profile (%s)',
+    async (friendId) => {
+      await controller.activity(authenticatedRequest(), friendId);
+      await controller.achievements(authenticatedRequest(), 730, friendId);
+
+      expect(steamService.getActivity).toHaveBeenCalledWith(USER_ID, friendId);
+      expect(steamService.getAchievements).toHaveBeenCalledWith(
+        USER_ID,
+        730,
+        friendId,
+      );
+    },
+  );
+
+  it('requires authentication to view activity and achievements', () => {
+    expect(() => controller.activity(anonymousRequest())).toThrow(
+      UnauthorizedException,
+    );
+    expect(() => controller.achievements(anonymousRequest(), 730)).toThrow(
+      UnauthorizedException,
+    );
+    expect(steamService.getActivity).not.toHaveBeenCalled();
+    expect(steamService.getAchievements).not.toHaveBeenCalled();
   });
 
   it('requires authentication for stats', () => {

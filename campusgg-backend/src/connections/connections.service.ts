@@ -10,6 +10,7 @@ import { DirectMessage } from '../direct-messages/direct-message.entity';
 import type { ReportDto } from '../forum/report.dto';
 import { EntityManager, In, Repository } from 'typeorm';
 import { User } from '../users/user.entity';
+import { knownUniversityFromEmail } from '../users/university';
 import { Connection, type Relationship } from './connection.entity';
 import { recentPlayersSql, type RecentPlayer } from './recent-players';
 
@@ -70,7 +71,9 @@ export class ConnectionsService {
       name: user.displayName || user.username,
       displayName: user.displayName || user.username,
       bio: user.bio ?? '',
-      ...(user.profilePictureVersion !== undefined ? { profilePictureVersion: user.profilePictureVersion } : {}),
+      ...(user.profilePictureVersion !== undefined
+        ? { profilePictureVersion: user.profilePictureVersion }
+        : {}),
       ...(relationship === 'friend' && {
         gamingProfiles: (user.gamingProfiles ?? []).map(
           ({ game, preferredRoles, experienceLevel }) => ({
@@ -137,10 +140,35 @@ export class ConnectionsService {
   async status(viewer: string, targetId: string) {
     const viewerId = await this.requireViewer(viewer);
     const target = await this.requireTarget(viewerId, targetId);
+    return {
+      userId: target.id,
+      relationship: await this.relationship(viewerId, target.id),
+    };
+  }
+
+  async preview(viewer: string, targetId: string) {
+    const viewerId = await this.requireViewer(viewer);
+    const target = await this.requireTarget(viewerId, targetId);
+    const relationship = await this.relationship(viewerId, target.id);
+    const { id, name, username, bio, profilePictureVersion, profileGames } =
+      this.publicPerson(target, relationship);
+    return {
+      id,
+      name,
+      username,
+      universityName: knownUniversityFromEmail(target.email),
+      bio,
+      profilePictureVersion,
+      profileGames,
+      relationship,
+    };
+  }
+
+  private async relationship(viewerId: string, targetId: string) {
     const row = await this.connections.findOneBy({
-      pairKey: connectionPairKey(viewerId, target.id),
+      pairKey: connectionPairKey(viewerId, targetId),
     });
-    return { userId: target.id, relationship: relationshipFor(viewerId, row) };
+    return relationshipFor(viewerId, row);
   }
 
   /** Gate friend-only data behind an accepted connection in either direction. */
@@ -299,7 +327,12 @@ export class ConnectionsService {
           `SELECT count(*)::int AS total, coalesce(bool_or(viewer_id=$2),false) AS endorsed FROM ${table} WHERE target_id=$1`,
           parameters,
         );
-        return { ...this.publicPerson(target, 'friend'), steamLinked: Boolean(target.steamId), ...feedback };
+        return {
+          ...this.publicPerson(target, 'friend'),
+          universityName: knownUniversityFromEmail(target.email),
+          steamLinked: Boolean(target.steamId),
+          ...feedback,
+        };
       },
     );
   }

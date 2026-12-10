@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -13,6 +18,10 @@ import {
 } from './steam-openid.service';
 import { SteamLinkError } from './steam-link.error';
 import type {
+  SteamActivity,
+  SteamGameAchievements,
+} from './dto/steam-activity.dto';
+import type {
   CachedSteamStats,
   FriendSteamStatsQueryDto,
   SteamStatsQueryDto,
@@ -21,6 +30,10 @@ import type {
 
 const STATS_TTL_SECONDS = 45 * 60;
 const PRIVATE_STATS_TTL_SECONDS = 5 * 60;
+const ACTIVITY_TTL_SECONDS = 45;
+const ACHIEVEMENTS_TTL_SECONDS = 5 * 60;
+const UNAVAILABLE_ACHIEVEMENTS_TTL_SECONDS = 30;
+export type UnlinkedSteam = { status: 'NOT_LINKED' };
 
 @Injectable()
 export class SteamService {
@@ -98,6 +111,82 @@ export class SteamService {
     return { status: 'NOT_LINKED' };
   }
 
+  async getActivity(
+    viewerId: string,
+    friendId?: string,
+  ): Promise<SteamActivity | UnlinkedSteam> {
+    const steamId = await this.linkedSteamId(viewerId, friendId);
+    if (!steamId) return { status: 'NOT_LINKED' };
+
+    const key = `steam:activity:${steamId}`;
+    const cached = await this.readCached<SteamActivity>(
+      key,
+      (data) =>
+        (data.presenceStatus === 'VISIBLE' ||
+          data.presenceStatus === 'UNAVAILABLE') &&
+        (data.recentGames === null || Array.isArray(data.recentGames)),
+    );
+    if (cached) return cached;
+
+    const activity = await this.steamApiService.getActivity(steamId);
+    await this.redisService.trySet(
+      key,
+      JSON.stringify(activity),
+      ACTIVITY_TTL_SECONDS,
+    );
+    return activity;
+  }
+
+  async getAchievements(
+    viewerId: string,
+    appId: number,
+    friendId?: string,
+  ): Promise<SteamGameAchievements | UnlinkedSteam> {
+    if (!Number.isInteger(appId) || appId < 1 || appId > 0xffffffff) {
+      throw new BadRequestException('Invalid Steam app ID');
+    }
+
+    const steamId = await this.linkedSteamId(viewerId, friendId);
+    if (!steamId) return { status: 'NOT_LINKED' };
+
+    const key = `steam:achievements:${steamId}:${appId}`;
+    const cached = await this.readCached<SteamGameAchievements>(
+      key,
+      (data) =>
+        ['OK', 'UNAVAILABLE', 'UNSUPPORTED'].includes(data.status) &&
+        Array.isArray(data.recent),
+    );
+    if (cached) return cached;
+
+    const achievements = await this.steamApiService.getGameAchievements(
+      steamId,
+      appId,
+    );
+    await this.redisService.trySet(
+      key,
+      JSON.stringify(achievements),
+      achievements.status === 'UNAVAILABLE'
+        ? UNAVAILABLE_ACHIEVEMENTS_TTL_SECONDS
+        : ACHIEVEMENTS_TTL_SECONDS,
+    );
+    return achievements;
+  }
+
+  private async linkedSteamId(
+    viewerId: string,
+    friendId?: string,
+  ): Promise<string | null> {
+    if (friendId !== undefined) {
+      await this.connectionsService.assertFriends(viewerId, friendId);
+    }
+    const user = await this.usersRepository.findOne({
+      where: { id: friendId ?? viewerId },
+      select: { steamId: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    return user.steamId ?? null;
+  }
+
   async getStats(
     userId: string,
     query: SteamStatsQueryDto,
@@ -120,7 +209,7 @@ export class SteamService {
     const top = this.clampTop(query.top);
 
     if (!query.refresh) {
-      const cached = await this.readCache(cacheKey);
+      const cached = await this.readStatsCache(cacheKey);
 
       if (cached) {
         return this.toResponse(user, steamId, cached, true, top);
@@ -206,7 +295,7 @@ export class SteamService {
 
     const cacheKey = this.statsKey(target.id);
     const top = this.clampTop(query.top);
-    const cached = await this.readCache(cacheKey);
+    const cached = await this.readStatsCache(cacheKey);
 
     if (cached) {
       return this.toFriendResponse(steamId, cached, true, top);
@@ -293,22 +382,27 @@ export class SteamService {
     await this.redisService.tryDelete(this.statsKey(userId));
   }
 
-  private async readCache(key: string): Promise<CachedSteamStats | null> {
+  private readStatsCache(key: string): Promise<CachedSteamStats | null> {
+    return this.readCached<CachedSteamStats>(
+      key,
+      (data) =>
+        (data.status === 'OK' || data.status === 'PRIVATE_OR_EMPTY') &&
+        Array.isArray(data.topGames) &&
+        typeof data.fetchedAt === 'string',
+    );
+  }
+
+  private async readCached<T>(
+    key: string,
+    isValid: (data: T) => boolean,
+  ): Promise<T | null> {
     const raw = await this.redisService.tryGet(key);
 
     if (!raw) return null;
 
     try {
-      const parsed = JSON.parse(raw) as CachedSteamStats;
-
-      if (
-        parsed &&
-        (parsed.status === 'OK' || parsed.status === 'PRIVATE_OR_EMPTY') &&
-        Array.isArray(parsed.topGames) &&
-        typeof parsed.fetchedAt === 'string'
-      ) {
-        return parsed;
-      }
+      const parsed = JSON.parse(raw) as T;
+      if (parsed && isValid(parsed)) return parsed;
     } catch {
       // Fall through and invalidate the corrupt cache entry.
     }

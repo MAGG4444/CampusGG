@@ -109,7 +109,8 @@
   color: var(--gold-bright);
   background: var(--surface);
 }
-.notification-inbox-copy { display: grid; gap: 3px; font-size: .88rem; overflow-wrap: anywhere; }
+.notification-inbox-copy { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 3px; font-size: .88rem; }
+.notification-inbox-copy > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .notification-inbox-post { color: var(--text-soft); }
 .notification-inbox-preview, .notification-inbox-copy time { color: var(--muted); font-size: .76rem; }
 .notification-inbox-unread { width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: var(--gold-bright); }

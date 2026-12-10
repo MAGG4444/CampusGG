@@ -1,4 +1,4 @@
-const API_URL =
+export const API_URL =
   import.meta.env?.VITE_API_URL || 'http://localhost:3000'
 
 const unauthorizedListeners = new Set()
@@ -13,7 +13,7 @@ export async function apiFetch(path, { token, fetchImpl = fetch, ...options } = 
   const init = {
     ...options,
     headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },

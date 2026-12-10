@@ -141,13 +141,19 @@ export function profilePayload(values) {
   }
 }
 
-// Only validated editable fields may update a session; identity and tokens stay local.
+export function profileResponseFields(data) {
+  const fields = profilePayload(data)
+  if (data.profilePictureVersion !== undefined) fields.profilePictureVersion = data.profilePictureVersion
+  if (data.universityName !== undefined) fields.universityName = data.universityName
+  return fields
+}
+
 export function sessionWithProfile(session, response) {
   if (!session || !response || response.id !== session.user.id) {
     throw new Error('Profile response does not match the signed-in account.')
   }
   return {
     ...session,
-    user: { ...session.user, ...profilePayload(response), ...(response.profilePictureVersion !== undefined ? { profilePictureVersion: response.profilePictureVersion } : {}) },
+    user: { ...session.user, ...profileResponseFields(response) },
   }
 }

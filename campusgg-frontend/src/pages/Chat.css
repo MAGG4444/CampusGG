@@ -202,7 +202,7 @@
 .find-player-grid .find-friends-row { min-width: 0; min-height: 100px; align-items: stretch; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255,255,255,.025); transition: background var(--transition-fast), border-color var(--transition-fast); }
 .find-player-grid .find-friends-row:hover { border-color: var(--border-strong); background: var(--surface-soft); }
 .find-player-grid .find-friends-person { flex: 1 1 auto; min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 0; }
-.find-player-grid .find-friends-person > .find-card-header { min-width: 0; display: flex; align-items: center; gap: 9px; }
+.find-card-header { min-width: 0; display: flex; align-items: center; gap: 6px; }
 .find-player-grid .chat-avatar-medium { width: 36px; height: 36px; border-radius: 10px; }
 .find-card-identity { min-width: 0; flex: 1; display: grid; gap: 2px; }
 .find-card-identity strong, .find-card-identity small, .find-card-meta { min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -378,8 +378,7 @@
 @keyframes typing-dot { 0%, 50%, 100% { transform: translateY(0); } 25% { transform: translateY(-6px); } }
 
 .friend-service { padding: 0 0 4px; border-bottom: 1px solid var(--border); }
-.friend-service summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--text); font-weight: 700; }
-.friend-service summary::marker { color: var(--gold-bright); }
-.friend-service summary small { margin-left: 6px; font-size: .78rem; color: var(--muted); font-weight: 500; }
-.friend-service summary:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
-.friend-service .friend-steam-games { max-height: 14rem; overflow-y: auto; padding-inline-end: 6px; }
+.friend-service > summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--text); font-weight: 700; }
+.friend-service > summary::marker { color: var(--gold-bright); }
+.friend-service > summary small { margin-left: 6px; font-size: .78rem; color: var(--muted); font-weight: 500; }
+.friend-service > summary:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }

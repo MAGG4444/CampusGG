@@ -11,6 +11,39 @@ import { LobbyMember, LobbyMemberRole } from './lobby-member.entity';
 import { MAX_RECOMMENDATION_CANDIDATES } from '../recommendations/recommendation.config';
 
 describe('LobbiesService', () => {
+  it('returns the display name and avatar version used by the lobby member list', async () => {
+    const repository = {
+      findOne: jest.fn().mockResolvedValue({ id: 'lobby' }),
+      manager: {
+        getRepository: () => ({
+          find: jest.fn().mockResolvedValue([
+            {
+              user: {
+                id: 'player',
+                username: 'player_handle',
+                displayName: 'Campus Player',
+                profilePictureVersion: 'avatar-version',
+                email: 'private',
+              },
+              role: LobbyMemberRole.HOST,
+            },
+          ]),
+        }),
+      },
+    } as unknown as Repository<Lobby>;
+    const service = new LobbiesService(repository, {} as UsersService);
+
+    await expect(service.findMembers('lobby')).resolves.toEqual([
+      {
+        id: 'player',
+        username: 'player_handle',
+        displayName: 'Campus Player',
+        profilePictureVersion: 'avatar-version',
+        role: LobbyMemberRole.HOST,
+      },
+    ]);
+  });
+
   it('returns the authenticated user’s lobby roles without exposing user or lobby data', async () => {
     const find = jest.fn().mockResolvedValue([
       {

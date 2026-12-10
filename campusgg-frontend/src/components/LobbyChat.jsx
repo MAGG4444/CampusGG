@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import DelayedPlaceholder from './DelayedPlaceholder.js'
+import ChatAvatar from './chat/ChatAvatar.jsx'
+import MessageText from './chat/MessageText.jsx'
+import TypingIndicator from './chat/TypingIndicator.jsx'
 import { ArrowUp, MessagesSquare } from 'lucide-react'
 import { loadLobbyMessages, loadLobbyReadState, markLobbyMessageRead, sendLobbyMessage } from '../api/lobbyChat.js'
+import { useLobbyTyping } from '../hooks/useLobbyTyping.js'
 import { observeUnreadDivider, isGroupedMessage, isNearBottom, newMessageIds, shouldSendOnKey, uniqueMessages } from '../utils/lobbyChatView.js'
 
 export default function LobbyChat({ lobbyId, token, isMember, userId }) {
@@ -15,6 +19,11 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
   const [boundaryId, setBoundaryId] = useState(null)
   const [jumped, setJumped] = useState(false)
   const [reviewing, setReviewing] = useState(false)
+  const [enteringIds, setEnteringIds] = useState(() => new Set())
+  const { names: typingNames, publish: typingSignal } = useLobbyTyping(lobbyId, isMember ? token : null, userId)
+  const typingLabel = typingNames.length > 2 ? `${typingNames.length} players are typing`
+    : typingNames.length === 2 ? `${typingNames.join(' and ')} are typing`
+      : typingNames.length === 1 ? `${typingNames[0]} is typing` : ''
   const historyRef = useRef(null)
   const dividerRef = useRef(null)
   const positioned = useRef(false)
@@ -35,6 +44,9 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
 
   function receiveMessages(result, hadUnread) {
     const ids = newMessageIds(knownIdsRef.current, result)
+    if (initializedRef.current && ids.length > 0) {
+      setEnteringIds(current => new Set([...current, ...ids]))
+    }
     if (!initializedRef.current || (ids.length > 0 && nearBottomRef.current && !hadUnread)) {
       if (!reviewingRef.current && nearBottomRef.current) scrollAfterRenderRef.current = true
     }
@@ -185,6 +197,9 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
       try {
         const message = await sendLobbyMessage(lobbyId, token, content)
         sentVersionRef.current += 1
+        if (!knownIdsRef.current.has(message.id)) {
+          setEnteringIds(current => new Set([...current, message.id]))
+        }
         knownIdsRef.current.add(message.id)
         if (!reviewingRef.current && nearBottomRef.current) scrollAfterRenderRef.current = true
         setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message])
@@ -209,7 +224,10 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
   function handleSend(event) {
     event.preventDefault()
     if (composingRef.current) return
-    if (enqueueMessage(draft.trim())) setDraft('')
+    if (enqueueMessage(draft.trim())) {
+      setDraft('')
+      typingSignal.current?.(false)
+    }
     textareaRef.current?.focus({ preventScroll: true })
   }
 
@@ -224,18 +242,32 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
         onKeyDown={(event) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) scrollIntentRef.current = Date.now() }}
         tabIndex={0} role="log" aria-label="Lobby messages" aria-live="polite">
         {loading ? <DelayedPlaceholder><p role="status">Loading messages...</p></DelayedPlaceholder> : messages.length === 0 ? <p>No messages yet.</p> : messages.map((message, index) => {
-          const grouped = isGroupedMessage(messages[index - 1], message)
-          const name = message.sender.displayName || message.sender.username
+          const grouped = message.id !== boundaryId && isGroupedMessage(messages[index - 1], message)
+          const next = messages[index + 1]
+          const endsGroup = !next || next.id === boundaryId || !isGroupedMessage(message, next)
+          const own = message.sender.id === userId
+          const name = message.sender.displayName?.trim() || message.sender.username
           const fullTime = new Date(message.createdAt).toLocaleString()
           const shortTime = new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-          return <div key={message.id} className={`lobby-chat-message-row ${message.sender.id === userId ? 'lobby-chat-message-row-own' : ''}`} data-message-id={message.id} data-unread-first={message.id === boundaryId ? 'true' : undefined}>
+          return <div key={message.id} className={`lobby-chat-message-row ${own ? 'lobby-chat-message-row-own' : ''} ${grouped ? 'lobby-chat-message-row-grouped' : ''}`} data-message-id={message.id} data-unread-first={message.id === boundaryId ? 'true' : undefined}>
             {message.id === boundaryId && <div className="lobby-chat-unread-separator" ref={dividerRef}>New messages below</div>}
-            <article className={`lobby-chat-message ${message.sender.id === userId ? 'lobby-chat-message-own' : ''} ${grouped && message.id !== boundaryId ? 'lobby-chat-message-grouped' : ''}`}>
-            {grouped ? <span className="sr-only">{name}, {fullTime}</span> : <><strong>{name}</strong><time dateTime={message.createdAt} title={fullTime}>{shortTime}</time></>}
-            <p>{message.content}</p>
-          </article></div>
+            <article className={`chat-message lobby-chat-message ${own ? 'chat-message-sent' : 'chat-message-received'}`}
+              data-new={enteringIds.has(message.id)} data-group-end={endsGroup}>
+              {grouped ? <span className="sr-only">{name}, {fullTime}</span> : (
+                <strong className="lobby-chat-message-heading">{name}</strong>
+              )}
+              {endsGroup && (
+                <div className="lobby-chat-message-avatar">
+                  <ChatAvatar name={name} userId={message.sender.id} profilePictureVersion={message.sender.profilePictureVersion} size="small" />
+                </div>
+              )}
+              <p className="chat-message-bubble"><MessageText text={message.content} /></p>
+              {endsGroup && <time dateTime={message.createdAt} title={fullTime}>{shortTime}</time>}
+            </article>
+          </div>
         })}
       </div>
+      <div className="lobby-chat-typing" aria-live="polite"><TypingIndicator label={typingLabel} showLabel /></div>
       {unreadIds.length > 0 && !jumped && <button type="button" className="lobby-chat-unread" onClick={jumpToUnread} aria-label={`Jump to first unread message, ${unreadIds.length} unread`}>
         <ArrowUp size={17} aria-hidden="true" /><span>{unreadIds.length} unread</span>
       </button>}
@@ -247,11 +279,14 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
       </p>)}
       <form className="lobby-chat-composer" onSubmit={handleSend}><label className="sr-only" htmlFor="lobby-chat-message">Lobby message</label>
         <textarea ref={textareaRef} id="lobby-chat-message" placeholder="Write a message" rows={1} maxLength={2000} value={draft}
-          onChange={(event) => setDraft(event.target.value)} onCompositionStart={() => { composingRef.current = true }}
+          onChange={(event) => { const value = event.target.value; setDraft(value); typingSignal.current?.(Boolean(value.trim())) }}
+          onBlur={() => typingSignal.current?.(false)} onCompositionStart={() => { composingRef.current = true }}
           onCompositionEnd={() => { composingRef.current = false }} onKeyDown={(event) => {
             if (shouldSendOnKey(event.nativeEvent) && !composingRef.current) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
           }} />
-        <button type="submit" disabled={!draft.trim()}>{sending && !draft.trim() ? 'Sending...' : 'Send'}</button></form>
+        <button type="submit" aria-label={sending && !draft.trim() ? 'Sending message' : 'Send message'} disabled={!draft.trim()}>
+          <ArrowUp size={19} aria-hidden="true" />
+        </button></form>
     </>}
   </section>
 }

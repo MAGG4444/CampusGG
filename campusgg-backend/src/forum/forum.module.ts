@@ -23,6 +23,9 @@ import { ForumPostLike } from './forum-post-like.entity';
 
 import { ForumController } from './forum.controller';
 import { ForumService } from './forum.service';
+import { ForumMedia } from './forum-media.entity';
+import { ForumMediaController } from './forum-media.controller';
+import { ForumMediaService } from './forum-media.service';
 
 import { ForumCommentsController } from './forum-comments.controller';
 import { ForumCommentsService } from './forum-comments.service';
@@ -41,6 +44,7 @@ import { ForumNotificationsService } from './forum-notifications.service';
       ForumChannel,
       ForumChannelFollow,
       ForumPost,
+      ForumMedia,
       ForumComment,
       ForumCommentLike,
       ForumReport,
@@ -55,6 +59,7 @@ import { ForumNotificationsService } from './forum-notifications.service';
   controllers: [
     ForumNotificationsController,
     ForumController,
+    ForumMediaController,
     ForumChannelsController,
     ForumFollowsController,
     ForumRankingController,
@@ -65,6 +70,7 @@ import { ForumNotificationsService } from './forum-notifications.service';
   ],
   providers: [
     ForumService,
+    ForumMediaService,
     ForumCommentsService,
     ForumChannelsService,
     ForumFollowsService,

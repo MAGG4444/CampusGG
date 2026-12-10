@@ -7,18 +7,19 @@ import { AuthProvider } from './context/AuthContext.jsx'
 import { JoinedLobbiesProvider } from './context/JoinedLobbiesContext.jsx'
 import Chat from './pages/Chat.jsx'
 import CreateLobby from './pages/CreateLobby.jsx'
-import CreatePost from './pages/CreatePost.jsx'
 import Drafts from './pages/Drafts.jsx'
 import Forum from './pages/Forum.jsx'
 import Home from './pages/Home.jsx'
 import Lobby from './pages/Lobby.jsx'
 import LobbyDetail from './pages/LobbyDetail.jsx'
-import PostDetail from './pages/PostDetail.jsx'
-import Profile from './pages/Profile.jsx'
 import MyContent from './pages/MyContent.jsx'
 import SignIn from './pages/SignIn.jsx'
 import SignUp from './pages/SignUp.jsx'
 import VerifyEmail from './pages/VerifyEmail.jsx'
+
+const loadCreatePost = async () => ({ Component: (await import('./pages/CreatePost.jsx')).default })
+const loadPostDetail = async () => ({ Component: (await import('./pages/PostDetail.jsx')).default })
+const loadProfile = async () => ({ Component: (await import('./pages/Profile.jsx')).default })
 
 const router = createBrowserRouter(createRoutesFromElements(
   <Route element={<Layout />}>
@@ -28,16 +29,16 @@ const router = createBrowserRouter(createRoutesFromElements(
     <Route path="/matchmaking" element={<Navigate to="/lobby" replace />} />
     <Route element={<CreationGuard />}>
       <Route path="/create-lobby" element={<CreateLobby />} />
-      <Route path="/create-post" element={<CreatePost />} />
-      <Route path="/forum/channel/:slug/create-post" element={<CreatePost />} />
+      <Route path="/create-post" lazy={loadCreatePost} />
+      <Route path="/forum/channel/:slug/create-post" lazy={loadCreatePost} />
     </Route>
     <Route path="/forum" element={<Forum />} />
     <Route path="/forum/popular" element={<Navigate to="/forum" replace />} />
     <Route path="/forum/explore" element={<Navigate to="/forum" replace />} />
     <Route path="/forum/channel/:slug" element={<Forum />} />
-    <Route id="post-detail" path="/forum/:postId" element={<PostDetail />} />
+    <Route id="post-detail" path="/forum/:postId" lazy={loadPostDetail} />
     <Route path="/chat" element={<Chat />} />
-    <Route path="/profile" element={<Profile />} />
+    <Route path="/profile" lazy={loadProfile} />
     <Route path="/my-content" element={<MyContent />} />
     <Route path="/drafts" element={<Drafts />} />
     <Route path="/signin" element={<SignIn />} />

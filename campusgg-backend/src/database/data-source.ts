@@ -27,6 +27,8 @@ import { AddCommentDislikes1792368021000 } from './migrations/add-comment-dislik
 import { AddPostDislikes1792368020000 } from './migrations/add-post-dislikes';
 import { RenameDotaChannel1792368019000 } from './migrations/rename-dota-channel';
 import { AddForumNotifications1792368022000 } from './migrations/add-forum-notifications';
+import { AddForumMedia1792368023000 } from './migrations/add-forum-media';
+import { AddForumPostComposition1792368024000 } from './migrations/add-forum-post-composition';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
 
@@ -61,6 +63,8 @@ export default new DataSource({
     AddPostDislikes1792368020000,
     AddCommentDislikes1792368021000,
     AddForumNotifications1792368022000,
+    AddForumMedia1792368023000,
+    AddForumPostComposition1792368024000,
   ],
   migrationsTransactionMode: 'all',
 });

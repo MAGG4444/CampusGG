@@ -1,0 +1,141 @@
+.campus-chase {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: var(--radius-md);
+  isolation: isolate;
+  font-family: var(--font-body);
+  color: var(--text);
+  --chase-panel: color-mix(in srgb, var(--bg-raised) 95%, transparent);
+  --chase-inset: clamp(6px, 1.6%, 10px);
+}
+
+.campus-chase:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.campus-chase-map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.campus-chase[data-stage="playing"] .campus-chase-map { cursor: crosshair; }
+
+.campus-chase-score,
+.campus-chase-control,
+.campus-chase-footer a,
+.campus-chase-hint:not(:empty) {
+  background: var(--chase-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 14%);
+}
+
+.campus-chase-score,
+.campus-chase-control {
+  position: absolute;
+  top: var(--chase-inset);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 9px;
+  font-size: .82rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.campus-chase-score {
+  left: var(--chase-inset);
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.campus-chase-score span { color: var(--text); }
+.campus-chase-score span, .campus-chase-control span { line-height: 1.35; }
+.campus-chase-control { cursor: pointer; color: var(--text); }
+.campus-chase-control svg { flex: none; }
+.campus-chase-exit { right: var(--chase-inset); width: 62px; }
+.campus-chase-pause { right: calc(var(--chase-inset) + 68px); }
+.campus-chase-control:hover { color: var(--gold-bright); background: var(--surface-strong); }
+
+.campus-chase-result {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px;
+  background: rgb(6 13 24 / 76%);
+  color: #f6f8fc;
+  text-align: center;
+}
+.campus-chase-result strong {
+  font-family: var(--font-display);
+  font-size: clamp(1.05rem, 5.2cqw, 1.65rem);
+  line-height: 1.1;
+}
+.campus-chase-result > span { color: #d7dfe7; font-size: .875rem; }
+.campus-chase-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  margin-top: 5px;
+  padding: 6px 15px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--gradient-gold);
+  color: var(--ink);
+  font-size: .88rem;
+  font-weight: 800;
+}
+
+.campus-chase-footer {
+  position: absolute;
+  z-index: 2;
+  inset: auto var(--chase-inset) var(--chase-inset);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  line-height: 1.15;
+  pointer-events: none;
+}
+.campus-chase-footer a,
+.campus-chase-hint:not(:empty) { padding: 4px 6px; border-radius: 6px; }
+.campus-chase-hint { color: var(--text-soft); font-size: .75rem; }
+.campus-chase-footer a { color: var(--text-soft); font-size: .69rem; pointer-events: auto; }
+
+@container (max-width: 410px) {
+  .campus-chase-full-hint, .campus-chase-credit-detail { display: none; }
+  .campus-chase-control { width: 36px; height: 36px; padding: 2px; }
+  .campus-chase-control span { display: none; }
+  .campus-chase-pause { left: 50%; right: auto; transform: translateX(-50%); }
+  .campus-chase-hint, .campus-chase-footer a { font-size: .69rem; }
+  .campus-chase-hint::first-letter { text-transform: uppercase; }
+}
+
+@media (pointer: coarse) {
+  .campus-chase-control::after { content: ""; position: absolute; inset: -5px -4px; }
+  .campus-chase-retry { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .campus-chase[data-stage="playing"] .campus-chase-score,
+  .campus-chase[data-stage="playing"] .campus-chase-footer,
+  .campus-chase-result { animation: chase-hud-in 150ms ease-out both; }
+  @keyframes chase-hud-in { from { opacity: 0; } to { opacity: 1; } }
+}

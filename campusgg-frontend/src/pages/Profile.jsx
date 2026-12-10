@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, Gamepad2, PencilLine, Plus } from 'lucide-react'
 import ThemeLamp from '../components/ThemeLamp.jsx'
 import ChannelLogo from '../components/ChannelLogo.jsx'
+import ProfileUniversity from '../components/ProfileUniversity.jsx'
 import { useForumChannels } from '../context/forumChannelsContext.js'
 import { channelForGame } from '../utils/channelPresentation.js'
 import { useAuth } from '../context/useAuth.js'
@@ -51,7 +52,10 @@ function ProfileContent({ user }) {
           </div>
           <div className="profile-identity">
             <h1 id="profile-title">{profileName}</h1>
-            <p className="profile-username">@{user.username}</p>
+            <div className="profile-identity-meta">
+              <p className="profile-username">@{user.username}</p>
+              <ProfileUniversity name={user.universityName} />
+            </div>
             {user.bio && <p className="profile-bio">{user.bio}</p>}
             {!editor.editing && <div className="profile-identity-actions">
               <button className="profile-edit-button" type="button" onClick={editor.begin}>

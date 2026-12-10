@@ -314,7 +314,7 @@ function CreateLobby() {
             type="submit"
             disabled={isPublishing || blocked}
           >
-            {isPublishing ? 'Creating...' : 'Create Lobby'}
+            {isPublishing ? 'Creating...' : '+ Create'}
           </button>
         </div>
 

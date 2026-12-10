@@ -35,8 +35,10 @@ test('profile API persists authenticated game-specific preferences', async (t) =
     async () => {
       const after = await fixture.rows();
       for (let index = 0; index < after.length; index += 1) {
-        const { bio, gaming_profiles, ...original } = after[index];
-        assert.deepEqual(original, fixture.before[index]);
+        const { bio, gaming_profiles } = after[index];
+        for (const [column, value] of Object.entries(fixture.before[index])) {
+          assert.deepEqual(after[index][column], value, column);
+        }
         assert.equal(bio, '');
         assert.deepEqual(
           gaming_profiles,
@@ -70,6 +72,7 @@ test('profile API persists authenticated game-specific preferences', async (t) =
         'userId',
         'username',
         'email',
+        'universityName',
         'password',
         'eduVerified',
         'verificationToken',
@@ -109,6 +112,8 @@ test('profile API persists authenticated game-specific preferences', async (t) =
         id: alice.id,
         username: alice.username,
         email: alice.email,
+        universityName: 'profile-test.edu',
+        profilePictureVersion: null,
         ...profile,
       });
       const other = (await fixture.rows()).find((row) => row.id === bob.id);
@@ -198,12 +203,15 @@ test('profile API persists authenticated game-specific preferences', async (t) =
         id: alice.id,
         username: alice.username,
         email: alice.email,
+        universityName: 'profile-test.edu',
+        profilePictureVersion: null,
         ...profile,
       });
       const publicProfile = (await request(`/users/${alice.id}`)).data;
       assert.deepEqual(publicProfile, {
         id: alice.id,
         username: alice.username,
+        profilePictureVersion: null,
         ...profile,
       });
     },

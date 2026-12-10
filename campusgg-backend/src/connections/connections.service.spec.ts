@@ -312,6 +312,39 @@ describe('ConnectionsService', () => {
     expect((await service.list(C, 'incoming')).items).toEqual([]);
   });
 
+  it('previews verified players with only public fields and the viewer’s relationship', async () => {
+    people[1].bio = 'Plays support';
+    people[1].steamId = 'private-steam-id';
+    people[1].email = 'private-address@students.mit.edu';
+    await service.request(A, B);
+    await expect(service.preview(A, B)).resolves.toEqual({
+      id: B,
+      name: 'beta',
+      username: 'beta',
+      universityName: 'Massachusetts Institute of Technology',
+      bio: 'Plays support',
+      profileGames: [],
+      relationship: 'outgoing',
+    });
+    await expect(service.preview(B, A)).resolves.toMatchObject({
+      relationship: 'incoming',
+    });
+    await expect(service.preview(C, B)).resolves.toMatchObject({
+      relationship: 'none',
+    });
+    await expect(service.preview(A, A)).rejects.toThrow(BadRequestException);
+    await expect(service.preview(A, D)).rejects.toThrow(NotFoundException);
+    await expect(service.preview(D, A)).rejects.toThrow(ForbiddenException);
+  });
+
+  it('omits the email and domain from previews for unlisted schools', async () => {
+    people[1].email = 'private-student@unlisted-campus.edu';
+    const preview = await service.preview(A, B);
+    expect(preview.universityName).toBeNull();
+    expect(preview).not.toHaveProperty('email');
+    expect(JSON.stringify(preview)).not.toContain('unlisted-campus.edu');
+  });
+
   it('returns public search fields and the current relationship only', async () => {
     await service.request(A, B);
     const result = await service.search(A, ' be ');

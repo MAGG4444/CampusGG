@@ -43,7 +43,7 @@ export default function ChannelFeed({ slug, token, restore }) {
       <h1 className="sr-only">{state.channel?.name} channel</h1>
       <SearchBar value={search} onChange={(value) => { setSearch(value); setRevision((v) => v + 1) }} label="Search posts" placeholder="Search posts" maxLength={200} />
       <ForumSort value={sort} onChange={(value) => { setSort(value); setRevision((v) => v + 1) }} />
-      <button className="create-lobby-button" type="button" onClick={() => navigate(`/forum/channel/${state.channel.slug}/create-post`)}>+ Create Post</button>
+      <button className="create-lobby-button" type="button" onClick={() => navigate(`/forum/channel/${state.channel.slug}/create-post`)}>+ Create</button>
     </header>
     <div className="forum-feed-tabs" role="group" aria-label="Channel feeds"><button type="button" aria-pressed={tab === 'for-you'} onClick={() => setTab('for-you')}>For You</button><button type="button" aria-pressed={tab === 'following'} onClick={() => setTab('following')}>Following</button></div>
   </>

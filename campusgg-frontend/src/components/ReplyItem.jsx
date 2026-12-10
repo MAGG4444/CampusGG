@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, MessageCircle, MoreHorizontal, ThumbsDown, Thum
 import { useId, useLayoutEffect } from 'react'
 import { useBatchReveal } from '../hooks/useBatchReveal.js'
 import { createPortal } from 'react-dom'
+import ProfilePreview from './ProfilePreview.jsx'
 
 const INITIAL_VISIBLE_REPLIES = 3
 const MORE_REPLIES = 5
@@ -65,7 +66,10 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
   }
   const context = event => { if (!reply.deletedAt && !editing && subreply && !window.getSelection()?.toString()) { event.preventDefault(); setMenu(true) } }
   return <article id={`reply-${reply.id}`} tabIndex={-1} style={subreply ? { '--exit-delay': exitDelay + 'ms' } : undefined} data-reveal-id={subreply ? reply.id : undefined} className={subreply ? 'subreply' : 'main-reply'} onContextMenu={context}>
-    <div className="reply-meta"><span>{reply.author}{subreply && targetName && <> replied to {targetName}</>}</span>
+    <div className="reply-meta"><span className="post-author-line">
+      {!reply.deletedAt && reply.authorId && <ProfilePreview person={{ id: reply.authorId, name: reply.author, profilePictureVersion: reply.authorPictureVersion }} />}
+      <span>{reply.author}{subreply && targetName && <> replied to {targetName}</>}</span>
+    </span>
       {!reply.deletedAt && !subreply && <button className="reply-like" type="button" aria-label={liked ? 'Unlike reply' : 'Like reply'} aria-pressed={liked} disabled={busy || !likeReady} onClick={() => perform(() => onLike(reply))}><ThumbsUp size={16} aria-hidden="true" /> {Number(reply.likeCount) || 0}</button>}
     </div>
     {reply.deletedAt ? <p className="reply-deleted-content">This reply has been deleted.</p> : editing ? <form className="reply-edit" onSubmit={event => { event.preventDefault(); if (text.trim()) void perform(async () => { await onEdit(reply, text.trim()); onFinishEdit(reply.id) }) }}>
@@ -85,7 +89,7 @@ function ReplyEntry({ reply, targetName, subreply, exitDelay, onReply, onEdit, o
       {expansionControl}
     </div>}
     {reply.deletedAt && expansionControl && <div className="reply-actions">{expansionControl}</div>}
-    {!reply.deletedAt && !editing && activeComposer && renderComposer()}
+    {!reply.deletedAt && !editing && activeComposer && renderComposer(reply)}
   </article>
 }
 

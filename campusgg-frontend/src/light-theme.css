@@ -33,7 +33,7 @@
 }
 [data-theme="light"] .app-shell { --app-page-background: linear-gradient(165deg, var(--surface), var(--bg) 32rem, var(--bg-deep)); }
 [data-theme="light"] :is(.profile-edit-field input, .profile-edit-field select, .profile-edit-field textarea, .profile-leave-dialog, .steam-highlight, .steam-games li, .game-select, .connection-sidebar-header, .active-chat-panel, .active-chat-header, .chat-search, .chat-composer textarea) { background: var(--surface); color: var(--text); color-scheme: light; }
-[data-theme="light"] :is(.profile-error, .profile-signout, .profile-danger-button, .steam-action-danger) { color: var(--danger); }
+[data-theme="light"] :is(.profile-error, .profile-signout, .profile-danger-button) { color: var(--danger); }
 [data-theme="light"] .profile-success { color: var(--success); }
 [data-theme="light"] .community-logo img[src*="dota2-dark"] { content: url('./assets/game-icons/dota2-light.png'); }
 [data-theme="light"] .community-logo img[src*="overwatch-2-icon-light"] { content: url('./assets/game-icons/overwatch-2-icon.webp'); }
@@ -173,13 +173,13 @@
 }
 
 [data-theme="light"] :is(.topbar, .connection-sidebar, .nav-forum-menu, .forum-sort-options,
-  .my-content-create-menu, .notification-toast, dialog[open]) {
+  .my-content-create-menu, .notification-toast, dialog[open]:where(:not(.post-image-viewer))) {
   background: var(--surface-glass);
   backdrop-filter: var(--glass-filter, none);
   box-shadow: var(--shadow-md);
 }
 [data-theme="light"] .topbar { box-shadow: var(--shadow-sm); }
-[data-theme="light"] dialog::backdrop { background: rgb(27 25 21 / .32); }
+[data-theme="light"] dialog:where(:not(.post-image-viewer))::backdrop { background: rgb(27 25 21 / .32); }
 
 
 [data-theme="light"] :is(.friends-search, .find-friends-search input, .find-player-game) {

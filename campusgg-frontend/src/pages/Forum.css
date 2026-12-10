@@ -47,7 +47,8 @@
 .forum-post-card { min-width: 0; min-height: 52px; cursor: pointer; transition: background-color .15s ease; }
 .forum-post-card:hover, .forum-post-card:focus-within { background: var(--forum-hover); }
 .forum-post-title-cell, .forum-post-poster { min-width: 0; }
-.forum-post-poster { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-soft); font-size: .85rem; }
+.forum-post-poster { display: flex; align-items: center; gap: 4px; color: var(--text-soft); font-size: .85rem; }
+.forum-poster-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .forum-post-time, .forum-post-replies { color: var(--muted); font-size: .82rem; }
 .forum-post-replies, .forum-post-follow { text-align: center; }
 .forum-post-follow .forum-count-button { min-width: 44px; min-height: 44px; justify-content: center; }
@@ -58,7 +59,7 @@
 @container (max-width: 650px) {
   .forum-table-header, .forum-post-card { --discussion-columns: minmax(0, 1fr) 62px 54px; }
   .forum-table-header > :nth-child(2), .forum-table-header > :nth-child(3), .forum-post-poster, .forum-post-time { display: none; }
-  .forum-post-mobile-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }
+  .forum-post-mobile-meta { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: .75rem; }
   .forum-post-link { min-height: 28px; }
   .forum-post-title-cell { padding-block: 5px; }
 }

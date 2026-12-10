@@ -31,6 +31,7 @@ const session = {
     id: 'alice',
     username: 'alice',
     email: 'alice@example.edu',
+    universityName: 'Example University',
     ...fields,
   },
 }
@@ -95,7 +96,7 @@ test('profile values deep copy structured games and adapt legacy records', () =>
 
 test('profile API sends only editable structured fields', async () => {
   const saved = await updateUserProfile(
-    { ...fields, username: 'intruder', token: 'secret' },
+    { ...fields, username: 'intruder', token: 'secret', universityName: 'Edited School' },
     session.token,
     async (url, options) => {
       assert.ok(url.endsWith('/users/me'))
@@ -106,11 +107,12 @@ test('profile API sends only editable structured fields', async () => {
         id: 'alice',
         ...fields,
         displayName: 'Server Name',
+        universityName: session.user.universityName,
         password: 'secret',
       }), { status: 200 })
     },
   )
-  assert.deepEqual(saved, { id: 'alice', ...fields, displayName: 'Server Name' })
+  assert.deepEqual(saved, { id: 'alice', ...fields, displayName: 'Server Name', universityName: session.user.universityName })
 })
 
 test('successful session updates preserve identity and token', () => {
@@ -126,6 +128,8 @@ test('successful session updates preserve identity and token', () => {
   assert.equal(updated.token, session.token)
   assert.equal(updated.user.email, session.user.email)
   assert.equal(updated.user.username, session.user.username)
+  assert.equal(updated.user.universityName, session.user.universityName)
+  assert.equal(sessionWithProfile(updated, { id: 'alice', ...fields, universityName: null }).user.universityName, null)
   assert.throws(() => sessionWithProfile(session, { id: 'bob', ...fields }))
 })
 

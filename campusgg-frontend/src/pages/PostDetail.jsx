@@ -3,12 +3,11 @@ import { cachedFeedPost } from '../utils/forumFeedReturn.js'
 import { friendsPress } from '../utils/friendsPress.js'
 import { myContentReturnTo } from '../utils/myContentNavigation.js'
 
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import {
   ArrowLeft,
   Flag,
-  MessageCircle,
   MoreHorizontal,
   Pencil,
   Send,
@@ -23,6 +22,12 @@ import { useForumChannels } from '../context/forumChannelsContext.js'
 import { useNotifications } from '../components/notifications/useNotifications.js'
 
 import ReplyItem from '../components/ReplyItem.jsx'
+import ProfilePreview from '../components/ProfilePreview.jsx'
+import PostBody from '../components/PostBody.jsx'
+import PostTags from '../components/PostTags.jsx'
+import { AttachmentEditor, PublishedAttachments } from '../components/PostAttachments.jsx'
+import { postEditFields, changedPostFields, validatePostFields } from '../utils/postComposition.js'
+import { removePostMedia } from '../api/forumMedia.js'
 import ReportDialog from '../components/ReportDialog.jsx'
 import PostFollowButton from '../components/PostFollowButton.jsx'
 import DraftNavigationDialog from '../components/DraftNavigationDialog.jsx'
@@ -48,11 +53,14 @@ import {
 import './Lobby.css'
 import './PostDetail.css'
 
+const PostBodyEditor = lazy(() => import('../components/PostBodyEditor.jsx'))
+
 function normalizeComment(comment) {
   return {
     ...comment,
     parentReplyId: comment.parentReplyId ?? null,
     authorId: comment.author?.id,
+    authorPictureVersion: comment.author?.profilePictureVersion,
     author:
       comment.deletedAt ? 'Deleted reply' : comment.author?.displayName ||
       comment.author?.username ||
@@ -66,6 +74,11 @@ function normalizeComment(comment) {
 // The route and authenticated user identify the data on this page.
 // Using a key resets its state when either changes, without calling
 // synchronous setState setters at the top of an effect.
+function discardEditUploads(ids, token) {
+  for (const id of ids) void removePostMedia(id, token).catch(() => {})
+  ids.clear()
+}
+
 function PostDetail() {
   const { postId } = useParams()
   const { token, user } = useAuth()
@@ -91,17 +104,16 @@ function PostDetailContent({ postId, token, user }) {
   const returnLabel = returnTo.startsWith('/my-content?') ? 'My Content' : 'Forum'
   const linkedReplyId = /^#reply-([0-9a-f-]{36})$/i.exec(location.hash)?.[1]
 
-  const replyInputRef = useRef(null)
   const backButtonRef = useRef(null)
   const postMenuRef = useRef(null)
   const repliesRef = useRef(null)
   const replyHeadingRef = useRef(null)
-  const replyCompositionRef = useRef(false)
+  const replyCompositionRef = useRef(null)
   const replySubmittingRef = useRef(false)
   const postLikePendingRef = useRef(false)
   const deletePendingRef = useRef(false)
   const postSavingRef = useRef(false)
-  const editContentRef = useRef(null)
+  const pendingEditUploads = useRef(new Set())
 
   useEffect(() => {
     const dismiss = event => {
@@ -139,12 +151,15 @@ function PostDetailContent({ postId, token, user }) {
   const [backAboveViewport, setBackAboveViewport] = useState(false)
 
   // Replies
-  const [replyText, setReplyText] = useState('')
+  const [replyDrafts, setReplyDrafts] = useState(() => {
+    const resume = location.state?.resumePostReply
+    return token && resume?.postId === postId && typeof resume.rootDraft === 'string'
+      ? { post: resume.rootDraft.slice(0, 2000) }
+      : {}
+  })
   const [replyTarget, setReplyTarget] = useState(null)
   const [newReplyId, setNewReplyId] = useState(null)
-  const [composerOpen, setComposerOpen] = useState(false)
-  const [isSubmittingReply, setIsSubmittingReply] =
-    useState(false)
+  const [submittingDraft, setSubmittingDraft] = useState(null)
 
   // Likes
   const [isLiked, setIsLiked] = useState(false)
@@ -154,9 +169,10 @@ function PostDetailContent({ postId, token, user }) {
     useState(false)
 
   // Post controls
-  const [isEditingPost, setIsEditingPost] = useState(false)
-  const [editTitle, setEditTitle] = useState('')
-  const [editContent, setEditContent] = useState('')
+  const [postEdit, setPostEdit] = useState(null)
+  const [editErrors, setEditErrors] = useState({})
+  const [uploading, setUploading] = useState(false)
+  const isEditingPost = Boolean(postEdit)
   const [isSavingPost, setIsSavingPost] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -165,7 +181,8 @@ function PostDetailContent({ postId, token, user }) {
   const [replyEdits, setReplyEdits] = useState({})
   const [confirmCancelReply, setConfirmCancelReply] = useState(null)
   const replyEditDirty = Object.values(replyEdits).some(draft => draft.text !== draft.original)
-  const editDirty = isEditingPost && (editTitle !== post?.title || editContent !== post?.content)
+  const editChanges = postEdit ? changedPostFields(postEdit.original, postEdit.fields) : {}
+  const editDirty = uploading || Object.keys(editChanges).length > 0
   const hasUnsavedEdits = editDirty || replyEditDirty
   const editBlocker = useBlocker(hasUnsavedEdits)
 
@@ -176,12 +193,12 @@ function PostDetailContent({ postId, token, user }) {
     return () => window.removeEventListener('beforeunload', beforeUnload)
   }, [hasUnsavedEdits])
 
-  useLayoutEffect(() => {
-    const field = editContentRef.current
-    if (!field) return
-    field.style.height = 'auto'
-    field.style.height = `${field.scrollHeight}px`
-  }, [isEditingPost, editContent])
+  useEffect(() => {
+    const uploads = pendingEditUploads.current
+    return () => {
+      if (!postSavingRef.current) discardEditUploads(uploads, token)
+    }
+  }, [token])
 
   useLayoutEffect(() => {
     const heading = replyHeadingRef.current
@@ -253,7 +270,6 @@ function PostDetailContent({ postId, token, user }) {
     } else {
       setReplyTarget(target ? normalizeComment(target) : null)
       setNewReplyId(target?.id ?? null)
-      setComposerOpen(true)
     }
     const { pathname, search, hash } = location
     navigate({ pathname, search, hash }, { replace: true, state: rest, preventScrollReset: true })
@@ -407,43 +423,28 @@ function PostDetailContent({ postId, token, user }) {
   function signInForInteraction() {
     const { pathname, search, hash } = location
     const state = { ...location.state }
-    if (signInPrompt.action === 'reply') {
-      state.resumePostReply = { postId, replyId: signInPrompt.replyId }
+    if (signInPrompt.action === 'reply' || replyDrafts.post) {
+      state.resumePostReply = { postId, replyId: signInPrompt.replyId ?? null }
+      if (replyDrafts.post) state.resumePostReply.rootDraft = replyDrafts.post
     }
     navigate('/signin', { replace: true, state: { from: { pathname, search, hash, state } } })
   }
 
-  function handleReply(reply = null) {
+  function handleReply(reply) {
     if (!token) {
-      setSignInPrompt({ action: 'reply', replyId: reply?.id ?? null })
+      setSignInPrompt({ action: 'reply', replyId: reply.id })
       return
     }
-    if (composerOpen && replyTarget?.id === reply?.id) {
-      setComposerOpen(false)
-      setReplyTarget(null)
-    } else {
-      setReplyTarget(reply)
-      setComposerOpen(true)
-    }
+    setReplyTarget(current => current?.id === reply.id ? null : reply)
     setFeedback('')
-
   }
 
-  useEffect(() => {
-    if (composerOpen) { replyCompositionRef.current = false; replyInputRef.current?.focus() }
-  }, [composerOpen, replyTarget])
-
-  async function addReply(event) {
+  async function addReply(event, target) {
     event.preventDefault()
 
-    if (!token) {
-      setSignInPrompt({ action: 'reply', replyId: replyTarget?.id ?? null })
-      return
-    }
-
-    if (!post || replySubmittingRef.current) return
-
-    const content = replyText.trim()
+    if (!post || isLoading || !commentsReady || replySubmittingRef.current) return
+    const draftKey = target?.id ?? 'post'
+    const content = replyDrafts[draftKey]?.trim()
 
     if (!content || content.length > 2000) {
       setFeedback(
@@ -452,30 +453,35 @@ function PostDetailContent({ postId, token, user }) {
       return
     }
 
+    if (!token) {
+      setSignInPrompt({ action: 'reply', replyId: target?.id ?? null })
+      return
+    }
+
     replySubmittingRef.current = true
-    setIsSubmittingReply(true)
+    setSubmittingDraft(draftKey)
 
     try {
       const saved = await createForumComment(
         post.id,
         content,
         token,
-        replyTarget?.id,
+        target?.id,
       )
 
       setComments((current) => current.some(item => item.id === saved.id) ? current : [...current, saved])
-      if (replyTarget) setNewReplyId(saved.id)
-
-      setReplyText('')
-      setReplyTarget(null)
-      setComposerOpen(false)
+      if (target) {
+        setNewReplyId(saved.id)
+        setReplyTarget(current => current?.id === target.id ? null : current)
+      }
+      setReplyDrafts(current => ({ ...current, [draftKey]: '' }))
       setFeedback('')
       addNotification({ type: 'success', title: 'Reply posted', message: 'Reply posted successfully.' })
     } catch (error) {
       setFeedback(error.message)
     } finally {
       replySubmittingRef.current = false
-      setIsSubmittingReply(false)
+      setSubmittingDraft(null)
     }
   }
 
@@ -539,7 +545,7 @@ function PostDetailContent({ postId, token, user }) {
       result.tombstone ? current.map(item => item.id === reply.id ? { ...item, content: '', author: null, deletedAt: new Date().toISOString(), likeCount: 0 } : item) : current.filter(item => !(result.removedIds || [reply.id]).includes(item.id))
     )
 
-    if (replyTarget?.id === reply.id) { setReplyTarget(null); setComposerOpen(false) }
+    if (replyTarget?.id === reply.id) setReplyTarget(null)
     setFeedback('Comment deleted.')
   }
 
@@ -594,31 +600,51 @@ function PostDetailContent({ postId, token, user }) {
   // ======================================================
 
   function beginEditingPost() {
-    setEditTitle(post.title)
-    setEditContent(post.content)
-    setIsEditingPost(true)
+    const original = postEditFields(post)
+    setPostEdit({ original, fields: original })
+    setEditErrors({})
+    setFeedback('')
+  }
+
+  function changeEditFields(changes) {
+    setPostEdit(current => current && { ...current, fields: { ...current.fields, ...changes } })
+    setEditErrors({})
+    setFeedback('')
+  }
+
+  function changeAttachment(field, value) {
+    if (field === 'media') {
+      const uploads = pendingEditUploads.current
+      for (const id of uploads) {
+        if (!value.some(item => item.id === id)) {
+          uploads.delete(id)
+          void removePostMedia(id, token).catch(() => {})
+        }
+      }
+      for (const { id } of value) {
+        if (!postEdit.original.media.some(item => item.id === id)) uploads.add(id)
+      }
+    }
+    changeEditFields({ [field]: value })
+  }
+
+  function discardPostEdit() {
+    discardEditUploads(pendingEditUploads.current, token)
+    setConfirmCancelEdit(false)
+    setPostEdit(null)
     setFeedback('')
   }
 
   async function savePost(event) {
     event.preventDefault()
 
-    if (!isOwner || !token || postSavingRef.current) {
+    if (!isOwner || !token || postSavingRef.current || uploading || !postEdit) {
       return
     }
 
-    const title = editTitle.trim()
-    const content = editContent.trim()
-
-    if (
-      title.length < 3 ||
-      title.length > 120 ||
-      !content ||
-      content.length > 10000
-    ) {
-      setFeedback(
-        'Title: 3–120 characters. Content: 1–10000 characters.'
-      )
+    const errors = validatePostFields(postEdit.fields)
+    setEditErrors(errors)
+    if (Object.keys(errors).length || !editDirty) {
       return
     }
 
@@ -629,17 +655,15 @@ function PostDetailContent({ postId, token, user }) {
     try {
       const updated = await updateForumPost(
         post.id,
-        {
-          title,
-          content,
-        },
+        editChanges,
         token,
       )
 
       invalidateForumFeedCache()
 
       setPost(updated)
-      setIsEditingPost(false)
+      pendingEditUploads.current.clear()
+      setPostEdit(null)
 
       setFeedback('Post updated successfully.')
     } catch (error) {
@@ -675,59 +699,48 @@ function PostDetailContent({ postId, token, user }) {
     }
   }
 
-  function renderComposer() {
-    return (<form
-        className="reply-form"
-        onSubmit={addReply}
-      >
-        <label
-          className="sr-only"
-          htmlFor="post-reply"
-        >
-          Add a reply
-        </label>
-
+  function renderComposer(target = null) {
+    const draftKey = target?.id ?? 'post'
+    const text = replyDrafts[draftKey] ?? ''
+    const inputId = target ? `reply-to-${target.id}` : 'post-reply'
+    const label = target ? `Reply to ${target.author}` : 'Add a reply'
+    const sending = submittingDraft === draftKey
+    const canSubmit = text.trim() && !isLoading && commentsReady && submittingDraft === null
+    return (
+      <form className={target ? 'reply-form' : 'reply-form post-reply-form'} onSubmit={event => addReply(event, target)}>
+        <label className="sr-only" htmlFor={inputId}>{label}</label>
         <textarea
-          id="post-reply"
-          ref={replyInputRef}
-          value={replyText}
+          id={inputId}
+          autoFocus={Boolean(target)}
+          rows={target ? 3 : 1}
+          value={text}
           maxLength={2000}
-          placeholder="Reply Post"
-          disabled={isSubmittingReply}
-          onCompositionStart={() => { replyCompositionRef.current = true }}
-          onCompositionEnd={() => { replyCompositionRef.current = false }}
+          placeholder={`${label}…`}
+          disabled={sending}
+          onCompositionStart={() => { replyCompositionRef.current = draftKey }}
+          onCompositionEnd={() => { replyCompositionRef.current = null }}
+          onBlur={() => { replyCompositionRef.current = null }}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.nativeEvent?.isComposing || replyCompositionRef.current || event.keyCode === 229 || event.nativeEvent?.keyCode === 229) return
+            if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.nativeEvent?.isComposing || replyCompositionRef.current === draftKey || event.keyCode === 229 || event.nativeEvent?.keyCode === 229) return
             event.preventDefault()
-            if (replyText.trim() && !replySubmittingRef.current) void addReply(event)
+            if (canSubmit) void addReply(event, target)
           }}
           onChange={(event) => {
-            setReplyText(event.target.value)
+            const value = event.target.value
+            setReplyDrafts(current => ({ ...current, [draftKey]: value }))
             setFeedback('')
           }}
         />
         <div className="reply-form-actions">
-        <button className="reply-target-cancel" type="button" disabled={isSubmittingReply}
-          onClick={() => { setReplyTarget(null); setComposerOpen(false) }}>Cancel</button>
-        <button
-          className="reply-submit-button"
-          type="submit"
-          disabled={isSubmittingReply}
-        >
-          <Send
-            size={14}
-            strokeWidth={2.1}
-            aria-hidden="true"
-          />
-
-          <span>
-            {isSubmittingReply
-              ? 'Posting...'
-              : 'Reply'}
-          </span>
-        </button>
+          {target && <button className="reply-target-cancel" type="button" disabled={sending}
+            onClick={() => setReplyTarget(null)}>Cancel</button>}
+          <button className="reply-submit-button" type="submit" disabled={!canSubmit}>
+            <Send size={15} strokeWidth={2.1} aria-hidden="true" />
+            <span>{sending ? 'Posting…' : 'Reply'}</span>
+          </button>
         </div>
-      </form>)
+      </form>
+    )
   }
 
   // ======================================================
@@ -773,7 +786,7 @@ function PostDetailContent({ postId, token, user }) {
 
   return (
     <div {...friendsPress} className={wrapperClass}>
-      <DraftNavigationDialog blocker={confirmCancelReply ? { state: 'blocked', reset: () => setConfirmCancelReply(null), proceed: () => { finishReplyEdit(confirmCancelReply); setConfirmCancelReply(null) } } : confirmCancelEdit ? { state: 'blocked', reset: () => setConfirmCancelEdit(false), proceed: () => { setConfirmCancelEdit(false); setIsEditingPost(false); setFeedback('') } } : editBlocker} title="Discard changes?" description="You have unsaved changes. Are you sure you want to leave without saving?" stayLabel="Keep Editing" leaveLabel="Discard Changes" />
+      <DraftNavigationDialog blocker={confirmCancelReply ? { state: 'blocked', reset: () => setConfirmCancelReply(null), proceed: () => { finishReplyEdit(confirmCancelReply); setConfirmCancelReply(null) } } : confirmCancelEdit ? { state: 'blocked', reset: () => setConfirmCancelEdit(false), proceed: discardPostEdit } : editBlocker} title="Discard changes?" description="You have unsaved changes. Are you sure you want to leave without saving?" stayLabel="Keep Editing" leaveLabel="Discard Changes" />
       <div key="detail" className="post-detail-top post-detail-top-loaded">
       <button
         className="post-back-button"
@@ -794,8 +807,17 @@ function PostDetailContent({ postId, token, user }) {
         <div className="post-title-block">
           {channel ? <Link className="post-detail-eyebrow" to={`/forum/channel/${channel.slug}`}>{channel.name}</Link> : <p className="post-detail-eyebrow">{post.game || 'General'}</p>}
 
-          {isEditingPost ? <input className="post-edit-title" form="post-edit-form" aria-label="Post title" value={editTitle} maxLength={120} onChange={event => setEditTitle(event.target.value)} /> : <h1>{post.title}</h1>}
-          <p className="post-meta">{authorName}{postTime && ` · ${postTime}`}</p>
+          {isEditingPost ? <input className="post-edit-title" form="post-edit-form" aria-label="Post title"
+            value={postEdit.fields.title} maxLength={120} disabled={isSavingPost} aria-invalid={Boolean(editErrors.title)}
+            aria-describedby={editErrors.title ? 'edit-title-error' : undefined}
+            onChange={event => changeEditFields({ title: event.target.value })} /> : <h1>{post.title}</h1>}
+          {isEditingPost && editErrors.title && <span id="edit-title-error" className="field-error" role="alert">{editErrors.title}</span>}
+          <div className="post-meta post-author-line">
+            {post.author?.id && <ProfilePreview person={{ ...post.author, name: authorName }} />}
+            <span>{authorName}{postTime && ` · ${postTime}`}</span>
+          </div>
+          {!isEditingPost && post.tags?.length > 0 && <div className="post-tag-strip" role="group" aria-label="Post tags">{post.tags.map(tag =>
+            <span className="post-tag" key={tag}>{tag}</span>)}</div>}
         </div>
         <div className="post-header-follow" hidden={isEditingPost}><PostFollowButton postId={post.id} className="post-toolbar-button" /></div>
         {isEditingPost && <span className="post-edit-status">Editing</span>}
@@ -816,16 +838,26 @@ function PostDetailContent({ postId, token, user }) {
         <article className="post-detail-box">
           {isEditingPost ? (
             <form id="post-edit-form" className="post-edit-form" onSubmit={savePost}>
-              <textarea ref={editContentRef} aria-label="Post content" rows={3} value={editContent} maxLength={10000} onChange={event => setEditContent(event.target.value)} />
+              <PostTags tags={postEdit.fields.tags} disabled={isSavingPost}
+                onChange={tags => changeEditFields({ tags })} />
+              <AttachmentEditor media={postEdit.fields.media} publishedMedia={postEdit.original.media}
+                linkUrl={postEdit.fields.linkUrl} onChange={changeAttachment} token={token}
+                busy={isSavingPost || uploading} uploading={uploading} onUploading={setUploading} error={editErrors.linkUrl} />
+              <Suspense fallback={<p role="status">Loading editor…</p>}>
+                <PostBodyEditor value={postEdit.fields.content} contentFormat={postEdit.fields.contentFormat}
+                  onChange={(content, contentFormat = postEdit.fields.contentFormat) => changeEditFields({ content, contentFormat })}
+                  disabled={isSavingPost} error={editErrors.content} />
+              </Suspense>
               <div className="post-edit-actions">
-                <button className="reply-target-cancel" type="button" disabled={isSavingPost} onClick={() => { if (editDirty) setConfirmCancelEdit(true); else { setIsEditingPost(false); setFeedback('') } }}>Cancel</button>
-                <button className="reply-submit-button" type="submit" disabled={isSavingPost}>{isSavingPost ? 'Saving...' : 'Save Changes'}</button>
+                <button className="reply-target-cancel" type="button" disabled={isSavingPost} onClick={() => { if (editDirty) setConfirmCancelEdit(true); else discardPostEdit() }}>Cancel</button>
+                <button className="reply-submit-button" type="submit" disabled={isSavingPost || uploading || !editDirty}>{isSavingPost ? 'Saving...' : 'Save Changes'}</button>
               </div>
             </form>
           ) : (
-            <p style={{ whiteSpace: 'pre-wrap' }}>
-              {post.content}
-            </p>
+            <>
+              <PostBody content={post.content} contentFormat={post.contentFormat} />
+              <PublishedAttachments media={post.media} linkUrl={post.linkUrl} />
+            </>
           )}
         </article>
 
@@ -876,18 +908,6 @@ function PostDetailContent({ postId, token, user }) {
             <span>{Number(post.dislikeCount) || 0}</span>
           </button>
 
-          <button
-            className="post-icon-button"
-            type="button"
-            onClick={() => handleReply()}
-            disabled={isLoading || !commentsReady}
-            aria-label="Reply to post"
-          >
-            <MessageCircle
-              size={16}
-              aria-hidden="true"
-            />
-          </button>
           <details className="post-more-menu" ref={postMenuRef}>
             <summary aria-label="More post actions"><MoreHorizontal size={18} aria-hidden="true" /></summary>
             <div className="post-more-options">
@@ -898,7 +918,7 @@ function PostDetailContent({ postId, token, user }) {
           </details>
         </div>}
       </section>
-      {composerOpen && !replyTarget && renderComposer()}
+      {!isEditingPost && renderComposer()}
 
       {/* Database comments */}
       <section
@@ -913,12 +933,13 @@ function PostDetailContent({ postId, token, user }) {
         {roots.map((reply) => (
           <ReplyItem key={reply.id} reply={reply} replies={unresolvedIds.has(reply.id) ? [reply] : replies.filter(item => !unresolvedIds.has(item.id))} newReplyId={newReplyId}
             linkedReplyId={linkedReplyId} replyLinkKey={linkedReplyId ? location.key : undefined}
-            editDrafts={replyEdits} onBeginEdit={item => setReplyEdits(current => ({ ...current, [item.id]: { original: item.content, text: item.content } }))} onChangeEdit={(id, text) => setReplyEdits(current => ({ ...current, [id]: { ...current[id], text } }))} onCancelEdit={id => { if (replyEdits[id].text !== replyEdits[id].original) setConfirmCancelReply(id); else finishReplyEdit(id) }} onFinishEdit={finishReplyEdit} onReply={handleReply} onEdit={handleEditComment} onDelete={(comment, focus) => { setDeleteError(''); setDeleteTarget({ reply: comment, focus }) }} onReport={(comment, focus) => setReportTarget({ commentId: comment.id, focus })} currentUserId={user?.id} dislikedIds={dislikedComments} liked={likedComments.includes(reply.id)} likeReady={commentLikeReady} onLike={handleCommentLike} replyTarget={composerOpen ? replyTarget : null} renderComposer={renderComposer} />
+            editDrafts={replyEdits} onBeginEdit={item => setReplyEdits(current => ({ ...current, [item.id]: { original: item.content, text: item.content } }))} onChangeEdit={(id, text) => setReplyEdits(current => ({ ...current, [id]: { ...current[id], text } }))} onCancelEdit={id => { if (replyEdits[id].text !== replyEdits[id].original) setConfirmCancelReply(id); else finishReplyEdit(id) }} onFinishEdit={finishReplyEdit} onReply={handleReply} onEdit={handleEditComment} onDelete={(comment, focus) => { setDeleteError(''); setDeleteTarget({ reply: comment, focus }) }} onReport={(comment, focus) => setReportTarget({ commentId: comment.id, focus })} currentUserId={user?.id} dislikedIds={dislikedComments} liked={likedComments.includes(reply.id)} likeReady={commentLikeReady} onLike={handleCommentLike}
+            replyTarget={replyTarget} renderComposer={renderComposer} />
         ))}
         </div>
       </section>
       {signInPrompt && <ConfirmationModal title={signInPrompt.action === 'reply' ? 'Sign in to reply' : 'Sign in to react'}
-        message={signInPrompt.action === 'reply' ? 'After signing in, you can write your reply here.' : 'After signing in, you can return to this post and choose your reaction.'}
+        message={signInPrompt.action === 'reply' ? 'Sign in to continue your reply on this post.' : 'After signing in, you can return to this post and choose your reaction.'}
         cancelLabel="Continue reading" confirmLabel="Sign In" onCancel={() => setSignInPrompt(null)} onConfirm={signInForInteraction} />}
       {deleteTarget && <ConfirmationModal title={deleteTarget.reply ? 'Delete this reply?' : 'Delete this post?'} message={deleteTarget.reply ? "This action cannot be undone. Your reply will be removed, but other users' replies will remain visible." : 'This permanently deletes this post and all its replies.'} confirmLabel={deleteTarget.reply ? 'Delete Reply' : 'Delete Post'} destructive busy={isDeleting} error={deleteError} returnFocus={deleteTarget.focus} onCancel={() => { if (!deletePendingRef.current) setDeleteTarget(null) }} onConfirm={confirmDelete} />}
       {reportTarget && <ReportDialog target={reportTarget} onCancel={() => setReportTarget(null)} onSubmit={(payload) => {
