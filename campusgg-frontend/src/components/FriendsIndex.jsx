@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { groupFriends } from '../utils/friendGroups.js'
+import { revealFriendRows } from '../utils/revealFriendRows.js'
 
 const alphabet = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#']
 
@@ -11,6 +12,14 @@ export default function FriendsIndex({ people, renderFriend, emptyMessage = 'No 
   const [active, setActive] = useState(null)
   const activeRef = useRef(null)
   const wheelTimeRef = useRef(0)
+  const entered = useRef(false)
+
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (entered.current || !groups.length || !list?.getClientRects?.().length) return
+    entered.current = true
+    revealFriendRows(Array.from(list.querySelectorAll('.connection-people > li')).slice(0, 8))
+  })
 
   function setCurrent(letter) { activeRef.current = letter; setActive(letter) }
   const jump = useCallback((letter) => {

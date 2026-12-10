@@ -137,3 +137,11 @@ export function saveDraft(userId, type, formData, id = null, storage = localStor
 export function deleteDraft(userId, id, storage = localStorage) {
   storage.removeItem(draftKey(userId, id))
 }
+
+export function deleteAccountDrafts(userId, storage = localStorage) {
+  const prefix = userPrefix(userId)
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+  for (const key of keys) {
+    if (key?.startsWith(prefix)) storage.removeItem(key)
+  }
+}

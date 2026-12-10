@@ -55,12 +55,14 @@ describe('LobbiesService - Join Lobby', () => {
     });
 
     const save = jest.fn().mockResolvedValue(undefined);
+    const remove = jest.fn().mockResolvedValue(undefined);
 
     const manager = {
       findOne,
       count,
       create,
       save,
+      remove,
     } as unknown as EntityManager;
 
     const transaction = jest.fn(
@@ -85,6 +87,7 @@ describe('LobbiesService - Join Lobby', () => {
       count,
       create,
       save,
+      remove,
       findUser,
       lobby,
     };
@@ -115,6 +118,7 @@ describe('LobbiesService - Join Lobby', () => {
 
   it('rejects duplicate membership', async () => {
     const existingMembership = {
+      lobby: { id: lobbyId },
       role: LobbyMemberRole.MEMBER,
     } as LobbyMember;
 
@@ -126,6 +130,51 @@ describe('LobbiesService - Join Lobby', () => {
       ConflictException,
     );
 
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('requests the actual departure consequence and switches only after confirmation', async () => {
+    const membership = {
+      lobby: { id: 'source', lobbyName: 'Source' },
+      role: LobbyMemberRole.MEMBER,
+    } as LobbyMember;
+    const { service, remove, save } = setup({ membership });
+    await expect(service.joinLobby(lobbyId, userId)).rejects.toMatchObject({
+      response: {
+        confirmation: { currentLobbyId: 'source', consequence: 'leave' },
+      },
+    });
+    expect(remove).not.toHaveBeenCalled();
+    await expect(
+      service.joinLobby(lobbyId, userId, undefined, {
+        currentLobbyId: 'old',
+        consequence: 'leave',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(remove).not.toHaveBeenCalled();
+    await expect(
+      service.joinLobby(lobbyId, userId, undefined, {
+        currentLobbyId: 'source',
+        consequence: 'leave',
+      }),
+    ).resolves.toBe(LobbyMemberRole.MEMBER);
+    expect(remove).toHaveBeenCalledWith(LobbyMember, membership);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('can retry a completed public switch without modifying the destination membership', async () => {
+    const membership = {
+      lobby: { id: lobbyId },
+      role: LobbyMemberRole.HOST,
+    } as LobbyMember;
+    const { service, save, remove } = setup({ membership });
+    await expect(
+      service.joinLobby(lobbyId, userId, undefined, {
+        currentLobbyId: 'old',
+        consequence: 'leave',
+      }),
+    ).resolves.toBe(LobbyMemberRole.HOST);
+    expect(remove).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
   });
 

@@ -7,13 +7,19 @@ import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, us
 
 import {
   ArrowLeft,
+  ArrowUp,
+  ClockArrowUp,
+  Columns2,
   Flag,
+  History,
   MoreHorizontal,
   Pencil,
+  Rows2,
   Send,
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  TrendingUp,
 } from 'lucide-react'
 
 import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -22,11 +28,11 @@ import { useForumChannels } from '../context/forumChannelsContext.js'
 import { useNotifications } from '../components/notifications/useNotifications.js'
 
 import ReplyItem from '../components/ReplyItem.jsx'
+import ForumSelect from '../components/ForumSelect.jsx'
 import ProfilePreview from '../components/ProfilePreview.jsx'
-import PostBody from '../components/PostBody.jsx'
 import PostTags from '../components/PostTags.jsx'
 import { AttachmentEditor, PublishedAttachments } from '../components/PostAttachments.jsx'
-import { postEditFields, changedPostFields, validatePostFields } from '../utils/postComposition.js'
+import { postEditFields, changedPostFields, mediaWithBodyImages, validatePostFields } from '../utils/postComposition.js'
 import { removePostMedia } from '../api/forumMedia.js'
 import ReportDialog from '../components/ReportDialog.jsx'
 import PostFollowButton from '../components/PostFollowButton.jsx'
@@ -52,8 +58,29 @@ import {
 
 import './Lobby.css'
 import './PostDetail.css'
+import './PostDetailPreview.css'
 
 const PostBodyEditor = lazy(() => import('../components/PostBodyEditor.jsx'))
+
+const postLayoutKey = 'campusgg:post-detail-layout'
+const postLayouts = [
+  { value: 'classic', label: 'Classic', icon: Rows2 },
+  { value: 'split', label: 'Split view', icon: Columns2 },
+]
+
+function readPostLayout() {
+  try {
+    return window.sessionStorage.getItem(postLayoutKey) === 'split' ? 'split' : 'classic'
+  } catch {
+    return 'classic'
+  }
+}
+
+const replySortOptions = [
+  { value: 'popular', label: 'Popular', icon: <TrendingUp size={16} aria-hidden="true" /> },
+  { value: 'oldest', label: 'Oldest First', icon: <History size={16} aria-hidden="true" /> },
+  { value: 'newest', label: 'Newest First', icon: <ClockArrowUp size={16} aria-hidden="true" /> },
+]
 
 function normalizeComment(comment) {
   return {
@@ -77,6 +104,43 @@ function normalizeComment(comment) {
 function discardEditUploads(ids, token) {
   for (const id of ids) void removePostMedia(id, token).catch(() => {})
   ids.clear()
+}
+
+function releaseEditImageUrls(urls) {
+  for (const url of urls) URL.revokeObjectURL(url)
+  urls.clear()
+}
+
+function PostScrollTop({ storyRef, discussionRef, backButtonRef, layout }) {
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    const panes = [storyRef.current, discussionRef.current].filter(Boolean)
+    const update = () => setVisible(window.scrollY > 160 || panes.some(pane => pane.scrollTop > 160))
+    const targets = [window, ...panes]
+    for (const target of targets) target.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    update()
+    return () => {
+      for (const target of targets) target.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [storyRef, discussionRef, layout])
+
+  function returnToTop() {
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    for (const pane of [storyRef.current, discussionRef.current]) {
+      if (pane?.scrollTop) pane.scrollTo({ top: 0, behavior })
+    }
+    if (window.scrollY) window.scrollTo({ top: 0, behavior })
+    backButtonRef.current?.focus({ preventScroll: true })
+  }
+
+  return visible && (
+    <button className="post-scroll-top" type="button" aria-label="Back to top" title="Back to top" onClick={returnToTop}>
+      <ArrowUp size={20} aria-hidden="true" />
+    </button>
+  )
 }
 
 function PostDetail() {
@@ -108,12 +172,15 @@ function PostDetailContent({ postId, token, user }) {
   const postMenuRef = useRef(null)
   const repliesRef = useRef(null)
   const replyHeadingRef = useRef(null)
+  const storyRef = useRef(null)
+  const discussionRef = useRef(null)
   const replyCompositionRef = useRef(null)
   const replySubmittingRef = useRef(false)
   const postLikePendingRef = useRef(false)
   const deletePendingRef = useRef(false)
   const postSavingRef = useRef(false)
   const pendingEditUploads = useRef(new Set())
+  const editImageUrls = useRef(new Set())
 
   useEffect(() => {
     const dismiss = event => {
@@ -143,12 +210,12 @@ function PostDetailContent({ postId, token, user }) {
   const [sort, setSort] = useState('oldest')
 
   // General UI
+  const [layout, setLayout] = useState(readPostLayout)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [feedback, setFeedback] = useState('')
   const [signInPrompt, setSignInPrompt] = useState(null)
   const [reportTarget, setReportTarget] = useState(null)
-  const [backAboveViewport, setBackAboveViewport] = useState(false)
 
   // Replies
   const [replyDrafts, setReplyDrafts] = useState(() => {
@@ -186,6 +253,15 @@ function PostDetailContent({ postId, token, user }) {
   const hasUnsavedEdits = editDirty || replyEditDirty
   const editBlocker = useBlocker(hasUnsavedEdits)
 
+  function chooseLayout(value) {
+    setLayout(value)
+    try {
+      window.sessionStorage.setItem(postLayoutKey, value)
+    } catch {
+      // The layout still works when the browser disables session storage.
+    }
+  }
+
   useEffect(() => {
     if (!hasUnsavedEdits) return undefined
     const beforeUnload = event => { event.preventDefault(); event.returnValue = '' }
@@ -195,7 +271,9 @@ function PostDetailContent({ postId, token, user }) {
 
   useEffect(() => {
     const uploads = pendingEditUploads.current
+    const urls = editImageUrls.current
     return () => {
+      releaseEditImageUrls(urls)
       if (!postSavingRef.current) discardEditUploads(uploads, token)
     }
   }, [token])
@@ -221,8 +299,8 @@ function PostDetailContent({ postId, token, user }) {
       frame = 0
       const outer = shell.getBoundingClientRect()
       const inner = heading.getBoundingClientRect()
-      heading.style.setProperty('--reply-background-size', `${outer.width}px ${outer.height}px`)
-      heading.style.setProperty('--reply-background-position', `${outer.left - inner.left}px ${outer.top - inner.top}px`)
+      heading.style.setProperty('--post-background-size', `${outer.width}px ${outer.height}px`)
+      heading.style.setProperty('--post-background-position', `${outer.left - inner.left}px ${outer.top - inner.top}px`)
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
     update()
@@ -232,29 +310,7 @@ function PostDetailContent({ postId, token, user }) {
     observer?.observe(shell)
     observer?.observe(heading)
     return () => { observer?.disconnect(); window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); if (frame) cancelAnimationFrame(frame) }
-  }, [isLoading, loadError])
-
-  useEffect(() => {
-    const backButton = backButtonRef.current
-    if (!backButton) return undefined
-    if (typeof IntersectionObserver !== 'undefined') {
-      const observer = new IntersectionObserver(([entry]) => {
-        setBackAboveViewport(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0)
-      }, { threshold: 0 })
-      observer.observe(backButton)
-      return () => observer.disconnect()
-    }
-    let frame = 0
-    const update = () => {
-      frame = 0
-      setBackAboveViewport(backButton.getBoundingClientRect().bottom <= 0)
-    }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
-    update()
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); if (frame) cancelAnimationFrame(frame) }
-  }, [isLoading, loadError, post?.id])
+  }, [layout, isEditingPost, isLoading, loadError])
 
   // ======================================================
   // LOAD POST, COMMENTS, AND LIKE STATUS
@@ -601,7 +657,7 @@ function PostDetailContent({ postId, token, user }) {
 
   function beginEditingPost() {
     const original = postEditFields(post)
-    setPostEdit({ original, fields: original })
+    setPostEdit({ original, fields: original, bodyImages: original.media.filter(item => item.placement === 'body'), imageSources: {} })
     setEditErrors({})
     setFeedback('')
   }
@@ -616,7 +672,7 @@ function PostDetailContent({ postId, token, user }) {
     if (field === 'media') {
       const uploads = pendingEditUploads.current
       for (const id of uploads) {
-        if (!value.some(item => item.id === id)) {
+        if (!value.some(item => item.id === id) && !postEdit.bodyImages.some(item => item.id === id)) {
           uploads.delete(id)
           void removePostMedia(id, token).catch(() => {})
         }
@@ -624,12 +680,31 @@ function PostDetailContent({ postId, token, user }) {
       for (const { id } of value) {
         if (!postEdit.original.media.some(item => item.id === id)) uploads.add(id)
       }
+      value = [...value, ...postEdit.fields.media.filter(item => item.placement === 'body')]
     }
     changeEditFields({ [field]: value })
   }
 
+  function registerBodyImage(id, file) {
+    const url = URL.createObjectURL(file)
+    const image = { id, kind: 'image', placement: 'body' }
+    pendingEditUploads.current.add(id)
+    editImageUrls.current.add(url)
+    setPostEdit(current => current && { ...current, bodyImages: [...current.bodyImages, image],
+      imageSources: { ...current.imageSources, [id]: url } })
+  }
+
+  function changePostBody(content, contentFormat, imageIds = []) {
+    setPostEdit(current => current && { ...current, fields: { ...current.fields, content,
+      contentFormat: contentFormat ?? current.fields.contentFormat,
+      media: mediaWithBodyImages(current.fields.media, current.bodyImages, imageIds) } })
+    setEditErrors({})
+    setFeedback('')
+  }
+
   function discardPostEdit() {
     discardEditUploads(pendingEditUploads.current, token)
+    releaseEditImageUrls(editImageUrls.current)
     setConfirmCancelEdit(false)
     setPostEdit(null)
     setFeedback('')
@@ -662,7 +737,9 @@ function PostDetailContent({ postId, token, user }) {
       invalidateForumFeedCache()
 
       setPost(updated)
-      pendingEditUploads.current.clear()
+      for (const { id } of postEdit.fields.media) pendingEditUploads.current.delete(id)
+      discardEditUploads(pendingEditUploads.current, token)
+      releaseEditImageUrls(editImageUrls.current)
       setPostEdit(null)
 
       setFeedback('Post updated successfully.')
@@ -707,7 +784,7 @@ function PostDetailContent({ postId, token, user }) {
     const sending = submittingDraft === draftKey
     const canSubmit = text.trim() && !isLoading && commentsReady && submittingDraft === null
     return (
-      <form className={target ? 'reply-form' : 'reply-form post-reply-form'} onSubmit={event => addReply(event, target)}>
+      <form key={draftKey} className={target ? 'reply-form' : 'reply-form post-reply-form'} onSubmit={event => addReply(event, target)}>
         <label className="sr-only" htmlFor={inputId}>{label}</label>
         <textarea
           id={inputId}
@@ -749,7 +826,7 @@ function PostDetailContent({ postId, token, user }) {
 
   if (loadError || !post) {
     return (
-      <div {...friendsPress} className={wrapperClass}>
+      <div {...friendsPress} className={wrapperClass} data-layout={layout}>
         <div key="detail" className="post-detail-top">
           <button className="post-back-button" type="button" aria-label={`Back to ${returnLabel}`}
             onClick={() => navigate(returnTo, { state: { restoreForumFeed: true } })}>
@@ -758,12 +835,16 @@ function PostDetailContent({ postId, token, user }) {
           {isLoading && !loadError ? (
             <DelayedPlaceholder reserveSpace>
               <div className="post-skeleton post-detail-reading" role="status" aria-label="Loading post">
-                <div className="post-detail-header"><div className="post-title-block">
-                  <span className="post-detail-eyebrow" /><h1 aria-hidden="true"><span /></h1><p className="post-meta"><span /></p>
-                </div></div>
-                <div className="post-detail-box"><p><span /></p></div>
-                <div className="post-detail-actions"><span /></div>
-                <div className="post-replies"><div className="reply-heading"><span /></div></div>
+                <div className="post-detail-story">
+                  <div className="post-detail-header"><div className="post-title-block">
+                    <span className="post-detail-eyebrow" /><h1 aria-hidden="true"><span /></h1><p className="post-meta"><span /></p>
+                  </div></div>
+                  <div className="post-detail-box"><p><span /></p></div>
+                  <div className="post-detail-actions"><span /></div>
+                </div>
+                <div className="post-detail-discussion">
+                  <div className="post-replies"><div className="reply-heading"><span /></div></div>
+                </div>
               </div>
             </DelayedPlaceholder>
           ) : (
@@ -784,8 +865,18 @@ function PostDetailContent({ postId, token, user }) {
   // MAIN POST DETAIL PAGE
   // ======================================================
 
+  const replyHeading = (
+    <div key="heading" className="reply-heading" ref={replyHeadingRef}>
+      <h2>Replies</h2>
+      <ForumSelect className="reply-sort" label="Sort replies" value={sort}
+        options={replySortOptions} onValueChange={setSort} align="end" />
+    </div>
+  )
+  const composer = !isEditingPost && renderComposer()
+
   return (
-    <div {...friendsPress} className={wrapperClass}>
+    <>
+    <div {...friendsPress} className={wrapperClass} data-layout={layout}>
       <DraftNavigationDialog blocker={confirmCancelReply ? { state: 'blocked', reset: () => setConfirmCancelReply(null), proceed: () => { finishReplyEdit(confirmCancelReply); setConfirmCancelReply(null) } } : confirmCancelEdit ? { state: 'blocked', reset: () => setConfirmCancelEdit(false), proceed: discardPostEdit } : editBlocker} title="Discard changes?" description="You have unsaved changes. Are you sure you want to leave without saving?" stayLabel="Keep Editing" leaveLabel="Discard Changes" />
       <div key="detail" className="post-detail-top post-detail-top-loaded">
       <button
@@ -803,9 +894,21 @@ function PostDetailContent({ postId, token, user }) {
       </button>
 
       <div className="post-detail-reading">
+      <section ref={storyRef} className="post-detail-story" aria-label="Post" tabIndex={layout === 'split' ? 0 : undefined}>
       <section className="post-detail-header">
         <div className="post-title-block">
-          {channel ? <Link className="post-detail-eyebrow" to={`/forum/channel/${channel.slug}`}>{channel.name}</Link> : <p className="post-detail-eyebrow">{post.game || 'General'}</p>}
+          <div className="post-layout-bar">
+            {channel ? <Link className="post-detail-eyebrow" to={`/forum/channel/${channel.slug}`}>{channel.name}</Link> : <p className="post-detail-eyebrow">{post.game || 'General'}</p>}
+            <div className="post-layout-switch" role="group" aria-label="Post layout">
+              {postLayouts.map(({ value, label, icon: Icon }) => (
+                <button key={value} type="button" aria-label={label} title={label}
+                  aria-pressed={layout === value} onClick={() => chooseLayout(value)}>
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           {isEditingPost ? <input className="post-edit-title" form="post-edit-form" aria-label="Post title"
             value={postEdit.fields.title} maxLength={120} disabled={isSavingPost} aria-invalid={Boolean(editErrors.title)}
@@ -840,13 +943,15 @@ function PostDetailContent({ postId, token, user }) {
             <form id="post-edit-form" className="post-edit-form" onSubmit={savePost}>
               <PostTags tags={postEdit.fields.tags} disabled={isSavingPost}
                 onChange={tags => changeEditFields({ tags })} />
-              <AttachmentEditor media={postEdit.fields.media} publishedMedia={postEdit.original.media}
+              <AttachmentEditor media={postEdit.fields.media.filter(item => item.placement !== 'body')} publishedMedia={postEdit.original.media}
+                maxAttachments={4 - postEdit.fields.media.filter(item => item.placement === 'body').length}
                 linkUrl={postEdit.fields.linkUrl} onChange={changeAttachment} token={token}
                 busy={isSavingPost || uploading} uploading={uploading} onUploading={setUploading} error={editErrors.linkUrl} />
               <Suspense fallback={<p role="status">Loading editor…</p>}>
                 <PostBodyEditor value={postEdit.fields.content} contentFormat={postEdit.fields.contentFormat}
-                  onChange={(content, contentFormat = postEdit.fields.contentFormat) => changeEditFields({ content, contentFormat })}
-                  disabled={isSavingPost} error={editErrors.content} />
+                  media={postEdit.fields.media} imageSources={postEdit.imageSources} token={token}
+                  onChange={changePostBody} onImageUploaded={registerBodyImage} onUploading={setUploading}
+                  disabled={isSavingPost || uploading} error={editErrors.content} />
               </Suspense>
               <div className="post-edit-actions">
                 <button className="reply-target-cancel" type="button" disabled={isSavingPost} onClick={() => { if (editDirty) setConfirmCancelEdit(true); else discardPostEdit() }}>Cancel</button>
@@ -855,8 +960,7 @@ function PostDetailContent({ postId, token, user }) {
             </form>
           ) : (
             <>
-              <PostBody content={post.content} contentFormat={post.contentFormat} />
-              <PublishedAttachments media={post.media} linkUrl={post.linkUrl} />
+              <PublishedAttachments content={post.content} contentFormat={post.contentFormat} media={post.media} linkUrl={post.linkUrl} />
             </>
           )}
         </article>
@@ -918,15 +1022,13 @@ function PostDetailContent({ postId, token, user }) {
           </details>
         </div>}
       </section>
-      {!isEditingPost && renderComposer()}
-
-      {/* Database comments */}
-      <section
+      </section>
+      <section ref={discussionRef} className="post-detail-discussion" aria-label="Replies" tabIndex={layout === 'split' ? 0 : undefined}>
+      <div
         className="post-replies"
-        aria-label="Replies"
         ref={repliesRef}
       >
-        <div className="reply-heading" ref={replyHeadingRef}><div className="reply-heading-title"><button className="reply-heading-back" type="button" aria-label={`Back to ${returnLabel} from replies`} aria-hidden={!backAboveViewport} tabIndex={backAboveViewport ? 0 : -1} onClick={() => navigate(returnTo, { state: { restoreForumFeed: true } })}><ArrowLeft size={20} aria-hidden="true" /></button><h2>Replies</h2></div><select aria-label="Sort replies" value={sort} onChange={(event) => setSort(event.target.value)}><option value="popular">Popular</option><option value="oldest">Oldest First</option><option value="newest">Newest First</option></select></div>
+        {layout === 'split' ? [replyHeading, composer] : [composer, replyHeading]}
         <div className="reply-list" aria-busy={!commentsReady}>
         {unresolvedReplies.length > 0 && <p role="status">Some replies have missing or invalid parent references and are shown separately.</p>}
         {commentsReady && replies.length === 0 && <p className="post-replies-empty">No replies yet.</p>}
@@ -937,6 +1039,7 @@ function PostDetailContent({ postId, token, user }) {
             replyTarget={replyTarget} renderComposer={renderComposer} />
         ))}
         </div>
+      </div>
       </section>
       {signInPrompt && <ConfirmationModal title={signInPrompt.action === 'reply' ? 'Sign in to reply' : 'Sign in to react'}
         message={signInPrompt.action === 'reply' ? 'Sign in to continue your reply on this post.' : 'After signing in, you can return to this post and choose your reaction.'}
@@ -951,6 +1054,8 @@ function PostDetailContent({ postId, token, user }) {
       </div>
       </div>
     </div>
+    <PostScrollTop storyRef={storyRef} discussionRef={discussionRef} backButtonRef={backButtonRef} layout={layout} />
+    </>
   )
 }
 

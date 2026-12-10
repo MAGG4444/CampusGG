@@ -114,6 +114,8 @@
 .steam-game-detail {
   margin-top: 18px;
   padding: 12px 0 4px;
+}
+.profile-steam .steam-game-detail {
   border-top: 1px solid var(--border);
 }
 .steam-game-detail:focus { outline: none; }

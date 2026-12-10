@@ -38,7 +38,7 @@
 .forum-control-selects select { min-height: 42px; max-width: 100%; padding: 0 28px 0 10px; border: 1px solid var(--forum-line); border-radius: 8px; background: var(--surface-strong); color: var(--text); font: inherit; }
 .forum-feed-heading { margin-top: 22px; padding: 0 0 12px; border-bottom: 1px solid var(--forum-line); color: var(--text-soft); font-size: .8rem; font-weight: 700; }
 .forum-feed-list { width: 100%; }
-.forum-sticky-header { position: sticky; top: var(--connection-sidebar-top, 0px); z-index: 5; background-color: var(--bg); background-image: var(--app-page-background); background-size: var(--forum-background-size, auto); background-position: var(--forum-background-position, 0 0); background-repeat: no-repeat; }
+.forum-sticky-header { z-index: 5; }
 .forum-sticky-header .forum-feed-tabs { margin-bottom: 0; }
 .forum-discussions { width: 100%; }
 .forum-table-header, .forum-post-card { --discussion-columns: minmax(0, 2.4fr) minmax(90px, 1fr) minmax(60px, .6fr) minmax(62px, .55fr) 64px; display: grid; grid-template-columns: var(--discussion-columns); align-items: center; gap: 8px; padding: 2px 8px; border-bottom: 1px solid var(--forum-line); }

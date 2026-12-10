@@ -28,6 +28,10 @@ export class ForumMediaReferenceDto {
 
   @IsIn(['image', 'video'])
   kind!: 'image' | 'video';
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(['body'])
+  placement?: 'body';
 }
 
 export class ForumPostCompositionDto {

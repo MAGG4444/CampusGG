@@ -390,6 +390,48 @@ test('persistent channels filter historical posts and paginate deterministically
     assert.equal((await fetch(mediaPath)).status, 404);
   });
 
+  await t.test('adds a private upload inside an existing post and removes it independently of its gallery', async () => {
+    const service = module.get(MediaService);
+    const gallery = await service.upload(user.id, png);
+    const inline = { ...await service.upload(user.id, png), placement: 'body' };
+    const other = { ...await service.upload(user2.id, png), placement: 'body' };
+    const baseUrl = await app.getUrl();
+    const bodyWith = ({ id }) => 'Before the round.\n\n![Map overview](/forum/media/' + id + ')\n\nAfter the round.';
+    const post = await create({
+      title: 'Map review', channelSlug: 'valorant', content: 'Round review', media: [gallery],
+    });
+    assert.equal(post.status, 201);
+    const path = '/forum/posts/' + post.body.id;
+    const patch = changes => fetch(baseUrl + path, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(changes),
+    });
+    const inlineUrl = baseUrl + '/forum/media/' + inline.id;
+    assert.equal((await fetch(inlineUrl)).status, 404);
+    assert.equal((await patch({ content: bodyWith(inline), media: [gallery, inline] })).status, 400);
+    assert.equal((await patch({ contentFormat: 'markdown', content: bodyWith(other), media: [gallery, other] })).status, 400);
+    assert.equal((await patch({ contentFormat: 'markdown', content: bodyWith(inline), media: [{ ...inline, kind: 'video' }] })).status, 400);
+    assert.equal((await get(path)).body.content, 'Round review');
+    assert.equal((await fetch(baseUrl + '/forum/media/' + other.id)).status, 404);
+    const edited = await patch({ contentFormat: 'markdown', content: bodyWith(inline), media: [gallery, inline] });
+    assert.equal(edited.status, 200);
+    assert.deepEqual((await edited.json()).media, [gallery, inline]);
+    assert.deepEqual(Buffer.from(await (await fetch(inlineUrl)).arrayBuffer()), png);
+    assert.equal((await patch({ title: 'Reviewed map' })).status, 200);
+    const reopened = (await get(path)).body;
+    assert.equal(reopened.content, bodyWith(inline));
+    assert.deepEqual(reopened.media, [gallery, inline]);
+    assert.equal((await patch({ contentFormat: 'plain' })).status, 400);
+    const removed = await patch({ content: 'Round review', media: [gallery] });
+    assert.equal(removed.status, 200);
+    const updated = await removed.json();
+    assert.deepEqual(updated.media, [gallery]);
+    assert.equal(updated.hasImage, true);
+    assert.equal((await fetch(inlineUrl)).status, 404);
+    assert.equal((await call(path, 'DELETE')).status, 200);
+    await service.discard(other.id, user2.id);
+  });
+
   await t.test('published single images and multipart uploads use the editable gallery and original image URL', async () => {
     const baseUrl = await app.getUrl();
     const existing = await db.getRepository(Post).save({

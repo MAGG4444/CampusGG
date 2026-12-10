@@ -1,12 +1,14 @@
 import { draftEditorReturnTo } from '../utils/myContentNavigation.js'
 
 import { useRef, useState } from 'react'
-import { ArrowLeft, FilePenLine } from 'lucide-react'
+import { ArrowLeft, FilePenLine, Hash, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '../context/useAuth.js'
 import { useDraftEditor } from '../hooks/useDraftEditor.js'
 import DraftNavigationDialog from '../components/DraftNavigationDialog.jsx'
+import ChannelLogo from '../components/ChannelLogo.jsx'
+import ForumSelect from '../components/ForumSelect.jsx'
 import PostBodyEditor from '../components/PostBodyEditor.jsx'
 import PostTags from '../components/PostTags.jsx'
 import { AttachmentEditor } from '../components/PostAttachments.jsx'
@@ -18,6 +20,8 @@ import { invalidateForumFeedCache } from '../hooks/useInfiniteForumFeed.js'
 
 import './CreateLobby.css'
 import './CreatePost.css'
+
+const channelSymbol = <Hash size={16} aria-hidden="true" />
 
 function CreatePostEditor() {
   const navigate = useNavigate()
@@ -45,6 +49,12 @@ function CreatePostEditor() {
     (!formData.channelSlug && formData.game ? channels?.find((item) => item.aliases?.includes(formData.game.trim().toLowerCase())) : null)
   const channelMismatch = Boolean(slug && channel && channel.slug !== slug)
   const canPublishChannel = Boolean(channel && !channelMismatch && (!slug || channel.slug === slug))
+  const channelOptions = (channels ?? []).map(item => ({
+    value: item.slug,
+    label: item.name,
+    icon: <ChannelLogo channel={item} small fallback={channelSymbol} />,
+  }))
+  if (channel) channelOptions.push({ value: '', label: 'Clear selection', icon: <X size={16} aria-hidden="true" /> })
 
   function updateField(field, value) {
     if (field === 'media') {
@@ -53,11 +63,13 @@ function CreatePostEditor() {
     setFormData((current) => ({
       ...current,
       [field]: value,
+      ...(field === 'channelSlug' ? { game: '' } : {}),
     }))
 
     setErrors((current) => ({
       ...current,
       [field]: undefined,
+      ...(field === 'channelSlug' ? { game: undefined } : {}),
       ...(['media', 'linkUrl'].includes(field) ? { content: undefined } : {}),
     }))
 
@@ -134,7 +146,7 @@ function CreatePostEditor() {
     <div className="create-lobby-wrapper create-post-wrapper page-enter">
       <DraftNavigationDialog blocker={navigationBlocker} />
       <form
-        className="create-lobby-page create-post-page"
+        className="create-lobby-page create-post-page forum-post-editor"
         onSubmit={handlePublish}
       >
         <header className="create-post-header">
@@ -163,11 +175,18 @@ function CreatePostEditor() {
             {errors.title && <div id="post-title-error" className="field-error" role="alert">{errors.title}</div>}
           </div>
           <div className="create-post-channel-control">
-            <label className="sr-only" htmlFor="post-channel">Post channel</label>
-            {slug ? <input id="post-channel" className={`create-post-channel-input ${channel && !channelMismatch ? 'is-selected' : ''}`} value={channel && !channelMismatch ? channel.name : ''} placeholder="Channel unavailable" readOnly /> : <select id="post-channel" className={`create-post-channel-input ${channel ? 'is-selected' : ''}`} required value={channel?.slug || ''} onChange={(event) => { updateField('channelSlug', event.target.value); setFormData((current) => ({ ...current, game: '' })) }}>
-              <option value="">Post Channel</option>
-              {(channels || []).map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}
-            </select>}
+            {slug ? (
+              <div className="create-post-fixed-channel">
+                {canPublishChannel && <ChannelLogo channel={channel} small fallback={channelSymbol} />}
+                <span><span className="sr-only">Post channel: </span>{canPublishChannel ? channel.name : 'Channel unavailable'}</span>
+              </div>
+            ) : (
+              <ForumSelect id="post-channel" label="Post channel" placeholder="Post channel"
+                placeholderIcon={channelSymbol}
+                options={channelOptions} value={channel?.slug || ''} onValueChange={value => updateField('channelSlug', value)}
+                required disabled={Boolean(isPublishing || blocked || !channels?.length)}
+                invalid={Boolean(errors.game)} describedBy={errors.game ? 'post-channel-error' : undefined} />
+            )}
           </div>
           <Link className="editor-drafts-link" to="/my-content?tab=drafts">
             <FilePenLine size={17} aria-hidden="true" />
@@ -177,7 +196,7 @@ function CreatePostEditor() {
 
         {(channelError || !channels || channels.length === 0 || (slug && (channelMismatch || !channel)) || errors.game) && <div className="create-post-channel-status">
             {channelError ? <p role="alert">{channelError} <button type="button" onClick={retryChannels}>Retry</button></p> : !channels ? <p role="status">Loading channels...</p> : channels.length === 0 ? <p>No game channels are available. <button type="button" onClick={retryChannels}>Retry</button></p> : slug && channelMismatch ? <p role="alert">This draft belongs to {channel.name}. Open it from My Drafts to preserve its channel.</p> : slug && !channel ? <p role="alert">Channel unavailable or draft channel unrecognized. Open the draft from My Drafts to select a channel.</p> : null}
-            {errors.game && <div className="field-error" role="alert">{errors.game}</div>}
+            {errors.game && <div className="field-error" id="post-channel-error" role="alert">{errors.game}</div>}
         </div>}
 
         {canPublishChannel && <PostTags tags={formData.tags} disabled={busy}

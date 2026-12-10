@@ -5,13 +5,14 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { type FindOptionsSelect, QueryFailedError, Repository } from 'typeorm';
 
 import { User } from './user.entity';
 import { randomUUID } from 'node:crypto';
 import { encodeAvatarPng } from './profile-picture';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { deleteAccount } from './delete-account';
 import {
   canonicalRole,
   findGameDefinition,
@@ -26,8 +27,8 @@ export class UsersService {
     private readonly usersRepository: Repository<User>,
   ) {}
 
-  async create(createUserDto: CreateUserDto): Promise<User> {
-    const user = this.usersRepository.create(createUserDto);
+  async create({ email, username, displayName }: CreateUserDto): Promise<User> {
+    const user = this.usersRepository.create({ email, username, displayName });
     return this.usersRepository.save(user);
   }
 
@@ -35,9 +36,43 @@ export class UsersService {
     return this.usersRepository.find();
   }
 
-  async findOne(id: string): Promise<User> {
+  async deleteAccount(id: string, password: string): Promise<void> {
+    const remove = () =>
+      this.usersRepository.manager.transaction((manager) =>
+        deleteAccount(manager, id, password),
+      );
+    try {
+      await remove();
+    } catch (error) {
+      // Two departing members can contend for the same lobby during host succession.
+      if (
+        !(error instanceof QueryFailedError) ||
+        !('code' in error) ||
+        error.code !== '40P01'
+      ) {
+        throw error;
+      }
+      await remove();
+    }
+  }
+
+  findPrivateProfile(id: string): Promise<User> {
+    return this.findOne(id, {
+      id: true,
+      username: true,
+      displayName: true,
+      bio: true,
+      profilePictureVersion: true,
+      gamingProfiles: true,
+      email: true,
+      isAdmin: true,
+    });
+  }
+
+  async findOne(id: string, select?: FindOptionsSelect<User>): Promise<User> {
     const user = await this.usersRepository.findOne({
       where: { id },
+      select,
     });
 
     if (!user) {
@@ -48,10 +83,14 @@ export class UsersService {
   }
 
   async getProfilePicture(id: string): Promise<Buffer> {
-    const user = await this.usersRepository.createQueryBuilder('user')
-      .select('user.id').addSelect('user.profilePicture')
-      .where('user.id = :id AND user.eduVerified = true', { id }).getOne();
-    if (!user?.profilePicture) throw new NotFoundException('Profile picture not found.');
+    const user = await this.usersRepository
+      .createQueryBuilder('user')
+      .select('user.id')
+      .addSelect('user.profilePicture')
+      .where('user.id = :id AND user.eduVerified = true', { id })
+      .getOne();
+    if (!user?.profilePicture)
+      throw new NotFoundException('Profile picture not found.');
     return user.profilePicture;
   }
 
@@ -59,8 +98,10 @@ export class UsersService {
     await this.findOne(id);
     const changes: Partial<User> = {};
     if (dto.avatarPixels !== undefined) {
-      changes.profilePicture = dto.avatarPixels === null ? null : encodeAvatarPng(dto.avatarPixels);
-      changes.profilePictureVersion = dto.avatarPixels === null ? null : randomUUID();
+      changes.profilePicture =
+        dto.avatarPixels === null ? null : encodeAvatarPng(dto.avatarPixels);
+      changes.profilePictureVersion =
+        dto.avatarPixels === null ? null : randomUUID();
     }
 
     if (dto.displayName !== undefined) changes.displayName = dto.displayName;
@@ -90,7 +131,7 @@ export class UsersService {
       if (!result.affected) throw new NotFoundException('User not found');
     }
 
-    return this.findOne(id);
+    return this.findPrivateProfile(id);
   }
 
   /**

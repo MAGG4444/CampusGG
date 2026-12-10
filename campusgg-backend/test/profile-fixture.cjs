@@ -24,6 +24,7 @@ const {
 } = require('../dist/database/migrations/add-user-gaming-profiles');
 const { AddSteamAccount1792368006000 } = require('../dist/database/migrations/add-steam-account');
 const { AddProfilePictures1792368018000 } = require('../dist/database/migrations/1792368018000-add-profile-pictures');
+const { AddUserAdmin1792368026000 } = require('../dist/database/migrations/add-user-admin');
 
 async function createFixture() {
   const url = process.env.DATABASE_URL;
@@ -101,6 +102,7 @@ async function createFixture() {
         AddUserGamingProfiles1792368002000,
         AddSteamAccount1792368006000,
         AddProfilePictures1792368018000,
+        AddUserAdmin1792368026000,
       ],
     });
     await database.initialize();

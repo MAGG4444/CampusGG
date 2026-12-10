@@ -179,7 +179,7 @@ export default function ProfilePreview({ person, children, requestFriend, avatar
         <span className="profile-preview-footer">
           {currentResult?.error ? <button type="button" className="profile-preview-action" onClick={() => { setResult(null); setAttempt(value => value + 1) }}>Retry profile preview</button>
             : !profile ? <span role="status">Loading profile…</span>
-              : relationship === 'none' ? <button type="button" className="profile-preview-action" disabled={!canRequest || sending} onClick={addFriend}>
+              : relationship === 'none' ? <button type="button" className="profile-preview-action add-friend" disabled={!canRequest || sending} onClick={addFriend}>
                 <UserPlus size={16} aria-hidden="true" /> {sending ? 'Sending…' : 'Add Friend'}
               </button> : (
                 <span className="profile-preview-relationship">

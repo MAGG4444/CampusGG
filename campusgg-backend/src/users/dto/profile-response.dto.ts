@@ -32,11 +32,13 @@ export class PublicProfileDto {
 /** Private account information is returned only to the authenticated owner. */
 export class ProfileResponseDto extends PublicProfileDto {
   email: string;
+  isAdmin: boolean;
   universityName: string | null;
 
   constructor(user: User) {
     super(user);
     this.email = user.email;
+    this.isAdmin = user.isAdmin === true;
     this.universityName = privateUniversityFromEmail(user.email);
   }
 }

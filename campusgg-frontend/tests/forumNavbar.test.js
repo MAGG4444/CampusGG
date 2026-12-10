@@ -39,7 +39,7 @@ test('notifications and forum channels switch exclusively by click, hover and ke
     const router = moduleUrl(`import React from ${react}; export const useLocation=()=>({pathname:globalThis.__navbarTestPath,key:globalThis.__navbarTestPath}); export const Link=p=>React.createElement('a',{href:p.to,onClick:p.onClick},p.children); export const NavLink=p=>React.createElement('a',{...p,href:p.to},p.children)`)
     const inbox = await loadComponent(server, 'ForumNotificationInbox', {
       '/node_modules/react-router-dom/dist/index.mjs': router,
-      '/src/hooks/useForumInbox.js': moduleUrl('export const useForumInbox=()=>({page:{items:[]},unreadCount:0,unreadByCategory:{},refresh(){},refreshWhenIdle(){}})'),
+      '/src/hooks/useForumInbox.js': moduleUrl('export const useForumInbox=()=>({pages:{likes:{items:[]}},unreadCount:0,unreadByCategory:{},refresh(){},refreshWhenIdle(){}})'),
       '/src/utils/forumNotificationPresentation.js': new URL('../src/utils/forumNotificationPresentation.js', import.meta.url).href,
       '/src/components/CountBadge.jsx': moduleUrl('export default function Badge(){return null}'),
     })
@@ -82,8 +82,10 @@ test('notifications and forum channels switch exclusively by click, hover and ke
     assert.equal(notifications.props.popoverTarget, renderer.root.findByType('section').props.id)
     const clickNotifications = () => act(async () => toggleNative(!nativeOpen))
     const controls = navigation.findAll(node => node.type === 'a' || node === notifications)
-    assert.equal(controls[0], notifications)
-    assert.equal(controls[1].props.href, '/lobby')
+    assert.equal(controls[0].props.href, '/lobby')
+    assert.equal(controls.at(-3).props.href, '/chat')
+    assert.equal(controls.at(-2), notifications)
+    assert.equal(controls.at(-1).props.href, '/profile')
     const friends = renderer.root.findByProps({ href: '/chat' })
     assert.equal(friends.props['aria-label'], 'Friends, 1 pending friend request')
     assert.equal(friends.findByProps({ className: 'request-count' }).children[0], '1')
@@ -156,4 +158,97 @@ test('dropdown surface is anchored to Forum and joins its trigger', async () => 
   assert.match(css, /\.nav-forum\.is-open\s*>\s*\.nav-link\s*\{[^}]*border-bottom-color:\s*transparent/)
   assert.match(css, /\.nav-forum\.is-open::after\s*\{/)
   assert.match(css, /\.nav-forum-menu\s*\{[^}]*top:\s*calc\(100% - 1px\)/)
+})
+
+test('notification categories keep their content during slow requests and background refreshes', async () => {
+  const oldWindow = globalThis.window
+  const oldFetch = globalThis.fetch
+  const oldAct = globalThis.IS_REACT_ACT_ENVIRONMENT
+  let scheduled
+  const reads = []
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  globalThis.window = Object.assign(new EventTarget(), {
+    setTimeout(fn) { scheduled = fn; return 1 },
+    clearTimeout() { scheduled = null },
+    setInterval() { return 2 },
+    clearInterval() {},
+  })
+  globalThis.fetch = (url, options) => {
+    if (options.method === 'PATCH') return Promise.resolve(new Response(null, { status: 204 }))
+    return new Promise(resolve => reads.push({
+      query: new URL(url).searchParams, signal: options.signal,
+      finish: data => resolve(Response.json(data)),
+    }))
+  }
+  const server = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom' })
+  let renderer
+  try {
+    const { default: Inbox } = await import(await loadComponent(server, 'ForumNotificationInbox', {
+      '/node_modules/react-router-dom/dist/index.mjs': moduleUrl(`import React from ${react}; export const Link=p=>React.createElement('a',{...p,href:p.to},p.children)`),
+      '/src/hooks/useForumInbox.js': new URL('../src/hooks/useForumInbox.js', import.meta.url).href,
+      '/src/utils/forumNotificationPresentation.js': new URL('../src/utils/forumNotificationPresentation.js', import.meta.url).href,
+      '/src/components/CountBadge.jsx': moduleUrl('export default function Badge(){return null}'),
+    }))
+    const viewport = { scrollTop: 0 }
+    await act(async () => {
+      renderer = TestRenderer.create(React.createElement(Inbox, { open: true, token: 'test-session', onOpenChange() {} }), {
+        createNodeMock: element => element.props.className === 'notification-inbox-scroll' ? viewport : null,
+      })
+    })
+    const start = async category => {
+      assert.equal(typeof scheduled, 'function')
+      await act(async () => { scheduled() })
+      assert.equal(reads.at(-1).query.get('category'), category)
+      return reads.at(-1)
+    }
+    const result = (items, nextCursor = null) => ({ items, nextCursor, unreadCount: 2, unreadByCategory: { likes: 2 } })
+    const like = id => ({ id, kind: 'post_like', actorName: id, postId: 'post', postTitle: 'Test post', createdAt: '2026-01-01T00:00:00Z' })
+    const finish = (read, data) => act(async () => read.finish(data))
+    const click = button => act(async () => { button.props.onClick() })
+    const tab = label => renderer.root.findByProps({ 'aria-label': 'Notification categories' }).findAllByType('button').find(button => button.children.includes(label))
+    const region = () => renderer.root.findByProps({ role: 'region' })
+    const more = () => renderer.root.findByProps({ className: 'notification-inbox-action notification-inbox-more' })
+    await finish(await start('likes'), result([like('first')], 'first'))
+    await click(more())
+    assert.equal(reads.at(-1).query.get('before'), 'first')
+    await finish(reads.at(-1), result([like('second')]))
+    const originalRegion = region()
+    viewport.scrollTop = 105
+    await act(async () => region().props.onScroll({ currentTarget: viewport }))
+    await click(tab('Replies'))
+    const stale = await start('replies')
+    assert.equal(region().props['aria-label'], 'Likes')
+    assert.equal(region().findAllByType('a').length, 2)
+    assert.equal(tab('Replies').props['aria-busy'], true)
+    assert.equal(tab('Replies').props['aria-pressed'], true)
+    assert.equal(viewport.scrollTop, 105)
+    await click(tab('Follows'))
+    const follows = await start('follows')
+    assert.equal(stale.signal.aborted, true)
+    await finish(follows, result([]))
+    await finish(stale, result([like('obsolete')]))
+    const empty = () => renderer.root.findByProps({ className: 'notification-inbox-empty' }).children.at(-1)
+    assert.equal(empty(), 'No post follows yet.')
+    assert.equal(viewport.scrollTop, 0)
+    assert.equal(region(), originalRegion)
+    await click(tab('Likes'))
+    assert.equal(region().findAllByType('a').length, 2)
+    assert.equal(viewport.scrollTop, 105)
+    await finish(await start('likes'), result([like('first')], 'first'))
+    assert.equal(region().findAllByType('a').length, 2)
+    await click(tab('Follows'))
+    await start('follows')
+    assert.equal(empty(), 'No post follows yet.')
+    const markAll = renderer.root.findAllByType('button').find(button => button.children.includes('Mark all as read'))
+    await click(markAll)
+    await finish(reads.at(-1), { ...result([]), unreadCount: 0, unreadByCategory: {} })
+    await click(tab('Likes'))
+    assert.deepEqual(region().findAllByType('a').map(link => link.props['data-unread']), [false, false])
+  } finally {
+    if (renderer) await act(async () => renderer.unmount())
+    globalThis.window = oldWindow
+    globalThis.fetch = oldFetch
+    globalThis.IS_REACT_ACT_ENVIRONMENT = oldAct
+    await server.close()
+  }
 })

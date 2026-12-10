@@ -1,8 +1,25 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EditorState, TextSelection } from 'prosemirror-state'
-import { postEditorKeymap, postFormatCommand } from '../src/utils/postRichCommands.js'
+import { history, redo, undo } from 'prosemirror-history'
+import { postEditorKeymap, postFormatCommand, postImageTransaction } from '../src/utils/postRichCommands.js'
 import { readPostDocument, writePostDocument } from '../src/utils/postRichDocument.js'
+
+test('body image insertion keeps marked text on both sides and can be undone and redone', () => {
+  const doc = readPostDocument('Meet **before sunset**.')
+  let state = EditorState.create({ doc, plugins: [history()], selection: TextSelection.create(doc, 6, 12) })
+  const dispatch = tr => { state = state.apply(tr) }
+  const id = '01234567-89ab-4cde-8123-456789abcdef'
+  dispatch(postImageTransaction(state, id, 'At sunset'))
+  assert.deepEqual(state.doc.children.map(node => node.type.name), ['paragraph', 'image', 'paragraph'])
+  assert.equal(state.doc.firstChild.textContent, 'Meet before')
+  assert.equal(state.doc.lastChild.textContent, ' sunset.')
+  assert.deepEqual(readPostDocument(writePostDocument(state.doc)).toJSON(), state.doc.toJSON())
+  assert.equal(undo(state, dispatch), true)
+  assert.deepEqual(state.doc.toJSON(), doc.toJSON())
+  assert.equal(redo(state, dispatch), true)
+  assert.equal(state.doc.child(1).attrs.id, id)
+})
 
 test('inserting a table inside a marked paragraph places typing and Tab in the new header cells', () => {
   const doc = readPostDocument('Play **tonight**.')

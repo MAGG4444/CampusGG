@@ -4,7 +4,7 @@ import remarkParse from 'remark-parse'
 import remarkStringify from 'remark-stringify'
 import remarkDirective from 'remark-directive'
 import remarkGfm from 'remark-gfm'
-import { safePostLink } from './postMarkdown.js'
+import { postBodyImageId, postImageBlock, safePostLink } from './postMarkdown.js'
 
 const markdown = unified().use(remarkParse).use(remarkGfm, { tablePipeAlign: false })
   .use(remarkDirective).use(remarkStringify, { bullet: '-', fences: true })
@@ -25,6 +25,14 @@ export const postRichSchema = new Schema({
   nodes: {
     doc: { content: 'block+' },
     paragraph: { group: 'block', content: 'inline*', ...element('p') },
+    image: {
+      group: 'block', atom: true, attrs: { id: {}, alt: { default: '' } },
+      parseDOM: [{ tag: 'figure[data-post-image]', getAttrs: figure => {
+        const id = postBodyImageId(figure.getAttribute('data-post-image'))
+        return id ? { id, alt: figure.textContent } : false
+      } }],
+      toDOM: node => ['figure', { 'data-post-image': `/forum/media/${node.attrs.id}` }, node.attrs.alt],
+    },
     text: { group: 'inline' },
     heading: {
       group: 'block', content: 'inline*', defining: true, attrs: { level: { default: 2 } },
@@ -117,6 +125,8 @@ function inlines(node) {
 function readBlock(node) {
   switch (node.type) {
     case 'paragraph': {
+      const image = postImageBlock(node)
+      if (image) return nodes.image.create(image)
       const content = inlines(node)
       if (content.at(-1)?.text === ' ' && (content.length === 1 || content.at(-2).type === nodes.hard_break)) {
         content.pop()
@@ -153,6 +163,18 @@ function plainParagraph(text) {
     if (line) content.push(postRichSchema.text(line))
   }
   return nodes.paragraph.create(null, content)
+}
+
+export function readPostBodyImageIds(value, contentFormat = 'markdown') {
+  if (contentFormat !== 'markdown' || !value?.includes('/forum/media/')) return []
+  const ids = new Set()
+  function visit(node) {
+    const image = postImageBlock(node)
+    if (image) ids.add(image.id)
+    else if (!node.type.endsWith('Directive')) node.children?.forEach(visit)
+  }
+  visit(markdown.parse(value))
+  return [...ids]
 }
 
 // Unsupported source stays available in the Markdown editor without a lossy import.
@@ -206,6 +228,9 @@ function writeInline(parent) {
 function writeBlock(node) {
   switch (node.type) {
     case nodes.doc: return { type: 'root', children: node.children.map(writeBlock) }
+    case nodes.image: return { type: 'paragraph', children: [
+      { type: 'image', url: `/forum/media/${node.attrs.id}`, alt: node.attrs.alt },
+    ] }
     case nodes.paragraph: {
       const children = writeInline(node)
       // A space entity gives Markdown a line after a trailing break and keeps blank paragraphs visible.

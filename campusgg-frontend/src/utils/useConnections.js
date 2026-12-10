@@ -1,5 +1,5 @@
 import { onPageReturn } from './onPageReturn.js'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { changeConnection, getConnections, searchPlayers } from '../api/connections.js'
 
 const empty = { friends: [], incoming: [], outgoing: [] }
@@ -8,8 +8,11 @@ export function useConnectionLists(token, friendshipRevision) {
   const [lists, setLists] = useState({ status: 'idle', ...empty })
   const [revision, setRevision] = useState(0)
   const sendingRequests = useRef(new Set())
+  const profileCache = useMemo(() => token ? new Map() : null, [token])
   const listGeneration = useRef(0)
   const refresh = useCallback(() => setRevision(value => value + 1), [])
+
+  useLayoutEffect(() => { profileCache?.clear() }, [profileCache, friendshipRevision])
 
   useEffect(() => {
     if (!token) return undefined
@@ -17,10 +20,23 @@ export function useConnectionLists(token, friendshipRevision) {
     const generation = listGeneration.current
     const current = () => !controller.signal.aborted && generation === listGeneration.current
     getConnections(token, { signal: controller.signal })
-      .then(data => { if (current()) setLists({ status: 'ready', ...data }) })
-      .catch(() => { if (current()) setLists(previous => ({ ...previous, status: 'error' })) })
+      .then(data => {
+        if (!current()) return
+        const friendIds = new Set(data.friends.map(person => person.id))
+        for (const id of profileCache.keys()) if (!friendIds.has(id)) profileCache.delete(id)
+        setLists({ status: 'ready', ...data })
+      })
+      .catch(error => {
+        if (!current()) return
+        if (error.status === 401 || error.status === 403) {
+          profileCache.clear()
+          setLists({ status: 'error', ...empty })
+        } else {
+          setLists(previous => ({ ...previous, status: 'error' }))
+        }
+      })
     return () => controller.abort()
-  }, [token, revision, friendshipRevision])
+  }, [token, revision, friendshipRevision, profileCache])
 
   useEffect(() => {
     if (!token) return undefined
@@ -69,7 +85,7 @@ export function useConnectionLists(token, friendshipRevision) {
     }))
   }
 
-  return { ...lists, requestFriend, acceptRequest, refresh,
+  return { ...lists, profileCache, requestFriend, acceptRequest, refresh,
     cancelRequest: person => removeRequest(person, 'cancel', 'outgoing'),
     declineRequest: person => removeRequest(person, 'decline', 'incoming'),
   }

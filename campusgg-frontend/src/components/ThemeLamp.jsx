@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { chaseAvatars } from './campus-chase/avatars.js'
+import { getTheme, subscribeTheme } from '../utils/theme.js'
 import './ThemeLamp.css'
 
 const maxPull = 40
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export default function ThemeLamp() {
-  const bulb = useRef(null)
+  const lightStrip = useRef(null)
   const gesture = useRef(null)
   const frame = useRef(0)
   const transition = useRef(null)
   const length = useRef(0)
   const [cord, setCord] = useState({ length: 0, angle: 0 })
-  const [light, setLight] = useState(() => document.documentElement.dataset.theme === 'light')
+  const light = useSyncExternalStore(subscribeTheme, getTheme) === 'light'
 
   useEffect(() => () => {
     cancelAnimationFrame(frame.current)
@@ -53,15 +55,14 @@ export default function ThemeLamp() {
 
   function switchTheme() {
     const root = document.documentElement
-    const next = root.dataset.theme === 'light' ? 'dark' : 'light'
+    const next = getTheme() === 'light' ? 'dark' : 'light'
     const apply = () => {
       root.dataset.theme = next
-      setLight(next === 'light')
       try { localStorage.setItem('campusgg-theme', next) } catch { /* Storage may be unavailable. */ }
     }
     if (!document.startViewTransition || reducedMotion()) { apply(); return }
     if (transition.current) return
-    const rect = bulb.current.getBoundingClientRect()
+    const rect = lightStrip.current.getBoundingClientRect()
     const x = rect.left + rect.width / 2
     const y = rect.top + rect.height / 2
     root.style.setProperty('--lamp-origin', `${x}px ${y}px`)
@@ -117,22 +118,23 @@ export default function ThemeLamp() {
     onBlur={() => { if (!gesture.current && length.current) release() }}
     onClick={e => { if (e.detail === 0 && !transition.current) { pull(release); switchTheme() } }}>
     <svg width="116" height="165" viewBox="0 0 116 165" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="lamp-metal"><stop stopColor="#473a28"/><stop offset=".24" stopColor="#b49962"/><stop offset=".48" stopColor="#f1d79a"/><stop offset=".8" stopColor="#a58046"/><stop offset="1" stopColor="#69522f"/></linearGradient>
-        <radialGradient id="lamp-glow"><stop stopColor="#ffe1a0" stopOpacity=".64"/><stop offset="1" stopColor="#ffdf9c" stopOpacity="0"/></radialGradient>
-      </defs>
-      <g strokeLinecap="round">
-        <path d="M50 0v32" stroke="currentColor" strokeWidth="2"/>
-        <path d="M43 31h14v12H43z" fill="url(#lamp-metal)"/>
-        <g transform={`rotate(${cord.angle} 79 59)`} stroke="currentColor" strokeWidth="1.8">
-          <path d={`M79 59 Q78 76 79 ${98 + cord.length}`}/>
-          <circle cx="79" cy={104 + cord.length} r="5"/>
-        </g>
-        <circle className="lamp-halo" cx="50" cy="72" r="38" fill="url(#lamp-glow)"/>
-        <ellipse ref={bulb} className="lamp-bulb" cx="50" cy="69" rx="10" ry="9"/>
-        <path d="M14 64c6-3 10-8 16-16 5-7 12-10 20-10s15 3 20 10c6 8 10 13 16 16v3H14z" fill="url(#lamp-metal)" stroke="#78603c"/>
-        <path d="M14 66q36 8 72 0" stroke="#f3d99b" strokeWidth="3"/>
+      <path className="beacon-hanger" d="M55 0v17m-24 16 24-16 24 16" strokeWidth="2" strokeLinejoin="round" />
+      <g className="beacon-cord" transform={`rotate(${cord.angle} 99 63)`} strokeWidth="2" strokeLinecap="round">
+        <path d={`M99 63 Q98 80 99 ${99 + cord.length}`} />
+        <rect x="94" y={99 + cord.length} width="10" height="13" rx="5" />
       </g>
+      <ellipse className="beacon-glow" cx="55" cy="75" rx="34" ry="4" />
+      <path className="beacon-case" d="M12 31h86l8 8v23l-9 10H13L4 62V39z" />
+      <path className="beacon-glass" d="M15 36h80l5 5v18l-5 5H15l-5-5V41z" />
+      <g className="beacon-crew">
+        {chaseAvatars.map(({ name, cx, cy, width, body, face }, index) => (
+          <g key={name} transform={`translate(${30 + index * 25} ${index === 1 ? 49 : 51}) scale(${20 / width}) translate(${-cx} ${-cy})`}>
+            <path className="beacon-player" d={body} />
+            <path className="beacon-glass" d={face} />
+          </g>
+        ))}
+      </g>
+      <rect ref={lightStrip} className="beacon-strip" x="22" y="67" width="66" height="3" rx="1" />
     </svg>
   </button>
 }

@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import { useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
 import { baseKeymap } from 'prosemirror-commands'
 import { history } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
@@ -6,8 +6,9 @@ import { EditorState } from 'prosemirror-state'
 import { EditorView } from 'prosemirror-view'
 import 'prosemirror-view/style/prosemirror.css'
 import { POST_BODY_LIMIT } from '../utils/postMarkdown.js'
-import { activePostTools, postEditorKeymap, postFormatCommand, selectedPostLink } from '../utils/postRichCommands.js'
+import { activePostTools, postEditorKeymap, postFormatCommand, postImageTransaction, selectedPostLink } from '../utils/postRichCommands.js'
 import { postRichSchema as schema, readPostDocument, writePostDocument } from '../utils/postRichDocument.js'
+import { postMediaUrl } from '../api/forumMedia.js'
 
 function editorAttributes(error, disabled) {
   return ({ doc }) => ({
@@ -19,14 +20,32 @@ function editorAttributes(error, disabled) {
   })
 }
 
-export default function RichPostInput({ ref, value, contentFormat, disabled, error, onChange, onNotice, onActiveChange, onRequestLink, onUnsupported }) {
+export default function RichPostInput({ ref, value, contentFormat, disabled, error, media, imageSources, onChange, onNotice, onActiveChange, onRequestLink, onUnsupported }) {
   const host = useRef(null)
   const editor = useRef(null)
   const latest = useRef(null)
   const source = useRef(null)
   const active = useRef([])
+  const focusAfterUpload = useRef(false)
+  const nodeViews = useMemo(() => ({
+    image(node) {
+      const { id, alt } = node.attrs
+      const figure = document.createElement('figure')
+      figure.className = 'post-body-figure'
+      if (media?.some(item => item.id === id && item.kind === 'image' && item.placement === 'body')) {
+        const image = document.createElement('img')
+        image.className = 'post-inline-image'
+        image.alt = alt
+        image.src = imageSources?.[id] || postMediaUrl(id)
+        figure.append(image)
+      } else {
+        figure.textContent = alt || 'Image unavailable'
+      }
+      return { dom: figure }
+    },
+  }), [media, imageSources])
   useLayoutEffect(() => {
-    latest.current = { value, contentFormat, disabled, error, onChange, onNotice, onActiveChange, onRequestLink, onUnsupported }
+    latest.current = { value, contentFormat, disabled, error, nodeViews, onChange, onNotice, onActiveChange, onRequestLink, onUnsupported }
   })
 
   useImperativeHandle(ref, () => ({
@@ -36,6 +55,23 @@ export default function RichPostInput({ ref, value, contentFormat, disabled, err
       const applied = postFormatCommand(view.state, action, href)?.(view.state, view.dispatch, view)
       view.focus()
       return Boolean(applied)
+    },
+    insertImage(id, alt, register) {
+      const view = editor.current
+      if (!view) return
+      const tr = postImageTransaction(view.state, id, alt)
+      if (!tr) {
+        latest.current.onNotice('Place the cursor in a body paragraph to insert an image.')
+        return
+      }
+      if (writePostDocument(tr.doc).length > POST_BODY_LIMIT) {
+        latest.current.onNotice('This change would exceed the 10,000-character limit.')
+        return
+      }
+      register()
+      view.dispatch(tr.scrollIntoView())
+      if (view.editable) view.focus()
+      else focusAfterUpload.current = true
     },
     selectedLink() {
       const state = editor.current?.state
@@ -57,6 +93,7 @@ export default function RichPostInput({ ref, value, contentFormat, disabled, err
       state: EditorState.create({ doc, plugins }),
       editable: () => !latest.current.disabled,
       attributes: editorAttributes(initial.error, initial.disabled),
+      nodeViews: initial.nodeViews,
       dispatchTransaction(transaction) {
         const props = latest.current
         let markdown
@@ -103,8 +140,12 @@ export default function RichPostInput({ ref, value, contentFormat, disabled, err
   }, [value, contentFormat])
 
   useLayoutEffect(() => {
-    editor.current?.setProps({ editable: () => !disabled, attributes: editorAttributes(error, disabled) })
-  }, [disabled, error])
+    editor.current?.setProps({ editable: () => !disabled, attributes: editorAttributes(error, disabled), nodeViews })
+    if (!disabled && focusAfterUpload.current) {
+      focusAfterUpload.current = false
+      editor.current?.focus()
+    }
+  }, [disabled, error, nodeViews])
 
   return <div ref={host} className="post-rich-input-host" />
 }

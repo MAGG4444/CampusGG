@@ -21,6 +21,7 @@ describe('UsersController', () => {
       create: jest.fn(),
       findAll: jest.fn(),
       findOne: jest.fn(),
+      findPrivateProfile: jest.fn(),
       updateProfile: jest.fn(),
     };
 
@@ -73,6 +74,7 @@ describe('UsersController', () => {
       displayName: 'Student One',
       eduVerified: false,
       verificationToken: 'secret-leak-token',
+      isAdmin: true,
       password: 'secret-password-hash',
       tokenExpiresAt: new Date(),
       createdAt: new Date(),
@@ -83,6 +85,7 @@ describe('UsersController', () => {
 
     const result = await controller.findOne('uuid-1');
     expect(result).not.toHaveProperty('verificationToken');
+    expect(result).not.toHaveProperty('isAdmin');
     expect(result).not.toHaveProperty('password');
     expect(result).toHaveProperty('id', 'uuid-1');
   });
@@ -115,9 +118,10 @@ describe('UsersController', () => {
   });
 
   it('returns private account data only from the authenticated me route', async () => {
-    service.findOne!.mockResolvedValue({
+    service.findPrivateProfile!.mockResolvedValue({
       id: 'uuid-1',
       email: 'student@purdue.edu',
+      isAdmin: true,
       username: 'student',
       displayName: 'Student One',
       gamingProfiles: [],
@@ -127,7 +131,8 @@ describe('UsersController', () => {
       user: { id: 'uuid-1' },
     } as never);
 
-    expect(service.findOne).toHaveBeenCalledWith('uuid-1');
+    expect(service.findPrivateProfile).toHaveBeenCalledWith('uuid-1');
+    expect(result.isAdmin).toBe(true);
     expect(result).toHaveProperty('email', 'student@purdue.edu');
     expect(result.universityName).toBe('Purdue University');
   });

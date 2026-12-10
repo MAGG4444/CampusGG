@@ -44,12 +44,19 @@ test('home sends search and sorting to the combined public feed', async () => {
   }
 })
 
-test('forum header is sticky above a naturally flowing list with shared columns', async () => {
-  const css = await readFile(new URL('../src/pages/Forum.css', import.meta.url), 'utf8')
-  const header = css.match(/\.forum-sticky-header\s*\{([^}]*)\}/)?.[1] || ''
+test('lobby and forum sticky headers align their background to the page in both themes', async () => {
+  const css = await readFile(new URL('../src/App.css', import.meta.url), 'utf8')
+  const header = css.match(/^\.lobby-toolbar,\s*\.forum-sticky-header\s*\{([^}]*)\}/m)?.[1] || ''
   assert.match(header, /position:\s*sticky/)
   assert.match(header, /top:\s*var\(--connection-sidebar-top/)
+  assert.match(header, /background-color:\s*var\(--bg\)/)
   assert.match(header, /background-image:\s*var\(--app-page-background\)/)
+  assert.match(header, /background-size:\s*var\(--sticky-background-size/)
+  assert.match(header, /background-position:\s*var\(--sticky-background-position/)
+})
+
+test('forum posts flow naturally below the header and share its columns', async () => {
+  const css = await readFile(new URL('../src/pages/Forum.css', import.meta.url), 'utf8')
   assert.doesNotMatch(css.match(/\.forum-feed-list\s*\{([^}]*)\}/)?.[1] || '', /overflow|max-height|height\s*:/)
   assert.match(css, /\.forum-table-header,\s*\.forum-post-card\s*\{[^}]*grid-template-columns:\s*var\(--discussion-columns\)/)
 })

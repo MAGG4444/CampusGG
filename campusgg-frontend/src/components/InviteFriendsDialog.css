@@ -1,15 +1,91 @@
-.invite-friends-dialog { width: min(440px, calc(100% - 32px)); max-height: 85vh; border: 1px solid var(--border); border-radius: 14px; padding: 20px; background: var(--surface, #161b22); color: var(--text, #f5f5f5); }
-.invite-friends-dialog::backdrop { background: rgb(0 0 0 / 65%); }
-.invite-friends-dialog form { display: grid; gap: 14px; }
-.invite-friends-dialog h2, .invite-friends-dialog p { margin: 0; }
-.invite-friends-dialog input[type=search] { width: 100%; padding: 10px; color: inherit; background: transparent; border: 1px solid var(--border, #777); border-radius: 8px; }
-.invite-friends-list { max-height: 42vh; overflow: auto; }
-.invite-friend-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 4px; border-bottom: 1px solid var(--border, #777); cursor: pointer; }
-.invite-friend-row small { display: block; color: var(--muted); }
-.invite-friends-dialog footer { display: flex; justify-content: flex-end; gap: 10px; }
-.invite-friends-dialog button, .chat-lobby-invitation button { border: 1px solid var(--border, #777); border-radius: 8px; padding: 8px 12px; color: inherit; background: transparent; font: inherit; cursor: pointer; }
-.invite-friends-dialog button[type=submit] { background: #2563eb; color: white; border-color: #2563eb; }
-.invite-friends-dialog button:disabled, .chat-lobby-invitation button:disabled { opacity: .6; cursor: not-allowed; }
+.invite-friends-dialog {
+  --invite-inset: clamp(16px, 4vw, 24px);
+  --invite-height: min(42rem, calc(100dvh - 32px));
+  --invite-lift: 8px;
+  width: min(28rem, calc(100% - 32px));
+  max-height: var(--invite-height);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+}
+.invite-friends-dialog::backdrop { background: rgb(5 10 18 / .62); backdrop-filter: blur(3px); }
+.invite-friends-dialog form { display: flex; flex-direction: column; max-height: calc(var(--invite-height) - 2px); }
+.invite-friends-dialog :is(h2, h3, p) { margin: 0; }
+.invite-header { display: flex; align-items: flex-start; gap: 12px; padding: var(--invite-inset) var(--invite-inset) 0; }
+.invite-heading-copy { flex: 1; min-width: 0; }
+.invite-heading-copy h2 { color: var(--text); font: 750 1.4rem/1.2 var(--font-display); }
+.invite-heading-copy .invite-lobby-name { margin-top: 4px; color: var(--muted); font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere; }
+.invite-close, .invite-submit, .invite-expiry, .invite-sent, .invite-search { display: inline-flex; align-items: center; gap: 8px; }
+.invite-close { justify-content: center; flex: none; width: 44px; height: 44px; border: none; border-radius: var(--radius-pill); background: transparent; color: var(--muted); }
+.invite-search { flex: none; margin: 16px var(--invite-inset) 8px; min-height: 44px; padding-inline: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--muted); }
+.invite-search input[type=search] { width: 100%; min-width: 0; min-height: 42px; padding: 0; border: 0; background: transparent; color: var(--text); outline: 0; }
+.invite-search input::placeholder { color: var(--muted); }
+.invite-search:focus-within { border-color: var(--gold); outline: 2px solid var(--gold-bright); outline-offset: 1px; }
+.invite-friends-list { height: var(--invite-search-height, auto); min-height: 0; max-height: 23rem; padding: 4px var(--invite-inset) 16px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.invite-group + .invite-group { margin-top: 12px; }
+.invite-group h3 { display: flex; align-items: center; gap: 8px; padding-block: 8px; color: var(--gold-bright); font-size: .8rem; font-weight: 700; line-height: 1.3; }
+.invite-group h3::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.invite-friend-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; }
+.invite-friend-row .chat-avatar { width: 34px; height: 34px; border-radius: 50%; font-size: .78rem; }
+.invite-friend-identity { flex: 1; min-width: 0; line-height: 1.35; }
+.invite-friend-identity :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-friend-identity strong { font-size: .92rem; font-weight: 700; }
+.invite-friend-identity small, .invite-expiry { color: var(--muted); font-size: .78rem; }
+.invite-friend-row input[type=checkbox] { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; clip-path: inset(50%); overflow: hidden; }
+.invite-choice { display: grid; place-items: center; flex: none; width: 21px; height: 21px; border: 1px solid var(--muted); border-radius: 6px; color: transparent; }
+.invite-choice svg { visibility: hidden; }
+.invite-friend-row[data-selected='true'] { background: color-mix(in srgb, var(--gold) 12%, var(--surface)); }
+.invite-friend-row input:checked + .invite-choice { border-color: var(--gold); background: var(--gradient-gold); color: var(--ink); }
+.invite-friend-row input:checked + .invite-choice svg { visibility: visible; }
+.invite-friend-row:has(input:disabled) { cursor: not-allowed; }
+.invite-friend-row:has(input:focus-visible) { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+.invite-sent { flex: none; gap: 4px; color: var(--success); font-size: .78rem; font-weight: 700; }
+.invite-friend-row:has(.invite-sent) { cursor: default; }
+.invite-empty { padding: 18px 8px; color: var(--muted); font-size: .9rem; text-align: center; }
+.invite-error { padding: 6px 8px; color: var(--danger); font-size: .875rem; overflow-wrap: anywhere; }
+.invite-retry { min-height: 44px; padding-inline: 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+.invite-footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px var(--invite-inset); border-top: 1px solid var(--border); }
+.invite-expiry { flex: 1; gap: 6px; line-height: 1.35; }
+.invite-expiry svg, .invite-search > svg { flex: none; }
+.invite-submit { min-height: 44px; justify-content: center; padding: 0 16px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--gradient-gold); color: var(--ink); font: inherit; font-size: .9rem; font-weight: 750; }
+.invite-submit:disabled { background: var(--surface-soft); color: var(--muted); border-color: var(--border); cursor: not-allowed; }
+.invite-friends-dialog :is(.invite-close, .invite-submit, .invite-retry):focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+@media (hover: hover) {
+  .invite-friend-row:has(input:enabled):hover, .invite-close:enabled:hover { background: var(--surface-soft); }
+  .invite-friend-row:has(input:checked):hover { background: color-mix(in srgb, var(--gold) 17%, var(--surface)); }
+  .invite-submit:enabled:hover { box-shadow: var(--shadow-gold); }
+}
+@media (max-width: 480px) {
+  .invite-friends-dialog { --invite-height: calc(100dvh - 16px); --invite-lift: 16px; width: 100%; max-width: 100%; margin: auto auto 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-bottom: 0; }
+  .invite-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+@media (max-height: 380px) {
+  .invite-friends-dialog form { max-height: none; }
+  .invite-friends-list { height: auto; max-height: none; overflow: visible; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .invite-friends-dialog[open] { animation: invite-dialog-in 200ms cubic-bezier(.2,.8,.2,1); }
+  .invite-friends-dialog[open]::backdrop { animation: invite-backdrop-in 160ms ease-out; }
+  .invite-friends-dialog[data-closing='true'] { animation: invite-dialog-out 140ms ease-in both; }
+  .invite-friends-dialog[data-closing='true']::backdrop { animation: invite-backdrop-in 140ms ease-in reverse both; }
+  .invite-friend-row, .invite-close, .invite-submit { transition: background-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast); }
+  .invite-submit:enabled:active { transform: scale(.97); }
+  .invite-submit[aria-busy='true'] svg { animation: invite-send-spin 850ms linear infinite; }
+  .invite-friend-row input:checked + .invite-choice svg { animation: invite-check-in 180ms ease-out; }
+  @keyframes invite-dialog-in { from { opacity: 0; translate: 0 var(--invite-lift); } }
+  @keyframes invite-dialog-out { to { opacity: 0; translate: 0 var(--invite-lift); } }
+  @keyframes invite-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes invite-check-in { from { opacity: 0; scale: .65; } }
+  @keyframes invite-send-spin { to { rotate: 1turn; } }
+}
+.chat-lobby-invitation button { border: 1px solid var(--border, #777); border-radius: 8px; padding: 8px 12px; color: inherit; background: transparent; font: inherit; cursor: pointer; }
+.chat-lobby-invitation button:disabled { opacity: .6; cursor: not-allowed; }
 .lobby-invite-button:not(:disabled) { color: inherit; cursor: pointer; }
 .chat-lobby-invitation { display: grid; gap: 10px; min-width: min(160px, 100%); }
 .chat-lobby-invitation header { display: grid; gap: 2px; }

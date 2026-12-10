@@ -1,12 +1,13 @@
 import DelayedPlaceholder from './DelayedPlaceholder.js'
 import { useBatchReveal } from '../hooks/useBatchReveal.js'
+import { useStickyBackground } from '../hooks/useStickyBackground.js'
 import { apiFetch } from '../api/request.js'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Gamepad2, Zap } from 'lucide-react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useJoinedLobbies } from '../context/useJoinedLobbies.js'
-import LobbyFilters, { ActiveLobbyFilters } from './LobbyFilters.jsx'
+import LobbyFilters, { ActiveLobbyFilters, LobbyFilterDialog } from './LobbyFilters.jsx'
 import LobbyCard from './LobbyCard.jsx'
 import RecommendedLobbies from './RecommendedLobbies.jsx'
 import SearchBar from './SearchBar.jsx'
@@ -17,6 +18,7 @@ import { quickJoin } from '../api/recommendations.js'
 import CurrentLobbyDialog from './CurrentLobbyDialog.jsx'
 
 const LOBBY_BATCH_SIZE = 6
+const mobileFiltersQuery = '(max-width: 680px)'
 const filterDefaults = { game: 'All Games', role: '', skill: 'Any Skill', capacity: 'any', visibility: 'all' }
 
 function LobbyFeed({ restore, onRemember }) {
@@ -38,19 +40,34 @@ function LobbyFeed({ restore, onRemember }) {
   const capacity = params.get('capacity') || filterDefaults.capacity
   const visibility = params.get('visibility') || filterDefaults.visibility
   const searchValue = params.get('q') || ''
-  const [filtersOpen, setFiltersOpen] = useState(() =>
-    restore?.filtersOpen ?? !window.matchMedia?.('(max-width: 550px)').matches
-  )
+  const [filtersOpen, setFiltersOpen] = useState(restore?.filtersOpen ?? true)
+  const [isMobile, setIsMobile] = useState(() => Boolean(window.matchMedia?.(mobileFiltersQuery).matches))
+  const [draftFilters, setDraftFilters] = useState(null)
+  const filterValues = { game: selectedGame, role: selectedRole, skill: selectedSkill, capacity, visibility }
+  useEffect(() => {
+    const media = window.matchMedia?.(mobileFiltersQuery)
+    if (!media) return
+    function switchLayout({ matches }) {
+      setIsMobile(matches)
+      setDraftFilters(null)
+    }
+    media.addEventListener('change', switchLayout)
+    return () => media.removeEventListener('change', switchLayout)
+  }, [])
   const [visibleCount, setVisibleCount] = useState(restore?.visibleCount ?? LOBBY_BATCH_SIZE)
   const [loadingMore, setLoadingMore] = useState(false)
   const pageRef = useRef(null)
   const toolbarRef = useRef(null)
+  useStickyBackground(toolbarRef)
   const resultsRef = useRef(null)
   const sentinelRef = useRef(null)
   const loadingMoreRef = useRef(false)
   const revealTimerRef = useRef(null)
 
   const { user, isAuthenticated, token } = useAuth()
+  const accessibleLobbies = useMemo(() => lobbies.filter(lobby =>
+    lobby.visibility === 'public' || (isAuthenticated && (lobby.visibility === 'friends' || isLobbyJoined(lobby.id)))
+  ), [lobbies, isAuthenticated, isLobbyJoined])
   const viewerGames = useMemo(
     () => [...new Set(
       (user?.gamingProfiles ?? [])
@@ -131,14 +148,14 @@ function LobbyFeed({ restore, onRemember }) {
 
   const filteredLobbies = useMemo(() => {
     const matches = filterLobbyFeed(
-      lobbies.filter(lobby => lobby.visibility === 'public' || isLobbyJoined(lobby.id)),
+      accessibleLobbies,
       searchValue, selectedGame, selectedSkill, capacity, visibility, selectedRole,
     )
     const unrestricted = !searchValue.trim() && selectedGame === 'All Games' && selectedSkill === 'Any Skill' && !selectedRole && capacity === 'any' && visibility === 'all'
     if (!unrestricted || !currentId) return matches
     const index = matches.findIndex(lobby => String(lobby.id) === currentId)
     return index > 0 ? [matches[index], ...matches.slice(0, index), ...matches.slice(index + 1)] : matches
-  }, [lobbies, searchValue, selectedGame, selectedSkill, capacity, visibility, selectedRole, isLobbyJoined, currentId])
+  }, [accessibleLobbies, searchValue, selectedGame, selectedSkill, capacity, visibility, selectedRole, currentId])
 
   const revealList = useBatchReveal()
   const visibleLobbies = filteredLobbies.slice(0, visibleCount)
@@ -237,7 +254,7 @@ function LobbyFeed({ restore, onRemember }) {
     navigate('/signin', { state: { from: { pathname, search, hash } } })
   }
 
-  async function handleJoin(lobby) {
+  async function handleJoin(lobby, returnFocus, confirmation) {
     if (!isAuthenticated) {
       signInFromFeed()
       return
@@ -258,16 +275,18 @@ function LobbyFeed({ restore, onRemember }) {
     joinRequestRef.current = controller
 
     try {
-      const { current } = await attemptLobbyJoin({ lobby, lobbies, refreshMemberships, joinLobby, signal: controller.signal })
+      const conflict = await attemptLobbyJoin({ lobby, joinLobby, signal: controller.signal, confirmation })
       if (controller.signal.aborted) return
-      if (current) {
-        if (String(current.id) === String(lobby.id)) openLobby(current.id)
-        else setConflictLobby(current)
+      if (conflict) {
+        setConflictLobby({ target: lobby, confirmation: conflict, returnFocus })
+        if (confirmation) setJoinError('Your current lobby changed. Review the updated details before switching.')
         return
       }
+      setConflictLobby(null)
       openLobby(lobby.id)
     } catch (error) {
       if (controller.signal.aborted) return
+      if (error.data?.code === 'LOBBY_MEMBERSHIP_CHANGED') setConflictLobby(null)
       if (error?.status === 404 || error?.status === 409) syncRef.current?.refresh()
       setJoinError(
         error?.status === 404 ? 'This lobby is no longer available.' : error instanceof Error
@@ -337,8 +356,9 @@ function LobbyFeed({ restore, onRemember }) {
 
   function handleFilterChange(key, value) {
     const changes = { [key]: value }
-    if (key === 'game' && value !== selectedGame) changes.role = ''
-    updateFilters(changes)
+    if (key === 'game' && value !== (draftFilters?.game ?? selectedGame)) changes.role = ''
+    if (draftFilters) setDraftFilters({ ...draftFilters, ...changes })
+    else updateFilters(changes)
   }
 
   function clearFilters() {
@@ -348,6 +368,8 @@ function LobbyFeed({ restore, onRemember }) {
   function handleSearchChange(value) {
     updateFilters({ q: value })
   }
+  const filterGames = accessibleLobbies.map(lobby => lobby.game)
+  const guestFriendsFilter = visibility === 'friends' && !isAuthenticated
   const hasConstraints = Boolean(searchValue.trim()) || selectedGame !== 'All Games' || selectedSkill !== 'Any Skill' || Boolean(selectedRole) || capacity !== 'any' || visibility !== 'all'
   const recommendationsHidden = Boolean(searchValue.trim()) || selectedSkill !== 'Any Skill' || Boolean(selectedRole) || capacity !== 'any' || visibility !== 'all' || Boolean(currentId)
   function clearAllConstraints() {
@@ -362,7 +384,9 @@ function LobbyFeed({ restore, onRemember }) {
     <section className="lobby-page" ref={pageRef}>
       <div className="lobby-toolbar" ref={toolbarRef} aria-label="Lobby browsing controls">
         <SearchBar value={searchValue} onChange={handleSearchChange} />
-        <button type="button" className="lobby-filters-toggle" aria-controls="lobby-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(open => !open)}>
+        <button type="button" className="lobby-filters-toggle" aria-controls={isMobile ? (draftFilters ? 'lobby-filter-dialog' : undefined) : 'lobby-filters'}
+          aria-haspopup={isMobile ? 'dialog' : undefined} aria-expanded={isMobile ? Boolean(draftFilters) : filtersOpen}
+          onClick={() => isMobile ? setDraftFilters(filterValues) : setFiltersOpen(open => !open)}>
           Filters
         </button>
         <button
@@ -383,13 +407,16 @@ function LobbyFeed({ restore, onRemember }) {
           + Create
         </button>
       </div>
-      <div className={`lobby-feed-layout ${filtersOpen ? 'filters-open' : ''}`}>
+      {isMobile && draftFilters && <LobbyFilterDialog {...draftFilters} availableGames={filterGames}
+        onChange={handleFilterChange} onCancel={() => setDraftFilters(null)}
+        onApply={() => { setDraftFilters(null); updateFilters(draftFilters) }} />}
+      <div className={`lobby-feed-layout ${!isMobile && filtersOpen ? 'filters-open' : ''}`}>
       <div className="lobby-filters-column">
-        <LobbyFilters open={filtersOpen} game={selectedGame} role={selectedRole} skill={selectedSkill} capacity={capacity} visibility={visibility} availableGames={lobbies.filter(lobby => lobby.visibility === 'public' || isLobbyJoined(lobby.id)).map(lobby => lobby.game)} onChange={handleFilterChange} />
+        {!isMobile && <LobbyFilters open={filtersOpen} {...filterValues} availableGames={filterGames} onChange={handleFilterChange} />}
       </div>
       <div className="lobby-feed-content">
       <div ref={resultsRef} className="lobby-results-anchor" />
-      <ActiveLobbyFilters game={selectedGame} role={selectedRole} skill={selectedSkill} capacity={capacity} visibility={visibility} onChange={handleFilterChange} onClear={clearFilters} />
+      <ActiveLobbyFilters {...filterValues} onChange={handleFilterChange} onClear={clearFilters} />
 
       <RecommendedLobbies
         token={token}
@@ -404,7 +431,7 @@ function LobbyFeed({ restore, onRemember }) {
         isLobbyJoined={isLobbyJoined}
       />
       
-      {joinError ? (
+      {joinError && !conflictLobby ? (
         <div className="lobby-join-error" role="alert">
           {joinError}
         </div>
@@ -425,9 +452,10 @@ function LobbyFeed({ restore, onRemember }) {
       ) : visibleLobbies.length === 0 ? (
         <div className="lobby-empty-state">
           <h2>{hasConstraints ? 'No matching lobbies' : 'No lobbies yet'}</h2>
-          <p>{hasConstraints ? 'Try adjusting your search or filters.' : 'Be the first to create one.'}</p>
+          <p>{guestFriendsFilter ? 'Sign in to see lobbies shared with friends.' : hasConstraints ? 'Try adjusting your search or filters.' : 'Be the first to create one.'}</p>
           <div className="lobby-empty-actions">
             {hasConstraints && <button type="button" className="lobby-empty-secondary" onClick={clearAllConstraints}>Clear Filters</button>}
+            {guestFriendsFilter && <button type="button" className="lobby-empty-secondary" onClick={signInFromFeed}>Sign In</button>}
             {!hasConstraints && <button type="button" className="lobby-empty-secondary" onClick={handleFindSquad}>Find a squad</button>}
             <button type="button" className="create-lobby-button" onClick={() => navigate('/create-lobby')}>+ Create</button>
           </div>
@@ -449,7 +477,8 @@ function LobbyFeed({ restore, onRemember }) {
               isJoined={isLobbyJoined(lobby.id)}
               cardRef={String(lobby.id) === currentId ? setJoinedCard : undefined}
               isJoining={String(joiningLobbyId) === String(lobby.id)}
-              onJoin={() => handleJoin(lobby)}
+              onOpen={() => openLobby(lobby.id)}
+              onJoin={event => handleJoin(lobby, event?.currentTarget)}
             />
           ))}
         </section>
@@ -465,7 +494,9 @@ function LobbyFeed({ restore, onRemember }) {
       {currentId && <button type="button" className={`my-lobby-shortcut${showMyLobby ? ' is-visible' : ''}`} aria-label="Open My Lobby" aria-hidden={!showMyLobby} inert={!showMyLobby} tabIndex={showMyLobby ? 0 : -1} onClick={() => openLobby(currentId)}>
         <Gamepad2 size={17} aria-hidden="true" /> My Lobby <ArrowUpRight size={15} aria-hidden="true" />
       </button>}
-      {conflictLobby && <CurrentLobbyDialog lobby={conflictLobby} onCancel={() => setConflictLobby(null)}
+      {conflictLobby && <CurrentLobbyDialog confirmation={conflictLobby.confirmation} returnFocus={conflictLobby.returnFocus} busy={Boolean(joiningLobbyId)} error={joinError}
+        onCancel={() => { setJoinError(''); setConflictLobby(null) }}
+        onSwitch={() => handleJoin(conflictLobby.target, conflictLobby.returnFocus, conflictLobby.confirmation)}
         onView={(id) => { setConflictLobby(null); openLobby(id) }} />}
     </section>
   )

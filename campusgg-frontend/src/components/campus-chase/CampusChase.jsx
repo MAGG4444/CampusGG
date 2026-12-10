@@ -1,5 +1,6 @@
-import { Diamond, Pause, Play, RotateCcw, X } from 'lucide-react'
+import { Diamond, Flag, Pause, Play, RotateCcw, Trophy, X } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { getTheme, subscribeTheme } from '../../utils/theme.js'
 import { createChaseGame } from './chaseGame.js'
 import './CampusChase.css'
 
@@ -9,6 +10,7 @@ const RUNNER_WIDTH = 15
 const PORTAL = [220, 157]
 const ENTRY_MS = 720
 const EXIT_MS = 350
+const LEVEL_CLEAR_MS = 2000
 const movementKeys = {
   ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R',
   w: 'U', s: 'D', a: 'L', d: 'R',
@@ -51,7 +53,7 @@ function exitPose(start, origin, t) {
   }
 }
 
-function drawFlight(ctx, game, backdrop, pose) {
+function drawFlight(ctx, game, backdrop, pose, theme) {
   ctx.clearRect(0, 0, WIDTH, HEIGHT)
   if (pose.reveal > 0) {
     const [cx, cy] = pose.center
@@ -63,7 +65,7 @@ function drawFlight(ctx, game, backdrop, pose) {
     ctx.translate(cx, cy)
     ctx.scale(pose.zoom, pose.zoom)
     ctx.translate(-game.spawn[0], -game.spawn[1])
-    game.drawField(ctx, backdrop)
+    game.drawField(ctx, backdrop, theme)
     ctx.restore()
   }
   game.drawAvatar(ctx, pose.x, pose.y, pose.width, pose.angle * Math.PI / 180)
@@ -75,7 +77,7 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
   const retry = useRef(null)
   const controls = useRef(null)
   const callbacks = useRef(null)
-  const [view, setView] = useState({ stage: 'entering', phase: 'ready', paused: false, collected: 0, total: 0 })
+  const [view, setView] = useState({ stage: 'entering', phase: 'ready', paused: false, level: 1, collected: 0, total: 0 })
   useLayoutEffect(() => {
     callbacks.current = { getReturnOrigin, onStageChange, onExit }
   }, [getReturnOrigin, onStageChange, onExit])
@@ -92,6 +94,9 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
     let visible = true
     let disposed = false
     let elapsed = 0
+    let levelClearTime = 0
+    let backdropLevel
+    let backdropTheme
     let lastFrame = null
     let frame = 0
     let returnStart
@@ -99,10 +104,10 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
     let publishedView
 
     function publish() {
-      const { phase, collected, total } = game.status
+      const { phase, level, collected, total } = game.status
       if (publishedView && publishedView.stage === stage && publishedView.phase === phase
-        && publishedView.collected === collected && publishedView.paused === paused) return
-      publishedView = { stage, phase, paused, collected, total }
+        && publishedView.level === level && publishedView.collected === collected && publishedView.paused === paused) return
+      publishedView = { stage, phase, level, paused, collected, total }
       setView(publishedView)
     }
 
@@ -114,12 +119,12 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
     }
 
     function paint() {
-      if (stage === 'playing') game.draw(ctx, backdrop)
-      else drawFlight(ctx, game, backdrop, currentPose())
+      if (stage === 'playing') game.draw(ctx, backdrop, backdropTheme)
+      else drawFlight(ctx, game, backdrop, currentPose(), backdropTheme)
     }
 
     function needsFrame() {
-      return stage !== 'playing' || (!paused && game.status.phase === 'active')
+      return stage !== 'playing' || (!paused && ['active', 'cleared'].includes(game.status.phase))
     }
 
     function schedule() {
@@ -140,7 +145,17 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
       const dt = lastFrame === null ? 0 : Math.min(80, now - lastFrame)
       lastFrame = now
       if (stage === 'playing') {
-        if (!paused) game.step(dt / 1000)
+        if (!paused && game.status.phase === 'cleared') {
+          levelClearTime += dt
+          if (levelClearTime >= LEVEL_CLEAR_MS) {
+            levelClearTime = 0
+            game.nextLevel()
+            resize()
+            game.start()
+          }
+        } else if (!paused) {
+          game.step(dt / 1000)
+        }
       } else {
         const duration = stage === 'entering' ? ENTRY_MS : EXIT_MS
         elapsed = motion.matches ? duration : elapsed + dt
@@ -166,12 +181,15 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
       const ratio = Math.min(window.devicePixelRatio || 1, 2)
       const width = Math.max(1, Math.round(rect.width * ratio))
       const height = Math.max(1, Math.round(rect.height * ratio))
-      if (surface.width !== width || surface.height !== height || backdrop.width !== width) {
+      const theme = getTheme()
+      if (surface.width !== width || surface.height !== height || backdropLevel !== game.status.level || backdropTheme !== theme) {
+        backdropLevel = game.status.level
+        backdropTheme = theme
         surface.width = backdrop.width = width
         surface.height = backdrop.height = height
         const map = backdrop.getContext('2d')
         map.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
-        game.drawBackdrop(map, rect.width)
+        game.drawBackdrop(map, rect.width, theme)
       }
       ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
       paint()
@@ -182,7 +200,7 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
     }
 
     function changePause(value) {
-      if (stage !== 'playing' || game.status.phase !== 'active' || paused === value) return
+      if (stage !== 'playing' || !['active', 'cleared'].includes(game.status.phase) || paused === value) return
       paused = value
       stopClock()
       publish()
@@ -228,12 +246,13 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
       pause: () => changePause(true),
       restart() {
         game.reset()
+        levelClearTime = 0
         game.start()
         paused = false
         stopClock()
         element.focus({ preventScroll: true })
         publish()
-        paint()
+        resize()
         schedule()
       },
     }
@@ -243,6 +262,7 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
     element.focus({ preventScroll: true })
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(surface)
+    const unsubscribeTheme = subscribeTheme(resize)
     const intersection = window.IntersectionObserver && new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting
       visibilityChanged()
@@ -254,13 +274,16 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
       disposed = true
       stopClock()
       resizeObserver.disconnect()
+      unsubscribeTheme()
       intersection?.disconnect()
       document.removeEventListener('visibilitychange', visibilityChanged)
       controls.current = null
     }
   }, [skin, origin])
 
-  const finished = view.phase === 'lost' || view.phase === 'won'
+  const won = view.phase === 'won'
+  const finished = view.phase === 'lost' || won
+  const cleared = view.phase === 'cleared'
   const playing = view.stage === 'playing'
   useLayoutEffect(() => {
     if (finished && playing) retry.current?.focus({ preventScroll: true })
@@ -279,13 +302,14 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
 
   return (
     <div className="campus-chase" ref={board} tabIndex={-1} role="group" aria-label="Campus Chase game"
-      data-stage={view.stage} data-round={view.phase} onKeyDown={handleKey}
+      data-stage={view.stage} data-round={view.phase} data-level={view.level} onKeyDown={handleKey}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) controls.current?.pause() }}>
       <canvas ref={canvas} className="campus-chase-map" width={WIDTH} height={HEIGHT}
-        role="img" aria-label="Purdue campus maze. Collect the gold dots, avoid the patrol bot, and finish at the star by the Bell Tower."
+        role="img" aria-label={`Purdue campus maze, level ${view.level} of 3. Collect the gold dots, avoid ${view.level === 1 ? 'the patrol' : `all ${view.level} patrols`}, and return to the star at the Bell Tower.`}
         onClick={event => controls.current?.target(event)} />
       {playing && (
-        <div className="campus-chase-score" aria-label={`${view.collected} of ${view.total} gold dots collected`}>
+        <div className="campus-chase-score" aria-label={`Level ${view.level} of 3. ${view.collected} of ${view.total} gold dots collected`}>
+          <span className="campus-chase-level">Level {view.level}/3</span>
           <Diamond size={13} fill="currentColor" aria-hidden="true" />
           <span>{view.collected} / {view.total}</span>
         </div>
@@ -303,13 +327,19 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
           <X size={16} aria-hidden="true" /><span>Exit</span>
         </button>
       )}
-      {playing && (finished || view.paused) && (
+      {playing && (finished || cleared || view.paused) && (
         <div className="campus-chase-result">
-          <strong role="status">{view.paused ? 'Paused' : view.phase === 'won' ? 'Back at the Bell Tower!' : 'Caught by the patrol'}</strong>
+          {won && <>
+            <div className="campus-chase-fireworks" aria-hidden="true"><i /><i /><i /><i /></div>
+            <Trophy className="campus-chase-trophy" aria-hidden="true" />
+          </>}
+          {cleared && !view.paused && <Flag className="campus-chase-flag" aria-hidden="true" />}
+          <strong role="status">{view.paused ? 'Paused' : won ? 'You won!' : cleared ? `Level ${view.level} clear!` : 'Caught by the patrol'}</strong>
+          {cleared && !view.paused && <span>Up next · Level {view.level + 1} · {view.level + 1} patrols</span>}
           {finished && <>
-            <span>{view.collected} of {view.total} dots collected</span>
+            <span>{won ? 'All 3 campus levels cleared.' : `${view.collected} of ${view.total} dots collected`}</span>
             <button className="campus-chase-retry" ref={retry} type="button" onClick={() => controls.current?.restart()}>
-              <RotateCcw size={15} aria-hidden="true" /> Play again
+              <RotateCcw size={15} aria-hidden="true" /> {won ? 'Play again' : `Retry level ${view.level}`}
             </button>
           </>}
         </div>
@@ -317,7 +347,7 @@ export default function CampusChase({ skin, origin, getReturnOrigin, onStageChan
       {playing && (
         <div className="campus-chase-footer">
           <span role="status" className="campus-chase-hint">
-            {finished || view.paused ? '' : view.collected === 0 ? <><span className="campus-chase-full-hint">Use arrow keys or </span>tap a dot to move</> :
+            {finished || cleared || view.paused ? '' : view.collected === 0 ? <><span className="campus-chase-full-hint">Use arrow keys or </span>tap a dot to move</> :
               view.collected === view.total ? 'Return to the star' : 'Dodge the patrol'}
           </span>
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"

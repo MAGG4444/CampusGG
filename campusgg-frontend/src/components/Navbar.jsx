@@ -92,15 +92,15 @@ function Navbar({ headerRef }) {
     !isAuthenticated && Boolean(sessionStorage.getItem(PENDING_EMAIL_KEY))
 
   const authItem = isAuthenticated
-    ? { to: '/profile', label: 'Profile', variant: 'login', icon: UserRound }
-    : { to: '/signin', label: 'Sign In', variant: 'login', icon: LogIn }
+    ? { to: '/profile', label: 'Profile', icon: UserRound }
+    : { to: '/signin', label: 'Sign In', icon: LogIn }
+  const AuthIcon = authItem.icon
 
   const visibleItems = [
     ...navItems,
     ...(hasPendingVerification
       ? [{ to: '/verify-email', label: 'Verify Email', icon: MailCheck }]
       : []),
-    authItem,
   ]
 
   return (
@@ -114,9 +114,6 @@ function Navbar({ headerRef }) {
             <i key={i} className="brand-letter" data-final={i >= 6}>{letter}<b>{word[i]}</b></i>)}</span>
         </Link>
         <nav className="nav" aria-label="Primary navigation">
-          {isAuthenticated && token && <ForumNotificationInbox key={token} token={token}
-            open={menu?.name === 'notifications'}
-            onOpenChange={open => open ? openMenu('notifications') : closeMenu('notifications')} />}
           {visibleItems.map((item) => {
             const Icon = item.icon
             if (item.to === '/forum') return (
@@ -145,15 +142,7 @@ function Navbar({ headerRef }) {
                 aria-label={item.to === '/chat' && incomingCount
                   ? `Friends, ${incomingCount} pending friend ${incomingCount === 1 ? 'request' : 'requests'}`
                   : undefined}
-                className={({ isActive }) =>
-                  [
-                    'nav-link',
-                    isActive ? 'nav-link-active' : '',
-                    item.variant === 'login' ? 'login-button' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')
-                }
+                className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`}
                 to={item.to}
               >
                 {item.to === '/chat' ? <span className="friends-nav-icon" aria-hidden="true">
@@ -164,6 +153,12 @@ function Navbar({ headerRef }) {
               </NavLink>
             )
           })}
+          {isAuthenticated && token && <ForumNotificationInbox key={token} token={token}
+            open={menu?.name === 'notifications'}
+            onOpenChange={open => open ? openMenu('notifications') : closeMenu('notifications')} />}
+          <NavLink to={authItem.to} className={({ isActive }) => `nav-link login-button${isActive ? ' nav-link-active' : ''}`}>
+            <AuthIcon size={17} strokeWidth={2} aria-hidden="true" />{authItem.label}
+          </NavLink>
         </nav>
       </div>
     </header>

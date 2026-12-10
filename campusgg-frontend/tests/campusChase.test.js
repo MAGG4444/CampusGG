@@ -1,19 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createChaseGame } from '../src/components/campus-chase/chaseGame.js'
+import { chaseLevels } from '../src/components/campus-chase/chaseLevels.js'
 import map from '../src/components/campus-chase/purdueMap.json' with { type: 'json' }
 
 const distance = ([x, y], [u, v]) => Math.hypot(u - x, v - y)
 const nodeAt = point => map.nodes.findIndex(node => distance(node, point) < 0.001)
 
-// Compute pedestrian distances from the published geometry independently of
-// the engine's pathfinder. Straight-line distance alone ignores campus walls.
-function walkingDistances(origin) {
+// Clicks on campus intersections during one uninterrupted run with a fixed spawn sample.
+const circuits = [
+  [41, 88, 71, 39],
+  [44, 71, 16, 39, 49],
+  [41, 71, 98, 16, 5, 22, 6],
+]
+
+// Compute pedestrian distances independently of the engine's route selection.
+function walkingDistances(level, origin) {
   const lengths = map.nodes.map(() => Infinity)
   lengths[origin] = 0
   for (let pass = 0; pass < map.nodes.length - 1; pass++) {
     let improved = false
-    for (const path of map.paths) {
+    for (const path of level.paths) {
       for (let i = 1; i < path.length; i++) {
         const a = path[i - 1]
         const b = path[i]
@@ -32,10 +39,8 @@ function walkingDistances(origin) {
   return lengths
 }
 
-const fromPatrol = walkingDistances(map.enemySpawn)
-
-function travel(game, point) {
-  game.target(...point)
+function clickAndWalk(game, node) {
+  game.target(...map.nodes[node])
   for (let frame = 0; frame < 500; frame++) {
     const [x, y] = game.position
     game.step(0.032)
@@ -44,78 +49,144 @@ function travel(game, point) {
   assert.fail('The runner did not reach the selected destination')
 }
 
-test('random starts span connected sidewalks with visual clearance and four seconds of walking clearance', () => {
-  const observed = new Set()
-  const divisions = 2 * map.nodes.length
-  for (let i = 0; i <= divisions; i++) {
-    const sample = Math.min(i / divisions, 1 - Number.EPSILON)
-    const game = createChaseGame(0, () => sample)
-    const node = nodeAt(game.spawn)
-    assert.notEqual(node, -1)
-    assert.deepEqual(game.position, game.spawn)
-    assert.ok(game.spawn[1] >= 82 && game.spawn[1] <= 305, 'spawn stays clear of the mobile HUD')
-    assert.ok(Number.isFinite(fromPatrol[node]))
-    assert.ok(fromPatrol[node] >= 4 * 44 + 7.4)
-    assert.ok(distance(game.spawn, map.nodes[map.enemySpawn]) >= 85)
-    assert.ok(!map.beans.includes(node))
-    assert.notEqual(node, map.home)
-    observed.add(node)
+function clearLevel(game, index) {
+  const level = chaseLevels[index]
+  game.start()
+  for (const node of circuits[index]) clickAndWalk(game, node)
+  assert.deepEqual(game.status, {phase: 'active', level: index + 1, collected: level.beans.length, total: level.beans.length})
+  clickAndWalk(game, level.home)
+  assert.deepEqual(game.position, map.nodes[level.home])
+  assert.equal(game.status.phase, index === 2 ? 'won' : 'cleared')
+}
+
+function enterLevel(index, random = () => 0.5) {
+  const game = createChaseGame(index, random)
+  for (let i = 0; i < index; i++) {
+    clearLevel(game, i)
+    game.nextLevel()
   }
-  assert.ok(observed.size > 1)
-  for (const goal of [...map.beans, map.home]) assert.ok(Number.isFinite(fromPatrol[goal]))
+  return game
+}
+
+test('each level adds connected campus routes, circuits and one patrol', () => {
+  assert.equal(chaseLevels.length, 3)
+  let previous = new Set()
+  let previousCircuits = 0
+  for (const [i, level] of chaseLevels.entries()) {
+    const edges = new Set()
+    const nodes = new Set(level.paths.flat())
+    for (const path of level.paths) {
+      for (let j = 1; j < path.length; j++) {
+        const a = path[j - 1], b = path[j]
+        edges.add(`${Math.min(a, b)}-${Math.max(a, b)}`)
+      }
+    }
+    for (const edge of previous) assert.ok(edges.has(edge))
+    assert.ok(edges.size > previous.size)
+    const circuits = edges.size - nodes.size + 1
+    assert.ok(circuits > previousCircuits)
+    const walk = walkingDistances(level, level.home)
+    for (const n of [...nodes, ...level.beans, ...level.enemySpawns]) assert.ok(Number.isFinite(walk[n]))
+    assert.equal(level.enemySpawns.length, i + 1)
+    assert.equal(new Set(level.enemySpawns).size, i + 1)
+    previous = edges
+    previousCircuits = circuits
+  }
 })
 
-test('input during entry cannot launch or queue movement; the patrol chases an idle runner on landing', () => {
-  const game = createChaseGame(1, () => 0.5)
-  game.target(...map.nodes[map.beans[0]])
-  game.steer('R')
-  for (let i = 0; i < 240; i++) game.step(0.04)
-  assert.deepEqual(game.status, {phase: 'ready', collected: 0, total: 14})
-  assert.deepEqual(game.position, game.spawn)
-  game.start()
-  assert.equal(game.status.phase, 'active')
+test('random starts give visual and four seconds of walking clearance from every patrol on the active map', () => {
+  for (const [index, level] of chaseLevels.entries()) {
+    let sample = 0.5
+    const game = enterLevel(index, () => sample)
+    const walks = level.enemySpawns.map(start => walkingDistances(level, start))
+    const observed = new Set()
+    const divisions = 2 * map.nodes.length
+    for (let i = 0; i <= divisions; i++) {
+      sample = Math.min(i / divisions, 1 - Number.EPSILON)
+      game.reset()
+      const node = nodeAt(game.spawn)
+      assert.notEqual(node, -1)
+      assert.deepEqual(game.position, game.spawn)
+      assert.ok(game.spawn[1] >= 82 && game.spawn[1] <= 305)
+      assert.ok(!level.beans.includes(node))
+      assert.notEqual(node, level.home)
+      for (const [bot, start] of level.enemySpawns.entries()) {
+        assert.ok(Number.isFinite(walks[bot][node]) && walks[bot][node] >= 4 * 44 + 7.4)
+        assert.ok(distance(game.spawn, map.nodes[start]) >= 85)
+      }
+      observed.add(node)
+    }
+    assert.ok(observed.size > 1)
+  }
+})
 
-  // With the runner still, the patrol follows a shortest path at 44 units/s.
-  // Any landing grace period, input gate or restarted clock delays capture.
-  const expected = (fromPatrol[nodeAt(game.spawn)] - 7.4) / 44
+test('each patrol can catch an idle runner, starting immediately on landing', () => {
   const tick = 0.01
-  let elapsed = 0
-  while (elapsed < expected + 0.1 && game.status.phase === 'active') {
-    game.start()
-    game.step(tick)
-    elapsed += tick
+  for (const [index, level] of chaseLevels.entries()) {
+    let sample = 0.5
+    const game = enterLevel(index, () => sample)
+    const walks = level.enemySpawns.map(id => walkingDistances(level, id))
+    const caughtBy = new Set()
+    for (let i = 0; i <= 2 * map.nodes.length && caughtBy.size < walks.length; i++) {
+      sample = Math.min(i / (2 * map.nodes.length), 1 - Number.EPSILON)
+      game.reset()
+      const spawn = game.spawn
+      const node = nodeAt(spawn)
+      const arrivals = walks.map((walk, bot) => (walk[node] - 7.4) / (44 * [1, 0.93, 0.87][bot]))
+      const expected = Math.min(...arrivals)
+      const closestBot = arrivals.indexOf(expected)
+      if (caughtBy.has(closestBot)) continue
+      game.target(...map.nodes[level.beans[0]])
+      game.steer('R')
+      game.step(0.08)
+      game.nextLevel()
+      assert.equal(game.status.phase, 'ready')
+      assert.equal(game.status.level, index + 1)
+      game.start()
+      let elapsed = 0
+      while (elapsed < expected + 0.1 && game.status.phase === 'active') {
+        game.start()
+        game.step(tick)
+        elapsed += tick
+      }
+      assert.equal(game.status.phase, 'lost')
+      assert.ok(Math.abs(elapsed - expected) <= tick + 1e-6)
+      assert.deepEqual(game.position, spawn)
+      caughtBy.add(closestBot)
+    }
+    assert.equal(caughtBy.size, level.enemySpawns.length)
   }
-  assert.equal(game.status.phase, 'lost')
-  assert.ok(Math.abs(elapsed - expected) <= tick + 1e-6, `Captured in ${elapsed}s; expected ${expected}s`)
-  assert.deepEqual(game.position, game.spawn)
-  game.start()
-  assert.equal(game.status.phase, 'lost')
 })
 
-test('retry chooses a fresh start, resets progress, and starts chasing before the next movement input', () => {
-  const game = createChaseGame(2, () => 0)
-  const first = game.spawn
-  game.start()
-  const closest = map.beans.reduce((a, b) =>
-    distance(first, map.nodes[a]) <= distance(first, map.nodes[b]) ? a : b)
-  travel(game, map.nodes[closest])
-  assert.ok(game.status.collected > 0)
-  game.reset()
-  assert.notDeepEqual(game.spawn, first)
-  assert.deepEqual(game.status, {phase: 'ready', collected: 0, total: 14})
-  assert.deepEqual(game.position, game.spawn)
-  game.start()
-  assert.equal(game.status.phase, 'active')
-  for (let i = 0; i < 600; i++) game.step(0.04)
-  assert.equal(game.status.phase, 'lost')
+test('being caught mid-level preserves the level and retry restores the dots with a new landing', () => {
+  for (const [index, level] of chaseLevels.entries()) {
+    const game = enterLevel(index)
+    const spawn = game.spawn
+    game.start()
+    clickAndWalk(game, circuits[index][0])
+    assert.ok(game.status.collected > 0)
+    for (let frame = 0; frame < 500 && game.status.phase === 'active'; frame++) game.step(0.08)
+    assert.equal(game.status.phase, 'lost')
+    game.nextLevel()
+    game.start()
+    assert.equal(game.status.phase, 'lost')
+    game.reset()
+    assert.notDeepEqual(game.spawn, spawn)
+    assert.deepEqual(game.status, {phase: 'ready', level: index + 1, collected: 0, total: level.beans.length})
+  }
 })
 
-test('the outdoor loops allow every pellet to be collected and the tower reached while pursued', () => {
-  const game = createChaseGame(1, () => 0.5)
-  game.start()
-  const circuit = [[347.4, 49.6], [173.1, 303.8], [167.6, 58.3], [393.1, 268.1], [250.7, 287.4]]
-  for (const waypoint of circuit) travel(game, waypoint)
-  assert.deepEqual(game.status, {phase: 'active', collected: 14, total: 14})
-  travel(game, [206, 243.2])
+test('one run wins only after three collections and tower returns, then replay starts a new campaign', () => {
+  const game = createChaseGame(0, () => 0.5)
+  for (const [i, level] of chaseLevels.entries()) {
+    assert.deepEqual(game.status, {phase: 'ready', level: i + 1, collected: 0, total: level.beans.length})
+    clearLevel(game, i)
+    game.start()
+    game.step(0.08)
+    assert.deepEqual(game.position, map.nodes[level.home])
+    game.nextLevel()
+  }
   assert.equal(game.status.phase, 'won')
+  game.reset()
+  assert.deepEqual(game.status, {phase: 'ready', level: 1, collected: 0, total: chaseLevels[0].beans.length})
 })

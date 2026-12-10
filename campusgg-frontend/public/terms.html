@@ -4,32 +4,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CampusGG | Terms of Service</title>
+<link rel="stylesheet" href="./pointer-glow.css">
+<script type="module" src="./pointer-glow.js"></script>
+<script>
+  try {
+    document.documentElement.dataset.theme = localStorage.getItem('campusgg-theme') === 'light' ? 'light' : 'dark'
+  } catch { document.documentElement.dataset.theme = 'dark' }
+</script>
 <style>
-:root { color-scheme: light dark; --accent: #c3983d; }
+:root {
+  color-scheme: dark;
+  --page: light-dark(#f8f9fa, #091425);
+  --text: light-dark(#212529, #f6f8fc);
+  --body: light-dark(#343a40, #cbd5e2);
+  --muted: light-dark(#586067, #93a4ba);
+  --accent: light-dark(#71624b, #f0cf72);
+  --tint: light-dark(#f2f0e7, #192638);
+  --rule: light-dark(#dee2e6, #29364a);
+  --display: Bahnschrift, "Trebuchet MS", sans-serif;
+}
+:root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 16px/1.65 system-ui, -apple-system, BlinkMacSystemFont, sans-serif; background: #f8f9fb; color: #192333; }
-main { max-width: 880px; margin: 0 auto; padding: 48px 24px 64px; }
-.brand { font-size: 1.4rem; font-weight: 800; text-decoration: none; color: inherit; }
-.brand span { color: #97701c; }
-h1 { font-size: clamp(2rem, 6vw, 3.1rem); letter-spacing: -.04em; line-height: 1.1; margin-bottom: .5rem; }
-h2 { font-size: 1.2rem; line-height: 1.35; margin-top: 2rem; }
-a { color: #72530e; text-underline-offset: 3px; }
-.meta { color: #526071; }
-.summary { border-left: 4px solid var(--accent); padding: 14px 18px; background: #eee9dc; margin: 26px 0; }
-nav { padding: 16px 0; border-block: 1px solid #cbd2db; }
-nav ol { columns: 2; padding-left: 24px; }
-li { margin: .35rem 0; }
-footer { margin-top: 36px; border-top: 1px solid #cbd2db; padding-top: 16px; font-size: .9rem; }
-@media (max-width: 600px) { main { padding: 28px 18px; } nav ol { columns: 1; } }
-@media (prefers-color-scheme: dark) { body { background: #101823; color: #e8edf5; } a { color: #edc977; } .brand span { color: #edc977; } .meta { color: #b8c2d0; } .summary { background: #242a32; } nav, footer { border-color: #3d4756; } }
+body { margin: 0; background: var(--page); color: var(--body); font: 1rem/1.65 Aptos, "Segoe UI", sans-serif; }
+.page { width: min(100%, 70rem); margin-inline: auto; padding-inline: clamp(1.1rem, 4vw, 3rem); }
+.masthead { padding-block: 1.1rem; }
+.brand { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font: 750 1.45rem/1 var(--display); text-decoration: none; }
+.brand span { color: var(--accent); }
+main { display: grid; grid-template-columns: 13rem minmax(0, 70ch); gap: 0 clamp(2rem, 5vw, 5rem); align-items: start; padding-block: 1.5rem 3rem; }
+.intro, article { grid-column: 2; }
+h1, h2 { margin: 0; font-family: var(--display); color: var(--text); text-wrap: balance; }
+h1 { font-size: clamp(2.3rem, 5vw, 3.6rem); line-height: 1.05; letter-spacing: -.035em; }
+h2 { font-size: clamp(1.2rem, 2vw, 1.45rem); line-height: 1.3; }
+a { color: var(--accent); text-underline-offset: .2em; }
+:is(a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.meta { margin: .65rem 0 1.45rem; color: var(--muted); font-size: .92rem; }
+.summary { margin: 0; padding: 1rem 1.25rem; border-inline-start: 3px solid var(--accent); border-radius: 0 .5rem .5rem 0; background: var(--tint); }
+.summary strong { color: var(--text); }
+nav { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow-y: auto; padding: .25rem; scrollbar-width: thin; }
+summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 44px; color: var(--text); font-weight: 700; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: .48rem; height: .48rem; margin: -.2rem .4rem 0 0; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+details[open] > summary::after { transform: rotate(225deg); margin-top: .2rem; }
+nav ol { margin: .25rem 0 0; padding-inline-start: 1.8rem; }
+nav li::marker { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+nav a { display: block; padding: .35rem .25rem; color: var(--body); font-size: .91rem; line-height: 1.4; text-decoration: none; }
+nav a:hover, nav a:focus-visible { color: var(--accent); text-decoration: underline; }
+article section { margin-top: 2.25rem; scroll-margin-top: 1.5rem; }
+article p, article ul { margin: .75rem 0 0; }
+article ul { padding-inline-start: 1.5rem; }
+article li + li { margin-top: .45rem; }
+footer { border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; padding-block: 1.1rem 2rem; color: var(--muted); font-size: .9rem; }
+@media (max-width: 48rem) {
+  main { display: block; padding-block: 1rem 2rem; }
+  nav { position: static; max-height: none; margin: 1rem 0; padding: 0; border-block: 1px solid var(--rule); overflow: visible; }
+  nav summary { padding-block: .6rem; }
+  nav ol { margin-bottom: .7rem; }
+  nav a { display: flex; align-items: center; min-height: 44px; }
+  article section { margin-top: 1.75rem; }
+}
 </style>
 </head>
-<body><main>
-<header><a class="brand" href="/">Campus<span>GG</span></a><h1>Terms of Service</h1><p class="meta">Version 1.0 &middot; December 9, 2026</p></header>
-<div class="summary"><strong>Built for students.</strong> CampusGG is an educational senior design project that helps college and university students discover gaming communities, make friends, and find teammates. Use your own school email, represent your student status honestly, and respect your fellow players.</div>
-<nav aria-label="Contents"><strong>Contents</strong><ol>
+<body>
+<header class="masthead page"><a class="brand" href="/">Campus<span>GG</span></a></header>
+<main class="page">
+<header class="intro">
+  <h1 id="terms-title">Terms of Service</h1>
+  <p class="meta">Version 1.0 &middot; <time datetime="2026-12-09">December 9, 2026</time></p>
+  <p class="summary"><strong>Built for students.</strong> CampusGG is an educational senior design project that helps college and university students discover gaming communities, make friends, and find teammates. Use your own school email, represent your student status honestly, and respect your fellow players.</p>
+</header>
+<nav aria-label="Contents"><details open><summary>Contents</summary><ol>
 <li><a href="#acceptance">Agreement and scope</a></li><li><a href="#eligibility">Student eligibility</a></li><li><a href="#account">Your account</a></li><li><a href="#conduct">Community standards</a></li><li><a href="#content">Posts, images and messages</a></li><li><a href="#privacy">Privacy and data</a></li><li><a href="#games">Game services</a></li><li><a href="#lobbies">Lobbies and interactions</a></li><li><a href="#moderation">Reports and moderation</a></li><li><a href="#deletion">Account deletion</a></li><li><a href="#availability">Availability and responsibility</a></li><li><a href="#changes">Changes and contact</a></li>
-</ol></nav>
+</ol></details></nav>
+<article aria-labelledby="terms-title">
 <section id="acceptance"><h2>1. Agreement and scope</h2>
 <p>These Terms of Service govern access to campusgg.net and its associated features (CampusGG, the Service). CampusGG is a student-developed educational project, not an official university service. The project team operates the Service for academic development, testing, and demonstration. References to a university or game do not imply sponsorship, endorsement, or affiliation.</p>
 <p>By creating an account or using the Service, you agree to these terms. If you do not agree, do not create an account or continue using the Service. These terms apply to members and visitors as applicable.</p></section>
@@ -57,12 +103,21 @@ footer { margin-top: 36px; border-top: 1px solid #cbd2db; padding-top: 16px; fon
 <section id="moderation"><h2>9. Reports and moderation</h2>
 <p>Use available reporting features to flag abuse, prohibited material, or suspicious behavior. The project team may review reports and, where appropriate and technically possible, remove content or restrict access to protect users, comply with law, or maintain the Service. We cannot promise continuous monitoring, immediate responses, or removal of every harmful post. Do not use reporting tools to harass or retaliate against other students. For an emergency, contact appropriate emergency services or university safety resources rather than relying on CampusGG.</p></section>
 <section id="deletion"><h2>10. Leaving CampusGG and account deletion</h2>
-<p>You may stop using CampusGG or use the account deletion feature, when available, in your profile's Account section. Permanent deletion requires password confirmation. It removes the active account and associated data, including its profile, game-service links, connections, and messages. Posts you authored and their replies are removed. Your replies on other members' posts may remain as empty deleted-reply placeholders to preserve discussion structure. A lobby you host may transfer to another participant or close if empty.</p>
+<p>You can permanently delete your account from Profile &rarr; Account &rarr; Delete account. Permanent deletion requires password confirmation. It removes the active account and associated data, including its profile, game-service links, connections, and messages. Posts you authored and their replies are removed. Your replies on other members' posts may remain as empty deleted-reply placeholders to preserve discussion structure. A lobby you host may transfer to another participant or close if empty.</p>
 <p>Deleting an account does not delete copies already saved by other people, data held by third-party game providers, or drafts stored on other devices. Data may remain temporarily in backups or logs or be retained where required by law. Account deletion cannot be undone through the application. The project team may also discontinue access to the Service.</p></section>
 <section id="availability"><h2>11. Educational prototype, availability and responsibility</h2>
 <p>CampusGG is an academic software prototype. Features may change, fail, be temporarily unavailable, or be discontinued after the project concludes. To the extent permitted by applicable law, the Service is provided as available without guarantees of uninterrupted operation, accuracy, fitness for a particular purpose, or security. Do not rely on it for critical communication or preservation of important information.</p>
 <p>You remain responsible for your own conduct, content, and decisions. To the extent permitted by law, the project team is not responsible for losses caused by third-party services, other users' conduct, or use of the Service outside its intended educational purpose. Nothing in these terms excludes rights or responsibilities that cannot lawfully be excluded.</p></section>
 <section id="changes"><h2>12. Changes and contact</h2>
 <p>The project team may update these terms as the Service evolves. The current version and date will be published on this page, which is linked beside the website version number. Review changes before continuing to use CampusGG; if you disagree, stop using the Service. For questions about these terms, privacy, account access, or intellectual property concerns, contact the CampusGG project team through the project's established course or team contact channel. For non-sensitive technical issues, see the <a href="https://github.com/MAGG4444/CampusGG/issues" rel="noopener noreferrer">project issue tracker</a>. Do not post passwords, private account details, or sensitive complaints publicly.</p></section>
-<footer><a href="/">Return to CampusGG</a> &middot; Terms version 1.0</footer>
-</main></body></html>
+</article>
+</main>
+<footer class="page"><a href="/">Return to CampusGG</a><span>Terms version 1.0</span></footer>
+<script>
+  const contents = document.querySelector('nav details')
+  const compact = matchMedia('(max-width: 48rem)')
+  function fitContents() { contents.open = !compact.matches }
+  fitContents()
+  compact.addEventListener('change', fitContents)
+</script>
+</body></html>

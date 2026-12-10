@@ -1,5 +1,18 @@
 export const POST_BODY_LIMIT = 10000
 
+export function postBodyImageId(url) {
+  if (!url?.startsWith('/forum/media/')) return
+  return /^\/forum\/media\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(url)?.[1].toLowerCase()
+}
+
+export function postImageBlock(node) {
+  if (node.type !== 'paragraph' || node.children.length !== 1) return null
+  const image = node.children[0]
+  if (image.type !== 'image' || image.title != null) return null
+  const id = postBodyImageId(image.url)
+  return id ? { id, alt: image.alt || '' } : null
+}
+
 export function safePostLink(value) {
   if (typeof value !== 'string' || !/^https?:\/\//i.test(value.trim())) return ''
   try {

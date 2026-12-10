@@ -55,6 +55,34 @@
 .post-body-markdown { min-width: 0; color: var(--text); overflow-wrap: anywhere; line-height: 1.65; }
 .post-body-markdown > * { margin-block: 0; }
 .post-body-markdown > * + * { margin-top: .85em; }
+.post-body-figure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  min-width: 0;
+  margin: 1.1em 0;
+}
+.post-body-figure > button {
+  display: block;
+  max-width: min(100%, 36rem);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: zoom-in;
+}
+.post-body-figure > button:focus-visible,
+.post-body-figure.ProseMirror-selectednode { outline: 2px solid var(--gold-bright); outline-offset: 3px; }
+.post-inline-image {
+  display: block;
+  margin-inline: auto;
+  max-width: min(100%, 36rem);
+  max-height: min(42svh, 21rem);
+  height: auto;
+  width: auto;
+  object-fit: contain;
+  border-radius: 8px;
+}
 .post-body-markdown :is(h1, h2, h3, h4, h5, h6) { color: var(--text); font-family: var(--font-display); line-height: 1.3; }
 .post-body-markdown h1 { font-size: 1.45em; }
 .post-body-markdown h2 { font-size: 1.25em; }

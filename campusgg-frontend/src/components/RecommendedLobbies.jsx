@@ -166,7 +166,7 @@ function RecommendedLobbies({
                   visibility={lobby.visibility}
                   isJoined={isLobbyJoined?.(lobby.id) ?? false}
                   isJoining={String(joiningLobbyId) === String(lobby.id)}
-                  onJoin={() => onJoin(lobby)}
+                  onJoin={event => onJoin(lobby, event.currentTarget)}
                   reasons={reasons}
                 />
               ))}

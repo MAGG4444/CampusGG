@@ -1,4 +1,8 @@
 .profile-page .theme-lamp {
+  --beacon-case: #414c59;
+  --beacon-glass: #17202b;
+  --beacon-player: #aea993;
+  --beacon-light: #a49368;
   position: absolute; top: 0; right: 0; width: 116px; height: 155px;
   display: grid; place-items: start; padding: 0; background: transparent;
   border: 0; color: var(--gold-soft); touch-action: none; user-select: none; cursor: grab;
@@ -7,10 +11,25 @@
 .profile-page .theme-lamp:hover { transform: none; }
 .theme-lamp svg { overflow: visible; }
 .theme-lamp:focus-visible { border-radius: 14px; outline-offset: -2px; }
-.lamp-bulb { fill: #998864; }
-.lamp-halo { opacity: .12; }
-[data-theme="light"] .lamp-bulb { fill: #fff3bf; }
-[data-theme="light"] .lamp-halo { opacity: .95; }
+.theme-lamp .beacon-hanger, .theme-lamp .beacon-cord { stroke: currentColor; }
+.theme-lamp .beacon-case { fill: var(--beacon-case); }
+.theme-lamp .beacon-glass { fill: var(--beacon-glass); }
+.theme-lamp .beacon-player { fill: var(--beacon-player); }
+.theme-lamp .beacon-crew > :nth-child(2) .beacon-player,
+.theme-lamp .beacon-strip, .theme-lamp .beacon-glow { fill: var(--beacon-light); }
+.theme-lamp .beacon-glow { filter: blur(4px); opacity: 0; }
+[data-theme="light"] .theme-lamp {
+  --beacon-case: #414448;
+  --beacon-glass: #25282c;
+  --beacon-player: #fff1c3;
+  --beacon-light: #f4ca63;
+}
+[data-theme="light"] .theme-lamp .beacon-glow { opacity: .5; }
+@media (prefers-reduced-motion: no-preference) {
+  .theme-lamp .beacon-player, .theme-lamp .beacon-strip { transition: fill 180ms ease-out; }
+  [data-theme="light"] .theme-lamp .beacon-crew > :nth-child(2) .beacon-player { transition-delay: 70ms; }
+  [data-theme="light"] .theme-lamp .beacon-crew > :nth-child(3) .beacon-player { transition-delay: 140ms; }
+}
 .lamp-reveal::view-transition { pointer-events: none; }
 .lamp-reveal::view-transition-old(root), .lamp-reveal::view-transition-new(root) {
   animation: none; mix-blend-mode: normal;

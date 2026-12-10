@@ -5,7 +5,6 @@ import { chaseAvatars } from '../components/campus-chase/avatars.js'
 import RevealText, { RevealUnit } from '../components/RevealText.jsx'
 import { inkNavigate } from '../utils/inkNavigate.js'
 import { useNavigate, Link } from 'react-router-dom'
-import VersionLabel from '../components/VersionLabel.jsx'
 import './Home.css'
 
 const highlights = [
@@ -345,13 +344,6 @@ function HomeArena() {
 function Home() {
   const page = useRef(null)
   const navigate = useNavigate()
-  const glow = useRef(null)
-
-  function moveGlow(event) {
-    if (event.pointerType !== 'mouse') return
-    glow.current.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`
-    glow.current.dataset.active = 'true'
-  }
   useEffect(() => {
     if (!window.IntersectionObserver || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const elements = page.current.querySelectorAll('.home-section-heading h2, .home-highlight-card')
@@ -369,8 +361,7 @@ function Home() {
     return () => observer.disconnect()
   }, [])
   return (
-    <div className="home-page" ref={page} onPointerMove={moveGlow} onPointerLeave={() => delete glow.current.dataset.active}>
-      <div className="home-pointer-glow" ref={glow} aria-hidden="true" />
+    <div className="home-page" ref={page}>
       <section className="home-hero" aria-labelledby="home-title">
         <div className="home-hero-copy">
           <p className="page-kicker"><RevealText>Your campus. Your games. Your people.</RevealText></p>
@@ -388,9 +379,6 @@ function Home() {
           <div className="home-signal-row" aria-label="CampusGG community highlights">
             <RevealUnit><span className="home-signal"><Zap size={15} aria-hidden="true" /> Real-time discovery</span></RevealUnit>
             <RevealUnit><span className="home-signal"><Gamepad2 size={15} aria-hidden="true" /> All skill levels</span></RevealUnit>
-          </div>
-          <div className="home-version-terms">
-            <VersionLabel />
           </div>
         </div>
 

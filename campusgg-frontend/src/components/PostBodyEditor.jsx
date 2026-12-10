@@ -1,11 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  Bold, Code, Ellipsis, Eye, EyeOff, Heading2, Italic, Link2, List,
+  Bold, Code, Ellipsis, Eye, EyeOff, Heading2, ImagePlus, Italic, Link2, List,
   ListEnd, ListOrdered, PencilLine, Quote, Redo2, SquareCode, Strikethrough, Superscript,
   Table2, TableColumnsSplit, TableRowsSplit, Undo2,
 } from 'lucide-react'
 import { formatPostSelection, POST_BODY_LIMIT, safePostLink } from '../utils/postMarkdown.js'
-import { readPostDocument, writePostDocument } from '../utils/postRichDocument.js'
+import { postRichSchema, readPostBodyImageIds, readPostDocument, writePostDocument } from '../utils/postRichDocument.js'
+import { removePostMedia, uploadPostMedia } from '../api/forumMedia.js'
 import PostBody from './PostBody.jsx'
 import RichPostInput from './RichPostInput.jsx'
 
@@ -29,7 +30,10 @@ const tableTools = [
 ]
 const editorModes = [['rich', 'Rich text', PencilLine], ['markdown', 'Markdown', Code], ['preview', 'Preview', Eye]]
 
-export default function PostBodyEditor({ value, onChange, error, disabled = false, contentFormat = 'markdown' }) {
+const imageTypes = ['image/jpeg', 'image/png', 'image/webp']
+
+export default function PostBodyEditor({ value, onChange, error, disabled = false, contentFormat = 'markdown',
+  media, imageSources, token, onImageUploaded, onUploading }) {
   const [editingMode, setEditingMode] = useState('rich')
   const [preview, setPreview] = useState(false)
   const mode = preview ? 'preview' : editingMode
@@ -39,6 +43,8 @@ export default function PostBodyEditor({ value, onChange, error, disabled = fals
   const [notice, setNotice] = useState('')
   const inputRef = useRef(null)
   const richRef = useRef(null)
+  const imageInput = useRef(null)
+  const imageUpload = useRef(null)
   const linkInputRef = useRef(null)
   const pendingSelection = useRef(null)
   const linkSelection = useRef(null)
@@ -50,6 +56,18 @@ export default function PostBodyEditor({ value, onChange, error, disabled = fals
     }
     return value
   }, [value, contentFormat, mode])
+
+  useLayoutEffect(() => () => {
+    if (imageUpload.current) {
+      imageUpload.current.abort()
+      onUploading(false)
+    }
+  }, [onUploading])
+
+  function changeBody(text, format) {
+    if (onImageUploaded) onChange(text, format, readPostBodyImageIds(text, format))
+    else onChange(text, format)
+  }
 
   useLayoutEffect(() => {
     if (editingLink) linkInputRef.current?.focus()
@@ -73,7 +91,64 @@ export default function PostBodyEditor({ value, onChange, error, disabled = fals
     setNotice('')
     setLink(null)
     pendingSelection.current = change
-    onChange(change.value, 'markdown')
+    changeBody(change.value, 'markdown')
+  }
+
+  async function insertImage(event) {
+    const file = event.target.files[0]
+    event.target.value = ''
+    if (!file || disabled || imageUpload.current || !onImageUploaded) return
+    if (!imageTypes.includes(file.type) || !file.size || file.size > 8 * 1024 * 1024) {
+      setNotice('Choose a JPEG, PNG or WebP image up to 8 MB.')
+      return
+    }
+    const offset = inputRef.current?.selectionEnd ?? source.length
+    const alt = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 160) || 'Post image'
+    const controller = new AbortController()
+    imageUpload.current = controller
+    setNotice('')
+    setLink(null)
+    onUploading(true)
+    let unclaimedId
+    try {
+      const { id } = await uploadPostMedia(file, token, controller.signal)
+      unclaimedId = id
+      if (controller.signal.aborted) return
+      const register = () => {
+        onImageUploaded(id, file)
+        unclaimedId = null
+      }
+      if (mode === 'rich') {
+        richRef.current?.insertImage(id, alt, register)
+      } else {
+        const { nodes } = postRichSchema
+        const image = writePostDocument(nodes.doc.create(null, nodes.image.create({ id, alt })))
+        const before = source.slice(0, offset)
+        const after = source.slice(offset)
+        const prefix = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'
+        const suffix = after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n'
+        const value = before + prefix + image + suffix + after
+        if (value.length > POST_BODY_LIMIT) {
+          setNotice('This change would exceed the 10,000-character limit.')
+          return
+        }
+        const ids = readPostBodyImageIds(value)
+        if (!ids.includes(id)) {
+          setNotice('Place the cursor in a paragraph to insert an image.')
+          return
+        }
+        const caret = before.length + prefix.length + image.length + 2
+        register()
+        pendingSelection.current = { start: caret, end: caret }
+        onChange(value, 'markdown', ids)
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) setNotice(err.message || 'Image upload failed. Try again.')
+    } finally {
+      if (unclaimedId) void removePostMedia(unclaimedId, token).catch(() => {})
+      imageUpload.current = null
+      if (!controller.signal.aborted) onUploading(false)
+    }
   }
 
   function selectTool(action) {
@@ -141,19 +216,26 @@ export default function PostBodyEditor({ value, onChange, error, disabled = fals
       <div className="post-body-editor-heading">
         <label id="post-body-label" className="create-label" htmlFor="post-content">Body</label>
         <div className="post-body-modes" role="group" aria-label="Editor mode">
-          {editorModes.map(([id, label, Icon]) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => switchMode(id)}>
+          {editorModes.map(([id, label, Icon]) => <button key={id} type="button" disabled={disabled} aria-pressed={mode === id} onClick={() => switchMode(id)}>
             <Icon size={14} aria-hidden="true" /> {label}
           </button>)}
         </div>
       </div>
       {preview && (
         <div className="post-body-preview" aria-label="Post preview">
-          {value.trim() ? <PostBody content={value} contentFormat={contentFormat} /> : <p className="post-body-preview-empty">Nothing to preview yet.</p>}
+          {value.trim() ? <PostBody content={value} contentFormat={contentFormat} media={media} imageSources={imageSources} /> : <p className="post-body-preview-empty">Nothing to preview yet.</p>}
         </div>
       )}
       <div hidden={preview}>
           <div className="post-format-tools" role="group" aria-label="Text formatting" data-expanded={more}>
             {mainTools.map(toolButton)}
+            {onImageUploaded && <>
+              <input ref={imageInput} type="file" hidden accept={imageTypes.join(',')} aria-label="Body image file" onChange={insertImage} />
+              <button type="button" className="post-format-button" aria-label="Insert image in body"
+                title={media.length >= 4 ? 'Four attachments per post' : 'Insert image in body'}
+                disabled={disabled || media.length >= 4} onMouseDown={event => event.preventDefault()}
+                onClick={() => imageInput.current?.click()}><ImagePlus size={16} aria-hidden="true" /></button>
+            </>}
             <button type="button" className="post-format-button" aria-label="More formatting" title="More formatting"
               disabled={disabled} aria-expanded={more} onClick={() => setMore(!more)}>
               <Ellipsis size={18} aria-hidden="true" />
@@ -184,7 +266,7 @@ export default function PostBodyEditor({ value, onChange, error, disabled = fals
             </div>
           )}
           {editingMode === 'rich' ? <RichPostInput ref={richRef} value={value} contentFormat={contentFormat}
-            onChange={onChange} error={error} disabled={disabled} onActiveChange={setActiveTools} onNotice={setNotice}
+            media={media} imageSources={imageSources} onChange={changeBody} error={error} disabled={disabled} onActiveChange={setActiveTools} onNotice={setNotice}
             onRequestLink={() => selectTool('link')}
             onUnsupported={() => {
               setEditingMode('markdown')
@@ -192,7 +274,7 @@ export default function PostBodyEditor({ value, onChange, error, disabled = fals
             }} /> : <textarea id="post-content" ref={inputRef} className="create-post-content-input" value={source}
             placeholder="Write your post..." maxLength={POST_BODY_LIMIT} disabled={disabled}
             aria-invalid={Boolean(error)} aria-describedby={error ? 'post-content-error' : undefined}
-            onChange={event => { setNotice(''); setLink(null); onChange(event.target.value, 'markdown') }}
+            onChange={event => { setNotice(''); setLink(null); changeBody(event.target.value, 'markdown') }}
             onKeyDown={event => {
               if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return
               const action = shortcuts[event.key.toLowerCase()]

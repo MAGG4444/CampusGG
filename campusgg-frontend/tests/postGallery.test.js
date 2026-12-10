@@ -108,6 +108,17 @@ test('the post viewer opens the selected image and cycles through photos in atta
     assert.equal(imageId(), 'first')
     assert.equal(viewer().findAllByProps({ 'aria-label': 'Next image' }).length, 0)
     assert.equal(viewer().findAllByProps({ 'aria-label': 'Previous image' }).length, 0)
+
+    const id = 'eed9871f-24f2-448f-8eb9-ab33ef18d893'
+    const combined = [{ id, kind: 'image', placement: 'body' }, media[0]]
+    await act(async () => renderer.update(React.createElement(PublishedAttachments, {
+      media: combined, content: `![The rotation](/forum/media/${id})`, contentFormat: 'markdown',
+    })))
+    assert.equal(grid().props['data-count'], 1)
+    await click(renderer.root.findByProps({ 'aria-label': 'Enlarge image: The rotation' }))
+    assert.equal(imageId(), id)
+    await press('ArrowRight')
+    assert.equal(imageId(), 'first')
   } finally {
     if (renderer) await act(async () => renderer.unmount())
     globalThis.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment

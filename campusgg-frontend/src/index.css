@@ -17,6 +17,9 @@
   --gold-bright: #f0cf72;
   --gold-soft: #ead68e;
   --gold-deep: #aa842b;
+  --action-gold: var(--gold-bright);
+  --action-gold-hover: #f8de94;
+  --action-gold-border: var(--gold);
   --text: #f6f8fc;
   --text-soft: #cbd5e2;
   --muted: #93a4ba;

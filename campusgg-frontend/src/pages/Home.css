@@ -47,12 +47,9 @@
 .squad-avatar:active { cursor: grabbing; }
 .squad-avatar-hit { display: none; }
 @media (pointer: coarse), (max-width: 520px) { .squad-avatar-hit { display: inline; } }
-.home-pointer-glow { display: none; }
-@media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
-  .home-pointer-glow { display: block; position: fixed; left: -200px; top: -200px; width: 400px; height: 400px; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(circle, color-mix(in srgb, var(--gold) 15%, transparent), transparent 68%); transition: opacity 180ms ease; }
-  .home-pointer-glow[data-active] { opacity: 1; }
-}
 .squad-bubble { fill: #202a39; stroke: #657080; stroke-width: 1.25; }
+[data-theme="light"] .squad-bubble { fill: var(--surface); stroke: var(--gold); }
+[data-theme="light"] .squad-face > path:first-child { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; paint-order: stroke fill; }
 .arena-core { position: absolute; left: 50%; top: 51%; width: 40%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 3px; pointer-events: none; }
 .arena-logo { display: block; width: 66%; height: auto; }
 .arena-core strong { color: var(--text); font: 800 clamp(1.35rem, 2.4vw, 2.1rem)/1.05 var(--font-display); letter-spacing: -.035em; }
@@ -109,8 +106,3 @@
 @keyframes feature-in { from { opacity: 0; translate: 0 24px; } to { opacity: 1; translate: 0 0; } }
 
 @keyframes squad-enter { from { opacity: 0; translate: 0 14px; } to { opacity: 1; translate: 0 0; } }
-
-.home-version-terms {
-  margin-top: 24px;
-  line-height: 1.6;
-}

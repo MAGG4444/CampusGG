@@ -15,14 +15,24 @@ const categories = [
 ]
 
 export default function ForumNotificationInbox({ token, open, onOpenChange }) {
-  const [category, setCategory] = useState(categories[0])
+  const [{ requested, previous, backward }, setSelection] = useState({ requested: categories[0], previous: categories[0], backward: false })
   const triggerRef = useRef(null)
   const panelRef = useRef(null)
+  const listRef = useRef(null)
+  const scrollOffsets = useRef({})
   const panelId = useId()
   const {
-    page, unreadCount, unreadByCategory, loading, error, markingAll,
+    pages, unreadCount, unreadByCategory, loading, loadingMore, error, markingAll,
     markAllRead, openNotification, refresh, refreshWhenIdle, loadMore,
-  } = useForumInbox(token, category.id)
+  } = useForumInbox(token, requested.id)
+  const switching = !pages[requested.id] && !error && Boolean(pages[previous.id])
+  const category = switching ? previous : requested
+  const page = pages[category.id]
+  const selectedIndex = categories.indexOf(requested)
+
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = scrollOffsets.current[category.id] ?? 0
+  }, [category.id])
 
   function positionPanel() {
     const anchor = triggerRef.current?.getBoundingClientRect()
@@ -64,7 +74,7 @@ export default function ForumNotificationInbox({ token, open, onOpenChange }) {
         data-unread={unreadCount > 0}
         aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         title="Notifications" popoverTarget={panelId} aria-controls={panelId} aria-expanded={open}>
-        <Bell size={18} aria-hidden="true" />
+        <Bell size={17} aria-hidden="true" />
         <CountBadge count={unreadCount} cap={99} className="notification-inbox-badge" />
       </button>
       <section ref={panelRef} id={panelId} className="notification-inbox" popover="auto" onBeforeToggle={handleBeforeToggle}
@@ -76,31 +86,36 @@ export default function ForumNotificationInbox({ token, open, onOpenChange }) {
               onClick={markAllRead}>{markingAll ? 'Marking as read…' : 'Mark all as read'}</button>
           )}
         </div>
-        <div className="notification-inbox-categories" role="group" aria-label="Notification categories">
-          {categories.map(item => (
-            <button key={item.id} type="button" aria-pressed={category.id === item.id} onClick={() => setCategory(item)}>
+        <div className="notification-inbox-categories" role="group" aria-label="Notification categories"
+          style={{ '--category-index': selectedIndex, '--category-count': categories.length }}
+          data-backward={backward || undefined}>
+          {categories.map((item, index) => (
+            <button key={item.id} type="button" aria-pressed={requested === item}
+              aria-busy={switching && requested === item || undefined}
+              onClick={() => { if (requested !== item) setSelection({ requested: item, previous: category, backward: index < selectedIndex }) }}>
               <item.icon size={15} aria-hidden="true" /> {item.label}
               {unreadByCategory[item.id] > 0 && <span className="notification-inbox-tab-count">{unreadByCategory[item.id] > 99 ? '99+' : unreadByCategory[item.id]}<span className="sr-only"> unread</span></span>}
             </button>
           ))}
         </div>
-        <div className="notification-inbox-scroll" aria-label={category.label}>
+        <div ref={listRef} className="notification-inbox-scroll" role="region" aria-label={category.label} aria-busy={loading || switching}
+          onScroll={event => { scrollOffsets.current[category.id] = event.currentTarget.scrollTop }}>
           {error && <div className="notification-inbox-feedback" role="alert">
             <p>{error}</p>
             <button className="notification-inbox-action" type="button" onClick={refresh} disabled={loading}>Try again</button>
           </div>}
           {!page && !error && <p className="notification-inbox-empty" role="status">Loading notifications…</p>}
-          {page?.items.length === 0 && !loading && !error && (
+          {page?.items.length === 0 && !error && (
             <p className="notification-inbox-empty"><Inbox size={20} aria-hidden="true" /> {category.empty}</p>
           )}
           {page?.items.length > 0 && (
-            <ul className="notification-inbox-list" aria-busy={loading}>
+            <ul className="notification-inbox-list">
               {page.items.map(item => {
                 const Icon = category.icon
                 return (
                   <li key={item.id}>
                     <Link className="notification-inbox-item" data-unread={!item.readAt} to={forumNotificationTarget(item)}
-                      onClick={() => { openNotification(item); panelRef.current.hidePopover() }}>
+                      onClick={() => { openNotification(item, category.id); panelRef.current.hidePopover() }}>
                       <span className="notification-inbox-icon"><Icon size={17} aria-hidden="true" /></span>
                       <span className="notification-inbox-copy">
                         <span><strong>{item.actorName}</strong> {forumActivityText[item.kind]}</span>
@@ -116,8 +131,8 @@ export default function ForumNotificationInbox({ token, open, onOpenChange }) {
             </ul>
           )}
           {page?.nextCursor && (
-            <button className="notification-inbox-action notification-inbox-more" type="button" disabled={loading}
-              onClick={loadMore}>{loading ? 'Loading…' : 'Load older notifications'}</button>
+            <button className="notification-inbox-action notification-inbox-more" type="button" disabled={loading || switching}
+              onClick={loadMore}>{loadingMore && !switching ? 'Loading…' : 'Load older notifications'}</button>
           )}
         </div>
       </section>

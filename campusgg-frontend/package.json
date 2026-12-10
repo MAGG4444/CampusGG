@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "linkifyjs": "^4.4.0",
     "lucide-react": "^1.46.0",
     "prosemirror-commands": "^1.7.2",

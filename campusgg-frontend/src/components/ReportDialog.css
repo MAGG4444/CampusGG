@@ -1,0 +1,19 @@
+.report-dialog h2 { margin: 0 0 16px; }
+.report-dialog form { display: grid; gap: 14px; }
+.report-dialog label, .report-dialog-field { display: grid; gap: 8px; }
+.report-dialog textarea {
+  width: 100%;
+  min-height: 70px;
+  padding: 10px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+}
+.report-dialog :focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+.report-dialog .confirmation-modal-actions { margin-top: 0; }
+.report-dialog .confirmation-modal-confirm { background: var(--gradient-gold); }
+.report-dialog .confirmation-modal-cancel:hover:not(:disabled) { background: var(--surface-soft); }
+.report-dialog .confirmation-modal-confirm:hover:not(:disabled) { filter: brightness(1.04); }

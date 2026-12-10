@@ -17,7 +17,7 @@
 .lobby-header-placeholder-lines { display: contents; }
 .lobby-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .lobby-detail-header h1, .lobby-title-placeholder { grid-area: title; }
-.lobby-detail-header h1 { margin: 0; font-family: var(--font-display); font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; overflow-wrap: anywhere; }
+.lobby-detail-header h1 { min-width: 0; margin: 0; font-family: var(--font-display); font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lobby-meta, .lobby-subtitle, .lobby-description { margin: 12px 0 0; color: var(--text-soft); overflow-wrap: anywhere; }
 .lobby-meta { margin-top: 6px; color: var(--muted); font-size: 0.88rem; text-transform: capitalize; }
 .lobby-description { max-width: 850px; line-height: 1.6; }

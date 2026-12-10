@@ -31,6 +31,11 @@ import { AddForumPostImages1792368023000 } from './migrations/add-forum-post-ima
 import { AddForumMedia1792368023000 } from './migrations/add-forum-media';
 import { AddForumPostComposition1792368024000 } from './migrations/add-forum-post-composition';
 import { MigratePostImagesToMedia1792368025000 } from './migrations/migrate-post-images-to-media';
+import { AddUserAdmin1792368026000 } from './migrations/add-user-admin';
+import { AddReportModeration1792368027000 } from './migrations/add-report-moderation';
+import { AddModerationActions1792368028000 } from './migrations/add-moderation-actions';
+import { AddModerationNoticeReadAt1792368029000 } from './migrations/add-moderation-notice-read-at';
+import { AddModerationAppeals1792368030000 } from './migrations/add-moderation-appeals';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
 
@@ -69,6 +74,11 @@ export default new DataSource({
     AddForumMedia1792368023000,
     AddForumPostComposition1792368024000,
     MigratePostImagesToMedia1792368025000,
+    AddUserAdmin1792368026000,
+    AddReportModeration1792368027000,
+    AddModerationActions1792368028000,
+    AddModerationNoticeReadAt1792368029000,
+    AddModerationAppeals1792368030000,
   ],
   migrationsTransactionMode: 'all',
 });

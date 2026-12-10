@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Test } = require('@nestjs/testing');
 const { JwtModule, JwtService } = require('@nestjs/jwt');
+const { getRepositoryToken } = require('@nestjs/typeorm');
 const { ValidationPipe } = require('@nestjs/common');
 const { DataSource } = require('typeorm');
 const { User } = require('../dist/users/user.entity');
@@ -44,6 +45,7 @@ test('friend feedback and permanent pair-scoped history removal', async t => {
     controllers: [ConnectionsController, DirectMessagesController],
     providers: [
       { provide: ConnectionsService, useValue: service },
+      { provide: getRepositoryToken(User), useValue: db.getRepository(User) },
       { provide: DirectMessagesService, useValue: dm },
       { provide: SteamService, useValue: {} },
     ],

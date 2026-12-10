@@ -15,23 +15,23 @@ import ProfilePreview from '../components/ProfilePreview.jsx'
 import ChatAvatar from '../components/chat/ChatAvatar.jsx'
 import { attemptLobbyJoin } from '../utils/currentLobby.js'
 import { useNotifications } from '../components/notifications/useNotifications.js'
+import { apiFetch } from '../api/request.js'
 import './LobbyDetail.css'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 const INITIAL_MEMBERS = 8
 
 function LobbyDetail() {
   const { lobbyId } = useParams()
-  const { user, token } = useAuth()
-  return <LobbyDetailContent key={`${lobbyId}:${token ?? 'guest'}`} lobbyId={lobbyId} user={user} token={token} />
+  const { user, token, accessToken } = useAuth()
+  return <LobbyDetailContent key={`${lobbyId}:${token ?? 'guest'}`} lobbyId={lobbyId} user={user} token={token} socketToken={accessToken} />
 }
 
-function LobbyDetailContent({ lobbyId, user, token }) {
+function LobbyDetailContent({ lobbyId, user, token, socketToken }) {
   const navigate = useNavigate()
   const location = useLocation()
   const returnTo = myContentReturnTo(location.state, '/lobby')
   const returnLabel = returnTo === '/lobby' ? 'Lobby Feed' : 'My Content'
-  const { joinLobby, leaveLobby, deleteLobby, refreshLobbyMembers, refreshMemberships, forgetLobby } = useJoinedLobbies()
+  const { joinLobby, leaveLobby, deleteLobby, refreshLobbyMembers, forgetLobby } = useJoinedLobbies()
   const { addNotification } = useNotifications()
   const [lobby, setLobby] = useState(null)
   const [participants, setParticipants] = useState([])
@@ -63,7 +63,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
       setLoadError('')
       setMissing(false)
       try {
-        const response = await fetch(`${API_URL}/lobbies/${encodeURIComponent(lobbyId)}`, { signal: controller.signal })
+        const response = await apiFetch(`/lobbies/${encodeURIComponent(lobbyId)}`, { token, signal: controller.signal })
         if (!response.ok) {
           if (response.status === 404 && !cancelled) {
             forgetLobby(lobbyId)
@@ -104,7 +104,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
         currentRoleRef.current = role
         setParticipants(members)
         // Other members see host edits on the existing polling cadence.
-        const response = await fetch(`${API_URL}/lobbies/${encodeURIComponent(lobbyId)}`, { signal: controller.signal })
+        const response = await apiFetch(`/lobbies/${encodeURIComponent(lobbyId)}`, { token, signal: controller.signal })
         if (response.ok && active && !leavingRef.current) {
           const updated = await response.json()
           if (active && !leavingRef.current) setLobby(current => {
@@ -134,28 +134,27 @@ function LobbyDetailContent({ lobbyId, user, token }) {
   const isFull = lobby?.participantLimit != null && participants.length >= lobby.participantLimit
   const visibleMembers = expanded ? participants : participants.slice(0, INITIAL_MEMBERS)
 
-  async function handleJoin() {
+  async function handleJoin(returnFocus, confirmation) {
     if (!token) { navigate('/signin'); return }
-    if (isFull || lobby.visibility !== 'public' || joinRequestRef.current) return
+    if ((!confirmation && (isFull || lobby.visibility !== 'public')) || joinRequestRef.current) return
     setIsSubmitting(true)
     setFeedback('')
     const controller = new AbortController()
     joinRequestRef.current = controller
     try {
-      const { current } = await attemptLobbyJoin({ lobby, lobbies: [lobby], refreshMemberships, joinLobby, signal: controller.signal })
+      const conflict = await attemptLobbyJoin({ lobby, joinLobby, signal: controller.signal, confirmation })
       if (controller.signal.aborted) return
-      if (current) {
-        if (String(current.id) === String(lobby.id)) {
-          const members = await refreshLobbyMembers(lobby.id, controller.signal)
-          if (!controller.signal.aborted) setParticipants(members)
-        }
-        else setConflictLobby(current)
+      if (conflict) {
+        setConflictLobby({ confirmation: conflict, returnFocus })
+        if (confirmation) setFeedback('Your current lobby changed. Review the updated details before switching.')
         return
       }
+      setConflictLobby(null)
       const members = await refreshLobbyMembers(lobby.id, controller.signal)
       if (!controller.signal.aborted) setParticipants(members)
     } catch (error) {
       if (controller.signal.aborted) return
+      if (error.data?.code === 'LOBBY_MEMBERSHIP_CHANGED') setConflictLobby(null)
       setFeedback(error instanceof Error ? error.message : 'Unable to join lobby.')
     } finally {
       if (joinRequestRef.current === controller) joinRequestRef.current = null
@@ -230,11 +229,11 @@ function LobbyDetailContent({ lobbyId, user, token }) {
   return <div {...friendsPress} className="lobby-detail-wrapper page-enter">
     <header className="lobby-detail-header">
       {backButton}
-      <h1>{lobby.lobbyName}</h1>
+      <h1 title={lobby.lobbyName}>{lobby.lobbyName}</h1>
       {isJoined ? <div className="lobby-header-actions"><span className="lobby-status-badge">{isHost ? 'Host' : 'Joined'}</span>
         {isHost && <button type="button" className="lobby-invite-button" disabled={isSubmitting} onClick={() => setEditOpen(true)}>Edit Lobby</button>}
         <button type="button" className="lobby-leave-toggle" onClick={() => openConfirmation('leave')} disabled={isSubmitting}>{isSubmitting ? 'Processing...' : 'Leave Lobby'}</button></div> :
-        <button className="lobby-join-toggle" type="button" onClick={handleJoin}
+        <button className="lobby-join-toggle" type="button" onClick={event => handleJoin(event.currentTarget)}
           disabled={isSubmitting || (token && (isFull || lobby.visibility !== 'public'))}>
           {isSubmitting ? 'Joining...' : !token ? 'Sign In to Join' : lobby.visibility !== 'public' ? 'Invite Only' : isFull ? 'Lobby Full' : 'Join Lobby'}
         </button>}
@@ -245,7 +244,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
         {lobby.tags?.length > 0 && <div className="lobby-detail-tags" aria-label="Lobby tags">{lobby.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
       </div>
     </header>
-    {feedback && <p className="lobby-detail-feedback" role="alert">{feedback}</p>}
+    {feedback && !conflictLobby && <p className="lobby-detail-feedback" role="alert">{feedback}</p>}
     <div className="lobby-detail-content">
     <section className="lobby-members" aria-labelledby="lobby-members-title">
       <div className="lobby-members-heading">
@@ -269,7 +268,7 @@ function LobbyDetailContent({ lobbyId, user, token }) {
           </button>}
         </div>}
     </section>
-    <LobbyChat key={`${lobbyId}:${user?.id ?? 'guest'}:${isJoined}`} lobbyId={lobbyId} token={token} isMember={isJoined} userId={user?.id} />
+    <LobbyChat key={`${lobbyId}:${user?.id ?? 'guest'}:${isJoined}`} lobbyId={lobbyId} token={token} socketToken={socketToken} isMember={isJoined} userId={user?.id} />
     </div>
     {isHost && <div className="lobby-detail-actions"><button type="button" className="lobby-delete-button" onClick={() => openConfirmation('delete')} disabled={isSubmitting}><Trash2 size={17} aria-hidden="true" /> Delete Lobby</button></div>}
     {confirmation && <ConfirmationModal
@@ -282,8 +281,10 @@ function LobbyDetailContent({ lobbyId, user, token }) {
       setLobby(current => ({ ...current, ...updated })); setEditOpen(false)
       addNotification({ type: 'success', title: 'Lobby updated' })
     }} />}
-    {inviteOpen && isJoined && <InviteFriendsDialog key={lobbyId} lobbyId={lobbyId} lobbyName={lobby.lobbyName} token={token} participants={participants} onClose={() => setInviteOpen(false)} />}
-    {conflictLobby && <CurrentLobbyDialog lobby={conflictLobby} onCancel={() => setConflictLobby(null)}
+    {inviteOpen && isJoined && <InviteFriendsDialog key={lobbyId} lobbyId={lobbyId} lobbyName={lobby.lobbyName} token={token} participants={participants} full={isFull} onClose={() => setInviteOpen(false)} />}
+    {conflictLobby && <CurrentLobbyDialog confirmation={conflictLobby.confirmation} returnFocus={conflictLobby.returnFocus} busy={isSubmitting} error={feedback}
+      onCancel={() => { setFeedback(''); setConflictLobby(null) }}
+      onSwitch={() => handleJoin(conflictLobby.returnFocus, conflictLobby.confirmation)}
       onView={(id) => { setConflictLobby(null); navigate(`/lobby/${id}`) }} />}
   </div>
 }

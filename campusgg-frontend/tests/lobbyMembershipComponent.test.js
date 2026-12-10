@@ -16,7 +16,8 @@ test('server membership roles drive host, joined, transfer and stale-response ha
   let holdNext = false
   let failMembership = false
   let membersStatus = 200
-  globalThis.fetch = async (url) => {
+  const confirmation = { currentLobbyId: 'lobby', currentLobbyName: 'Source', destinationName: 'Target', consequence: 'transfer' }
+  globalThis.fetch = async (url, init) => {
     if (url.endsWith('/memberships/me')) {
       if (failMembership) throw new Error('offline')
       if (holdNext) {
@@ -27,6 +28,12 @@ test('server membership roles drive host, joined, transfer and stale-response ha
     }
     if (url.endsWith('/members')) {
       return { ok: membersStatus === 200, status: membersStatus, json: async () => [] }
+    }
+    if (url.endsWith('/target/join')) return { ok: false, status: 409, json: async () => ({ message: 'Confirm switch', confirmation }) }
+    if (url.endsWith('/target/switch')) {
+      assert.equal(init.method, 'POST')
+      assert.deepEqual(JSON.parse(init.body), { currentLobbyId: 'lobby', consequence: 'transfer' })
+      return { ok: true, json: async () => ({ role: 'member' }) }
     }
     return { ok: true, json: async () => ({}) }
   }
@@ -51,6 +58,11 @@ test('server membership roles drive host, joined, transfer and stale-response ha
     })
     await act(async () => { await value.refreshMemberships() })
     assert.equal(value.getLobbyRole('lobby'), 'host')
+    await act(async () => { await assert.rejects(value.joinLobby('target'), { status: 409, data: { message: 'Confirm switch', confirmation } }) })
+    assert.equal(value.isLobbyJoined('lobby'), true)
+    await act(async () => { await value.joinLobby('target', undefined, confirmation) })
+    assert.deepEqual(value.joinedLobbyIds, ['target'])
+    await act(async () => { await value.refreshMemberships() })
     assert.equal(value.isLobbyJoined('lobby'), true)
     failMembership = true
     await act(async () => { await assert.rejects(value.refreshMemberships(), /offline/) })

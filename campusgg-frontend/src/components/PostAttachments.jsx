@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ExternalLink, ImagePlus, Link as LinkIcon, Maximize2, Minimize2, Replace, X } from 'lucide-react'
 import { postMediaUrl, previewPostMedia, uploadPostMedia } from '../api/forumMedia.js'
 import { safePostLink } from '../utils/postMarkdown.js'
+import PostBody from './PostBody.jsx'
 import './PostAttachments.css'
 
 const acceptedTypes = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm']
@@ -76,15 +77,22 @@ function PublishedVideo({ url, index }) {
   </div>
 }
 
-export function PublishedAttachments({ media = [], linkUrl }) {
+export function PublishedAttachments({ media = [], linkUrl, content, contentFormat }) {
   const [imageId, setImageId] = useState(null)
   const viewer = useRef(null)
   const swipeStart = useRef(null)
-  const images = media.filter(item => item.kind === 'image')
+  const gallery = media.filter(item => item.placement !== 'body')
+  const images = [...media.filter(item => item.placement === 'body'), ...gallery].filter(item => item.kind === 'image')
   const position = images.findIndex(item => item.id === imageId)
   const image = images[position]
   const canBrowse = images.length > 1
   const href = safePostLink(linkUrl)
+
+  function openImage(id, trigger) {
+    trigger.focus({ preventScroll: true })
+    setImageId(id)
+    viewer.current.showModal()
+  }
 
   function stepImage(direction) {
     setImageId(current => {
@@ -114,19 +122,21 @@ export function PublishedAttachments({ media = [], linkUrl }) {
     stepImage(dx < 0 ? 1 : -1)
   }
 
-  if (!media.length && !href) return null
-  return <div className="post-attachments">
-    {media.length > 0 && <MediaGrid media={media}>{media.map((item, index) => {
-      const url = postMediaUrl(item.id)
-      if (item.kind === 'video') return <PublishedVideo key={item.id} url={url} index={index} />
-      return <button type="button" key={item.id} className="post-image-thumb" aria-haspopup="dialog"
-        aria-label={`Enlarge image ${index + 1}`} onClick={event => {
-          event.currentTarget.focus({ preventScroll: true })
-          setImageId(item.id)
-          viewer.current.showModal()
-        }}><MediaItem item={item} index={index} url={url} /></button>
-    })}</MediaGrid>}
-    <dialog ref={viewer} className="post-image-viewer" data-browse={canBrowse || undefined} aria-label="Expanded image"
+  return <>
+    <PostBody content={content} contentFormat={contentFormat} media={media} onOpenImage={openImage} />
+    {(gallery.length > 0 || href) && <div className="post-attachments">
+      {gallery.length > 0 && <MediaGrid media={gallery}>{gallery.map((item, index) => {
+        const url = postMediaUrl(item.id)
+        if (item.kind === 'video') return <PublishedVideo key={item.id} url={url} index={index} />
+        return <button type="button" key={item.id} className="post-image-thumb" aria-haspopup="dialog"
+          aria-label={`Enlarge image ${index + 1}`} onClick={event => openImage(item.id, event.currentTarget)}>
+          <MediaItem item={item} index={index} url={url} /></button>
+      })}</MediaGrid>}
+      {href && <a className="post-attached-link" href={href} target="_blank" rel="noopener noreferrer ugc">
+        <LinkIcon size={17} aria-hidden="true" /><span>{href}</span><ExternalLink size={14} aria-hidden="true" />
+      </a>}
+    </div>}
+    {images.length > 0 && <dialog ref={viewer} className="post-image-viewer" data-browse={canBrowse || undefined} aria-label="Expanded image"
       onClose={() => { swipeStart.current = null; setImageId(null) }}
       onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipeStart.current = null }}
       onKeyDown={event => {
@@ -150,14 +160,11 @@ export function PublishedAttachments({ media = [], linkUrl }) {
           <span className="post-viewer-count" role="status" aria-atomic="true">{position + 1} / {images.length}</span>
         </>}
       </div>}
-    </dialog>
-    {href && <a className="post-attached-link" href={href} target="_blank" rel="noopener noreferrer ugc">
-      <LinkIcon size={17} aria-hidden="true" /><span>{href}</span><ExternalLink size={14} aria-hidden="true" />
-    </a>}
-  </div>
+    </dialog>}
+  </>
 }
 
-export function AttachmentEditor({ media, publishedMedia = [], linkUrl, onChange, token, busy, uploading, onUploading, error }) {
+export function AttachmentEditor({ media, publishedMedia = [], maxAttachments = 4, linkUrl, onChange, token, busy, uploading, onUploading, error }) {
   const [linkOpen, setLinkOpen] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [files, setFiles] = useState({})
@@ -184,7 +191,7 @@ export function AttachmentEditor({ media, publishedMedia = [], linkUrl, onChange
     replacement.current = null
     if (!picked.length || busy || upload.current) return
     setUploadError('')
-    if (replaceIndex < 0 && picked.length + media.length > 4) {
+    if (replaceIndex < 0 && picked.length + media.length > maxAttachments) {
       setUploadError('Choose up to four attachments per post.')
       return
     }
@@ -223,7 +230,7 @@ export function AttachmentEditor({ media, publishedMedia = [], linkUrl, onChange
   return <section className="post-attachment-editor" aria-label="Media and link">
     <div className="post-attachment-actions">
       <input type="file" ref={input} hidden multiple accept={acceptedTypes.join(',')} onChange={selectFiles} />
-      <button type="button" className="composer-tool" disabled={busy || media.length >= 4}
+      <button type="button" className="composer-tool" disabled={busy || media.length >= maxAttachments}
         onClick={() => openPicker()}><ImagePlus size={16} aria-hidden="true" />Add images or video</button>
       <button type="button" className="composer-tool" disabled={busy || Boolean(linkUrl) || linkOpen}
         onClick={() => setLinkOpen(true)}><LinkIcon size={16} aria-hidden="true" />Add link</button>

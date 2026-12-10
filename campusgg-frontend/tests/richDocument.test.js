@@ -1,6 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { postRichSchema, readPostDocument, writePostDocument } from '../src/utils/postRichDocument.js'
+import { postRichSchema, readPostBodyImageIds, readPostDocument, writePostDocument } from '../src/utils/postRichDocument.js'
+
+test('uploaded image blocks retain their position and alt text through a rich-text round trip', () => {
+  const id = 'a242c65c-c88c-49b4-a413-29e535a4a2ad'
+  const image = `![The left \\[blue\\] lane](/forum/media/${id})`
+  const source = ['Before', image, 'After'].join('\n\n')
+  const doc = readPostDocument(source)
+  assert.deepEqual(doc.children.map(node => node.type.name), ['paragraph', 'image', 'paragraph'])
+  assert.deepEqual({ ...doc.child(1).attrs }, { id, alt: 'The left [blue] lane' })
+  assert.ok(readPostDocument(writePostDocument(doc)).eq(doc))
+  assert.deepEqual(readPostBodyImageIds(source + '\n\n' + image), [id])
+  for (const literal of [`\`\`\`\n${image}\n\`\`\``, 'In a sentence ' + image, image.replace('/forum/', 'https://example.org/forum/')]) {
+    assert.deepEqual(readPostBodyImageIds(literal), [])
+  }
+  assert.deepEqual(readPostBodyImageIds(source, 'plain'), [])
+})
 
 test('formatted blocks, mixed inline marks and aligned tables survive visual editing', () => {
   const source = [

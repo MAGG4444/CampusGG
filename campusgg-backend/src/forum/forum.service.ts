@@ -14,6 +14,7 @@ import { EntityManager, In, Repository } from 'typeorm';
 
 import { User } from '../users/user.entity';
 import { ForumPost } from './forum-post.entity';
+import { lockOwnedForumPost, removeForumPost } from './remove-forum-content';
 import { ForumMedia } from './forum-media.entity';
 import { removeUnusedForumMedia } from './forum-media.service';
 import {
@@ -144,6 +145,17 @@ export class ForumService {
     }
     if (dto.tags !== undefined) post.tags = dto.tags;
     if (dto.linkUrl !== undefined) post.linkUrl = dto.linkUrl;
+    if (
+      (dto.media ?? post.media).some(
+        (item) =>
+          item.placement === 'body' &&
+          (item.kind !== 'image' || post.contentFormat !== 'markdown'),
+      )
+    ) {
+      throw new BadRequestException(
+        'Only images can be placed in a formatted post body.',
+      );
+    }
     if (dto.media !== undefined) {
       if (dto.media.length) {
         const uploads = await manager
@@ -168,7 +180,9 @@ export class ForumService {
           { retained: true },
         );
       }
-      post.media = dto.media.map(({ id, kind }) => ({ id, kind }));
+      post.media = dto.media.map(({ id, kind, placement }) =>
+        placement === 'body' ? { id, kind, placement } : { id, kind },
+      );
       post.hasImage = post.media.some(({ kind }) => kind === 'image');
       post.image = null;
     }
@@ -331,29 +345,9 @@ export class ForumService {
     return post;
   }
 
-  private async lockOwnedPost(
-    manager: EntityManager,
-    id: string,
-    userId: string,
-  ) {
-    const post = await manager
-      .getRepository(ForumPost)
-      .createQueryBuilder('post')
-      .innerJoin('post.author', 'author')
-      .addSelect('author.id')
-      .where('post.id = :id', { id })
-      .setLock('pessimistic_write', undefined, ['post'])
-      .getOne();
-    if (!post) throw new NotFoundException('Forum post not found');
-    if (post.author.id !== userId) {
-      throw new ForbiddenException('Only the author can change this post.');
-    }
-    return post;
-  }
-
   async update(id: string, dto: UpdateForumPostDto, userId: string) {
     await this.posts.manager.transaction(async (manager) => {
-      const post = await this.lockOwnedPost(manager, id, userId);
+      const post = await lockOwnedForumPost(manager, id, userId);
       const oldMedia = post.media;
       if (dto.title !== undefined) post.title = dto.title.trim();
       if (dto.game !== undefined) post.game = dto.game?.trim() || null;
@@ -372,17 +366,9 @@ export class ForumService {
   }
 
   async remove(id: string, userId: string) {
-    await this.posts.manager.transaction(async (manager) => {
-      const post = await this.lockOwnedPost(manager, id, userId);
-      await manager.remove(post);
-      if (post.media.length) {
-        await removeUnusedForumMedia(
-          manager,
-          userId,
-          post.media.map((item) => item.id),
-        );
-      }
-    });
+    await this.posts.manager.transaction((manager) =>
+      removeForumPost(manager, id, userId),
+    );
 
     return {
       message: 'Forum post deleted successfully',

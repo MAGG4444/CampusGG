@@ -15,6 +15,8 @@ export default function Forum() {
   const location = useLocation()
   const navigationType = useNavigationType()
   const [restore] = useState(() => takeForumFeed(token || 'guest', `${location.pathname}${location.search}`, navigationType === 'POP' || location.state?.restoreForumFeed))
+  const [entering, setEntering] = useState(!restore)
+  const onFirstListMount = entering ? () => setEntering(false) : undefined
   const currentRestore = restore?.account === (token || 'guest') && restore.route === `${location.pathname}${location.search}` ? restore : null
   useEffect(() => { if (restore) clearForumFeed(restore) }, [restore])
   const { channels, error: channelError } = useForumChannels()
@@ -22,7 +24,9 @@ export default function Forum() {
     <div className="forum-container">
       <div className="forum-layout">
         <ForumSidebar slug={slug} channels={channels} channelError={channelError} />
-        <div className="forum-feed-column">{slug ? <ChannelFeed key={`${slug}:${token || ''}`} slug={slug} token={token} restore={currentRestore} /> : <ForumFeed restore={currentRestore} />}</div>
+        <div className="forum-feed-column">{slug ? (
+          <ChannelFeed key={`${slug}:${token || ''}`} slug={slug} catalogChannel={channels?.find(channel => channel.slug === slug.toLowerCase())} token={token} restore={currentRestore} onFirstListMount={onFirstListMount} />
+        ) : <ForumFeed restore={currentRestore} onFirstListMount={onFirstListMount} />}</div>
       </div>
     </div>
   )

@@ -1,8 +1,8 @@
 import { chainCommands, exitCode, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands'
-import { redo, redoDepth, undo, undoDepth } from 'prosemirror-history'
+import { closeHistory, redo, redoDepth, undo, undoDepth } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { liftListItem, sinkListItem, splitListItemKeepMarks, wrapInList } from 'prosemirror-schema-list'
-import { TextSelection } from 'prosemirror-state'
+import { Selection, TextSelection } from 'prosemirror-state'
 import { safePostLink } from './postMarkdown.js'
 import { postRichSchema as schema } from './postRichDocument.js'
 
@@ -107,6 +107,20 @@ function removeLink(state, dispatch) {
 function emptyTableRow(cellType, columns) {
   const cells = Array.from({ length: columns }, () => cellType.createAndFill())
   return schema.nodes.table_row.create(null, cells)
+}
+
+export function postImageTransaction(state, id, alt) {
+  const { $to } = state.selection
+  if (ancestorDepth($to, ['code_block', 'table'])) return null
+  const tr = closeHistory(state.tr)
+  if (!state.selection.empty) tr.setSelection(Selection.near($to))
+  tr.replaceSelectionWith(schema.nodes.image.create({ id, alt }), false)
+  if (!tr.docChanged) return null
+  if (tr.doc.lastChild.type === schema.nodes.image && tr.doc.lastChild.attrs.id === id) {
+    tr.insert(tr.doc.content.size, schema.nodes.paragraph.create())
+    tr.setSelection(Selection.atEnd(tr.doc))
+  }
+  return tr
 }
 
 function insertTable(state, dispatch) {

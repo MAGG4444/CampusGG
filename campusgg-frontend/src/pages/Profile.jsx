@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowUpRight, Gamepad2, PencilLine, Plus } from 'lucide-react'
+import { ArrowUpRight, Gamepad2, PencilLine, Plus, ShieldCheck } from 'lucide-react'
 import ThemeLamp from '../components/ThemeLamp.jsx'
 import ChannelLogo from '../components/ChannelLogo.jsx'
 import ProfileUniversity from '../components/ProfileUniversity.jsx'
+import ModerationNotices from '../components/ModerationNotices.jsx'
+import DeleteAccount from '../components/DeleteAccount.jsx'
 import { useForumChannels } from '../context/forumChannelsContext.js'
 import { channelForGame } from '../utils/channelPresentation.js'
 import { useAuth } from '../context/useAuth.js'
@@ -11,12 +13,14 @@ import ProfileEditor, { ProfileLeaveDialog } from '../components/ProfileEditor.j
 import SteamCard from '../components/SteamCard.jsx'
 import RiotDemoCard from '../components/RiotDemoCard.jsx'
 import { useProfileEditor } from '../hooks/useProfileEditor.js'
+import { useModerationNotices } from '../hooks/useModerationNotices.js'
 import { steamLinkFeedback } from '../utils/steam.js'
 import './Profile.css'
 
 function ProfileContent({ user }) {
-  const { signOut, updateProfile, token } = useAuth()
+  const { signOut, deleteAccount, updateProfile, token } = useAuth()
   const editor = useProfileEditor(user, updateProfile)
+  const notices = useModerationNotices(token)
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [steamNotice] = useState(() => steamLinkFeedback(searchParams))
@@ -41,6 +45,10 @@ function ProfileContent({ user }) {
     signOut()
   }
 
+  async function handleDeleteAccount(password) {
+    if (await deleteAccount(password)) navigate('/', { replace: true })
+  }
+
   return (
     <div className="profile-page page-enter">
       <ProfileLeaveDialog blocker={editor.blocker} />
@@ -62,6 +70,7 @@ function ProfileContent({ user }) {
                 <PencilLine size={15} aria-hidden="true" /> Edit Profile
               </button>
               <Link className="profile-content" to="/my-content">My Content <ArrowUpRight size={16} aria-hidden="true" /></Link>
+              {user.isAdmin === true && <Link className="profile-content" to="/admin/reports"><ShieldCheck size={16} aria-hidden="true" /> Review reports</Link>}
               <button className="profile-signout" type="button" onClick={handleSignOut}>Sign Out</button>
             </div>}
           </div>
@@ -89,7 +98,12 @@ function ProfileContent({ user }) {
         {editor.editing ? <ProfileEditor editor={editor} user={user} /> : <>
           <nav className="profile-sections" aria-label="Profile sections">
             {['Gaming', 'Game services', 'Account'].map(item => <button key={item} type="button"
-              aria-current={section === item ? 'page' : undefined} onClick={() => setSection(item)}>{item}</button>)}
+              aria-current={section === item ? 'page' : undefined} onClick={() => setSection(item)}>
+              {item}{item === 'Account' && notices.unreadCount > 0 && <>
+                <span className="profile-unread-dot" aria-hidden="true" />
+                <span className="sr-only">, unread notices</span>
+              </>}
+            </button>)}
           </nav>
           <div key={section} className="profile-panel page-enter">
             {section === 'Gaming' && <section aria-labelledby="gaming-heading">
@@ -113,11 +127,15 @@ function ProfileContent({ user }) {
             </section>}
             {section === 'Game services' && <><SteamCard token={token} /><RiotDemoCard token={token} /></>}
             {section === 'Account' && <section aria-labelledby="account-heading">
-              <h2 id="account-heading">Account details</h2>
+              <div className="profile-section-heading">
+                <h2 id="account-heading">Account details</h2>
+                <ModerationNotices notices={notices} />
+              </div>
               <dl className="profile-details">
                 <div><dt>Username</dt><dd>@{user.username}</dd></div>
                 <div><dt>Email</dt><dd>{user.email}</dd></div>
               </dl>
+              <DeleteAccount username={user.username} onDelete={handleDeleteAccount} />
             </section>}
           </div>
         </>}

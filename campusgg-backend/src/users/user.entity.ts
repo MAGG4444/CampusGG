@@ -61,7 +61,12 @@ export class User {
   })
   gamingProfiles?: GamingProfile[];
 
-  @Column({ name: 'profile_picture', type: 'bytea', nullable: true, select: false })
+  @Column({
+    name: 'profile_picture',
+    type: 'bytea',
+    nullable: true,
+    select: false,
+  })
   profilePicture?: Buffer | null;
 
   @Column({ name: 'profile_picture_version', type: 'uuid', nullable: true })
@@ -69,6 +74,9 @@ export class User {
 
   @Column({ name: 'edu_verified', default: false })
   eduVerified!: boolean;
+
+  @Column({ name: 'is_admin', type: 'boolean', default: false, select: false })
+  isAdmin?: boolean;
 
   @Index()
   @Column({

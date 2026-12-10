@@ -29,6 +29,7 @@ test('deleted lobby clears membership and returns to feed; network failure prese
     replace('/src/context/useJoinedLobbies.js', moduleUrl("const forgotten = globalThis.__detailTest.forgotten; const forgetLobby = id => forgotten.push(id); const refreshLobbyMembers = async () => []; const refreshMemberships = async () => ({}); export const useJoinedLobbies = () => ({ forgetLobby, refreshLobbyMembers, refreshMemberships });"))
     replace('/src/utils/myContentNavigation.js', moduleUrl("export const myContentReturnTo = () => '/my-content?tab=lobbies';"))
     replace('/src/utils/currentLobby.js', moduleUrl('export const attemptLobbyJoin = async () => ({});'))
+    replace('/src/api/request.js', new URL('../src/api/request.js', import.meta.url).href)
     replace('/src/components/ProfilePreview.jsx', moduleUrl('export default function ProfilePreview() { return null }'))
     replace('/src/components/chat/ChatAvatar.jsx', moduleUrl('export default function ChatAvatar() { return null }'))
     replace('/src/components/notifications/useNotifications.js', moduleUrl('const addNotification = () => {}; export const useNotifications = () => ({ addNotification });'))

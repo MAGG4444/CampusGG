@@ -12,7 +12,7 @@ export class AuthController {
   async register(@Body() registerDto: RegisterDto) {
     const user = await this.authService.register(registerDto);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { verificationToken, password, ...safeUser } = user;
+    const { verificationToken, password, isAdmin, ...safeUser } = user;
     return safeUser;
   }
 

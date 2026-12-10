@@ -143,6 +143,7 @@ export function profilePayload(values) {
 
 export function profileResponseFields(data) {
   const fields = profilePayload(data)
+  if (typeof data.isAdmin === 'boolean') fields.isAdmin = data.isAdmin
   if (data.profilePictureVersion !== undefined) fields.profilePictureVersion = data.profilePictureVersion
   if (data.universityName !== undefined) fields.universityName = data.universityName
   return fields

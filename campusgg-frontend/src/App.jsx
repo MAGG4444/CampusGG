@@ -5,7 +5,6 @@ import Layout from './components/Layout.jsx'
 import NotificationProvider from './components/notifications/NotificationProvider.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
 import { JoinedLobbiesProvider } from './context/JoinedLobbiesContext.jsx'
-import Chat from './pages/Chat.jsx'
 import CreateLobby from './pages/CreateLobby.jsx'
 import Drafts from './pages/Drafts.jsx'
 import Forum from './pages/Forum.jsx'
@@ -20,6 +19,8 @@ import VerifyEmail from './pages/VerifyEmail.jsx'
 const loadCreatePost = async () => ({ Component: (await import('./pages/CreatePost.jsx')).default })
 const loadPostDetail = async () => ({ Component: (await import('./pages/PostDetail.jsx')).default })
 const loadProfile = async () => ({ Component: (await import('./pages/Profile.jsx')).default })
+const loadChat = async () => ({ Component: (await import('./pages/Chat.jsx')).default })
+const loadAdminReports = async () => ({ Component: (await import('./pages/AdminReports.jsx')).default })
 
 const router = createBrowserRouter(createRoutesFromElements(
   <Route element={<Layout />}>
@@ -37,8 +38,9 @@ const router = createBrowserRouter(createRoutesFromElements(
     <Route path="/forum/explore" element={<Navigate to="/forum" replace />} />
     <Route path="/forum/channel/:slug" element={<Forum />} />
     <Route id="post-detail" path="/forum/:postId" lazy={loadPostDetail} />
-    <Route path="/chat" element={<Chat />} />
+    <Route path="/chat" lazy={loadChat} />
     <Route path="/profile" lazy={loadProfile} />
+    <Route path="/admin/reports" lazy={loadAdminReports} />
     <Route path="/my-content" element={<MyContent />} />
     <Route path="/drafts" element={<Drafts />} />
     <Route path="/signin" element={<SignIn />} />

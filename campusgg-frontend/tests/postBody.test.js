@@ -26,7 +26,7 @@ test('post preview renders formatting, reveals spoilers, and keeps legacy text l
   let renderer
   try {
     const { default: PostBody } = await server.ssrLoadModule('/src/components/PostBody.jsx')
-    const markup = (content, contentFormat) => renderToStaticMarkup(React.createElement(PostBody, { content, contentFormat }))
+    const markup = (content, contentFormat, props = {}) => renderToStaticMarkup(React.createElement(PostBody, { content, contentFormat, ...props }))
     assert.match(markup('**guide**', 'plain'), /\*\*guide\*\*/)
     const value = '## Guide\n\n**play** *again* ~~today~~ :sup[2] [notes](https://example.com/)\n\n| Game | Mode |\n| --- | --- |\n| Portal | Co-op |'
     const html = markup(value, 'markdown')
@@ -35,6 +35,16 @@ test('post preview renders formatting, reveals spoilers, and keeps legacy text l
     const literal = markup('<i>text</i> [notes](file:///notes) ![Poster](https://example.com/poster.png)', 'markdown')
     assert.doesNotMatch(literal, /<i>|<img|href=/)
     assert.match(literal, /Poster/)
+    const id = 'a242c65c-c88c-49b4-a413-29e535a4a2ad'
+    const body = `Before\n\n![Blue lane](/forum/media/${id})\n\nAfter`
+    const media = [{ id, kind: 'image', placement: 'body' }]
+    const published = markup(body, 'markdown', { media, onOpenImage() {} })
+    assert.match(published, /Before<\/p>\s*<figure[^>]*><button[^>]*aria-haspopup="dialog"/)
+    assert.match(published, /<img[^>]*alt="Blue lane"[^>]*\/><\/button><\/figure>\s*<p>After/)
+    assert.match(markup(body, 'markdown', { media, imageSources: { [id]: 'blob:local-preview' } }), /src="blob:local-preview"/)
+    for (const entries of [[], [{ id, kind: 'image' }], [{ id, kind: 'video', placement: 'body' }]]) {
+      assert.doesNotMatch(markup(body, 'markdown', { media: entries }), /<img|<figure/)
+    }
     await act(async () => { renderer = TestRenderer.create(React.createElement(PostBody, { content: ':spoiler[Final boss]', contentFormat: 'markdown' })) })
     assert.doesNotMatch(JSON.stringify(renderer.toJSON()), /Final boss/)
     await act(async () => renderer.root.findByType('button').props.onClick())

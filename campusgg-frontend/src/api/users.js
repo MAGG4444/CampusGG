@@ -1,6 +1,10 @@
 import { request } from './request.js'
 import { profilePayload, profileResponseFields } from '../utils/profile.js'
 
+export function deleteCurrentUser(password, token, fetchImpl) {
+  return request('/users/me', { method: 'DELETE', token, fetchImpl, body: JSON.stringify({ password }) })
+}
+
 export async function updateUserProfile(values, token, fetchImpl) {
   if (!token) throw new Error('Please sign in before updating your profile.')
   const options = {
@@ -27,5 +31,6 @@ export async function getCurrentUser(token, fetchImpl) {
     username: data.username,
     email: data.email,
     ...profileResponseFields(data),
+    isAdmin: data.isAdmin === true,
   }
 }

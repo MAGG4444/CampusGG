@@ -8,6 +8,7 @@ export function validatePostFields({ title, content, linkUrl, media }) {
     errors.content = 'Write something, add a link or attach media.'
   }
   if (content.length > POST_BODY_LIMIT) errors.content = 'Post content must be 10,000 characters or less.'
+  if (media.length > 4) errors.content = 'Choose up to four attachments per post, including body images.'
   if (linkUrl.trim() && !safePostLink(linkUrl)) errors.linkUrl = 'Enter a full http:// or https:// link.'
   return errors
 }
@@ -19,8 +20,15 @@ export function postEditFields(post) {
     contentFormat: post.contentFormat ?? 'plain',
     tags: post.tags ?? [],
     linkUrl: post.linkUrl ?? '',
-    media: (post.media ?? []).map(({ id, kind }) => ({ id, kind })),
+    media: (post.media ?? []).map(({ id, kind, placement }) => placement === 'body' ? { id, kind, placement } : { id, kind }),
   }
+}
+
+export function mediaWithBodyImages(media, availableImages, imageIds) {
+  const previous = media.filter(item => item.placement === 'body')
+  const inBody = imageIds.map(id => availableImages.find(image => image.id === id)).filter(Boolean)
+  if (previous.length === inBody.length && previous.every((item, index) => item.id === inBody[index].id)) return media
+  return [...media.filter(item => item.placement !== 'body'), ...inBody]
 }
 
 export function changedPostFields(original, edited) {

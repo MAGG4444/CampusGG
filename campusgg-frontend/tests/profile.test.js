@@ -96,7 +96,7 @@ test('profile values deep copy structured games and adapt legacy records', () =>
 
 test('profile API sends only editable structured fields', async () => {
   const saved = await updateUserProfile(
-    { ...fields, username: 'intruder', token: 'secret', universityName: 'Edited School' },
+    { ...fields, username: 'intruder', token: 'secret', universityName: 'Edited School', isAdmin: true },
     session.token,
     async (url, options) => {
       assert.ok(url.endsWith('/users/me'))
@@ -152,7 +152,9 @@ test('profile retrieval uses the authenticated owner endpoint', async () => {
     assert.equal(options.headers.Authorization, 'Bearer original-token')
     return new Response(JSON.stringify(session.user))
   })
-  assert.deepEqual(account, session.user)
+  assert.deepEqual(account, { ...session.user, isAdmin: false })
+  const admin = await getCurrentUser(session.token, async () => new Response(JSON.stringify({ ...session.user, isAdmin: true })))
+  assert.equal(admin.isAdmin, true)
   await assert.rejects(getCurrentUser(session.token, async () => new Response('{}')))
 })
 

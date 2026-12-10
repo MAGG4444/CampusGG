@@ -9,26 +9,46 @@ import { readFile } from 'node:fs/promises'
 const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
-test('post detail renders compact discussion, permissions and navigation', async () => {
+test('post detail renders compact discussion, permissions and navigation', async t => {
   const oldAct = globalThis.IS_REACT_ACT_ENVIRONMENT
-  const oldObserver = globalThis.IntersectionObserver
   const oldDocument = globalThis.document
   const oldWindow = globalThis.window
   const oldFetch = globalThis.fetch
-  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  const session = new Map()
+  function scrollTarget(property) {
+    return Object.assign(new EventTarget(), {
+      [property]: 0,
+      scrollTo({ top }) {
+        this[property] = top
+        this.dispatchEvent(new Event('scroll'))
+      },
+    })
+  }
+  globalThis.window = Object.assign(scrollTarget('scrollY'), {
+    matchMedia: () => ({ matches: true }),
+    sessionStorage: {
+      getItem: key => session.get(key) ?? null,
+      setItem: (key, value) => session.set(key, value),
+      removeItem: key => session.delete(key),
+    },
+  })
   const listeners = new Map()
   globalThis.document = { documentElement: { style: {} }, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name) }
   let focused = false
   const menuNode = { open: false, contains: target => target === 'inside', querySelector: () => ({ focus: () => { focused = true } }) }
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  let notifyBackVisibility
-  let disconnected = 0
-  globalThis.IntersectionObserver = class {
-    constructor(callback) { notifyBackVisibility = callback }
-    observe() {}
-    disconnect() { disconnected += 1 }
+  const story = scrollTarget('scrollTop')
+  const discussion = scrollTarget('scrollTop')
+  let backFocus
+  const bodyInput = { selectionEnd: 0, focus() {}, setSelectionRange(_start, end) { this.selectionEnd = end } }
+  const nodes = {
+    'create-post-content-input': bodyInput,
+    'post-back-button': { focus: options => { backFocus = options } },
+    'post-detail-story': story,
+    'post-detail-discussion': discussion,
+    'post-more-menu': menuNode,
   }
-  const rendererOptions = { createNodeMock: element => element.props.className === 'post-back-button' ? {} : element.props.className === 'post-more-menu' ? menuNode : null }
+  const rendererOptions = { createNodeMock: element => nodes[element.props.className] ?? null }
   globalThis.__detail = { owner: true, comments: [], recommendationRequests: 0, content: 'Short post\nSecond line', navigation: [] }
   const originalImage = { id: 'original-image', kind: 'image' }
   const uploadedImage = { id: 'new-image', kind: 'image' }
@@ -38,7 +58,7 @@ test('post detail renders compact discussion, permissions and navigation', async
   globalThis.fetch = async (url, options = {}) => {
     if (url.endsWith('/forum/media') && options.method === 'POST') {
       assert.equal(options.body.get('file').type, 'image/png')
-      return Response.json(uploadedImage)
+      return Response.json(globalThis.__detail.uploadedImage || uploadedImage)
     }
     if (url.endsWith('/preview')) return new Response(new Blob(['test image'], { type: 'image/png' }))
     if (options.method === 'DELETE') {
@@ -78,17 +98,29 @@ test('post detail renders compact discussion, permissions and navigation', async
     replace('/src/components/PostFollowButton.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default function Follow(){return React.createElement('button',null,'Following')}`))
     replace('/src/components/ReportDialog.jsx', moduleUrl('export default function ReportDialog(){return null}'))
     replace('/src/components/ProfilePreview.jsx', moduleUrl('export default function ProfilePreview() { return null }'))
+    replace('/src/components/ForumSelect.jsx', moduleUrl('export default function ForumSelect() { return null }'))
     replace('/src/components/ReplyItem.jsx', moduleUrl(`import React from ${JSON.stringify(import.meta.resolve('react'))}; export default function Reply({reply,replies,onReply,onDelete,replyTarget,renderComposer}){return React.createElement('article',null,reply.content,React.createElement('button',{onClick:()=>onReply(reply)},'Reply to '+reply.author),React.createElement('button',{onClick:()=>onDelete(reply)},'Delete reply '+reply.id),replyTarget?.id===reply.id&&renderComposer(reply),replies.filter(child=>child.parentReplyId===reply.id).map(child=>React.createElement('div',{key:child.id},React.createElement('button',{onClick:()=>onReply(child)},'Reply to '+child.author),replyTarget?.id===child.id&&renderComposer(child))))}`))
-    replace('/src/api/forum.js', moduleUrl(`export const getForumPost=async()=>({id:'p1',...globalThis.__detail.fields,title:'A title',game:'Valorant',content:globalThis.__detail.content,author:{id:'owner',displayName:'Author'},likeCount:2}); export const getAllForumComments=async()=>globalThis.__detail.comments; export const getMyForumLike=async()=>{globalThis.__detail.likeReads=(globalThis.__detail.likeReads||0)+1;if(globalThis.__detail.likePending)await globalThis.__detail.likePending;return globalThis.__detail.voteStatus || {liked:true}}; export const getMyCommentLikes=async()=>({ids:[]}); export const setCommentLike=async()=>({likeCount:1}); export const reportForumContent=async()=>({submitted:true}); export const getForumRecommendations=async()=>{globalThis.__detail.recommendationRequests++; return []}; export const likeForumPost=async(_id,_token,reaction)=>({likeCount:reaction === "like" ? 3 : 1,dislikeCount:reaction === "dislike" ? 1 : 0}); export const unlikeForumPost=async()=>({likeCount:1}); export const createForumComment=async(_post,content,_token,parent)=>{globalThis.__detail.calls=(globalThis.__detail.calls||[]).concat([{content,parent}]); if(globalThis.__detail.pending) await globalThis.__detail.pending; return {id:'new',content,author:{id:'owner',username:'Author'}}}; export const updateForumComment=async()=>({}); export const deleteForumComment=async(_post,id)=>{globalThis.__detail.deletedReplies=(globalThis.__detail.deletedReplies||[]).concat(id);if(globalThis.__detail.replyDeleteError)throw new Error(globalThis.__detail.replyDeleteError);return {tombstone:false}}; export const updateForumPost=async(id,body)=>{globalThis.__detail.updates=(globalThis.__detail.updates||[]).concat([{id,body}]); if(globalThis.__detail.updateError) throw new Error(globalThis.__detail.updateError); if(globalThis.__detail.updatePending) await globalThis.__detail.updatePending; return {...await getForumPost(),id,...body}}; export const deleteForumPost=async()=>{globalThis.__detail.deletes=(globalThis.__detail.deletes||0)+1;if(globalThis.__detail.deleteError)throw new Error(globalThis.__detail.deleteError);if(globalThis.__detail.deletePending)await globalThis.__detail.deletePending}`))
+    replace('/src/api/forum.js', moduleUrl(`export const getForumPost=async()=>({id:'p1',...globalThis.__detail.fields,title:'A title',game:'Valorant',content:globalThis.__detail.content,author:{id:'owner',displayName:'Author'},likeCount:2}); export const getAllForumComments=async()=>globalThis.__detail.comments; export const getMyForumLike=async()=>{globalThis.__detail.likeReads=(globalThis.__detail.likeReads||0)+1;if(globalThis.__detail.likePending)await globalThis.__detail.likePending;return globalThis.__detail.voteStatus || {liked:true}}; export const getMyCommentLikes=async()=>({ids:[]}); export const setCommentLike=async()=>({likeCount:1}); export const reportForumContent=async()=>({submitted:true}); export const getForumRecommendations=async()=>{globalThis.__detail.recommendationRequests++; return []}; export const likeForumPost=async(_id,_token,reaction)=>({likeCount:reaction === "like" ? 3 : 1,dislikeCount:reaction === "dislike" ? 1 : 0}); export const unlikeForumPost=async()=>({likeCount:1}); export const createForumComment=async(_post,content,_token,parent)=>{globalThis.__detail.calls=(globalThis.__detail.calls||[]).concat([{content,parent}]); if(globalThis.__detail.pending) await globalThis.__detail.pending; return {id:'new',content,author:{id:'owner',username:'Author'}}}; export const updateForumComment=async()=>({}); export const deleteForumComment=async(_post,id)=>{globalThis.__detail.deletedReplies=(globalThis.__detail.deletedReplies||[]).concat(id);if(globalThis.__detail.replyDeleteError)throw new Error(globalThis.__detail.replyDeleteError);return {tombstone:false}}; export const updateForumPost=async(id,body)=>{globalThis.__detail.updates=(globalThis.__detail.updates||[]).concat([{id,body}]); if(globalThis.__detail.updateError) throw new Error(globalThis.__detail.updateError); if(globalThis.__detail.updatePending) await globalThis.__detail.updatePending; const updated={...await getForumPost(),...globalThis.__detail.lastUpdate,id,...body};globalThis.__detail.lastUpdate=updated;return updated}; export const deleteForumPost=async()=>{globalThis.__detail.deletes=(globalThis.__detail.deletes||0)+1;if(globalThis.__detail.deleteError)throw new Error(globalThis.__detail.deleteError);if(globalThis.__detail.deletePending)await globalThis.__detail.deletePending}`))
     source = source.replace(/import ".*?\.css";/g, '')
     const { default: PostDetail } = await import(moduleUrl(source))
     await act(async () => { renderer = TestRenderer.create(React.createElement(PostDetail), rendererOptions); await tick(); await tick() })
     assert.equal(renderer.root.findByType('h1').children[0], 'A title')
+    const layoutButton = label => renderer.root.findByProps({ role: 'group', 'aria-label': 'Post layout' })
+      .findByProps({ 'aria-label': label })
+    const assertLayout = layout => {
+      assert.equal(renderer.root.findAllByProps({ 'data-layout': layout }).length, 1)
+      assert.equal(layoutButton('Classic').props['aria-pressed'], layout === 'classic')
+      assert.equal(layoutButton('Split view').props['aria-pressed'], layout === 'split')
+      assert.equal(renderer.root.findAllByProps({ className: 'reply-heading-back' }).length, 0)
+    }
+    assertLayout('classic')
     const reading = renderer.root.findByProps({ className: 'post-detail-reading' })
     assert.equal(reading.findAllByProps({ className: 'post-detail-header' }).length, 1)
     assert.equal(reading.findAllByProps({ className: 'post-replies' }).length, 1)
     assert.equal(renderer.root.findByProps({ className: 'reply-heading' }).findByType('h2').children[0], 'Replies')
-    assert.equal(renderer.root.findByProps({ 'aria-label': 'Sort replies' }).type, 'select')
+    const replySort = () => renderer.root.findByProps({ label: 'Sort replies' })
+    assert.equal(replySort().props.value, 'oldest')
+    assert.deepEqual(replySort().props.options.map(option => option.value), ['popular', 'oldest', 'newest'])
     assert.equal(renderer.root.findByProps({ className: 'reply-heading' }).findAllByType('label').length, 0)
     menuNode.open = true
     listeners.get('pointerdown')({ target: 'inside' })
@@ -99,22 +131,14 @@ test('post detail renders compact discussion, permissions and navigation', async
     listeners.get('keydown')({ key: 'Escape' })
     assert.equal(menuNode.open, false)
     assert.equal(focused, true)
-    const stickyBack = () => renderer.root.findByProps({ 'aria-label': 'Back to Forum from replies' })
-    assert.equal(stickyBack().props['aria-hidden'], true)
-    assert.equal(stickyBack().props.tabIndex, -1)
-    await act(async () => notifyBackVisibility([{ isIntersecting: false, boundingClientRect: { bottom: 900 } }]))
-    assert.equal(stickyBack().props['aria-hidden'], true)
-    await act(async () => notifyBackVisibility([{ isIntersecting: true, boundingClientRect: { bottom: 100 } }]))
-    assert.equal(stickyBack().props['aria-hidden'], true)
-    await act(async () => notifyBackVisibility([{ isIntersecting: false, boundingClientRect: { bottom: -1 } }]))
-    assert.equal(stickyBack().props['aria-hidden'], false)
-    assert.equal(stickyBack().props.tabIndex, 0)
-    await act(async () => renderer.root.findByProps({ 'aria-label': 'Back to Forum from replies' }).props.onClick())
-    assert.equal(globalThis.__detail.navigation.at(-1), '/forum')
-    await act(async () => notifyBackVisibility([{ isIntersecting: true, boundingClientRect: { bottom: 100 } }]))
-    assert.equal(stickyBack().props['aria-hidden'], true)
-    await act(async () => renderer.root.findByType('select').props.onChange({target:{value:'popular'}}))
-    assert.equal(renderer.root.findByType('select').props.value, 'popular')
+    const scrollButtons = () => renderer.root.findAllByProps({ 'aria-label': 'Back to top' })
+    assert.equal(scrollButtons().length, 0)
+    await act(async () => window.scrollTo({ top: 600 }))
+    await act(async () => scrollButtons()[0].props.onClick())
+    assert.equal(window.scrollY, 0)
+    assert.equal(scrollButtons().length, 0)
+    assert.deepEqual(backFocus, { preventScroll: true })
+    assert.deepEqual(globalThis.__detail.navigation, [])
     assert.equal(renderer.root.findByProps({ className: 'post-detail-box' }).findByType('p').children[0], 'Short post\nSecond line')
     const postImage = renderer.root.findByProps({ className: 'post-detail-box' }).findByType('img')
     assert.ok(postImage.props.src.endsWith('/forum/media/' + originalImage.id))
@@ -177,7 +201,7 @@ test('post detail renders compact discussion, permissions and navigation', async
     assert.equal(renderer.root.findAllByProps({ id: 'edit-post-game' }).length, 0)
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Attached link' }).props.value, originalLink)
     await act(async () => renderer.root.findByProps({ 'aria-label': 'Remove image 1' }).props.onClick())
-    await act(async () => renderer.root.findByProps({ type: 'file' }).props.onChange({
+    await act(async () => renderer.root.findByProps({ className: 'post-attachment-editor' }).findByProps({ type: 'file' }).props.onChange({
       target: { files: [new File(['image'], 'replacement.png', { type: 'image/png' })], value: '' },
     }))
     await act(async () => renderer.root.findByProps({ 'aria-label': 'Remove tag Guide' }).props.onClick())
@@ -225,6 +249,41 @@ test('post detail renders compact discussion, permissions and navigation', async
     assert.equal(renderer.root.findByProps({ className: 'post-attached-link' }).props.href, newLink)
     assert.equal(renderer.root.findAllByProps({ 'aria-label': 'Enlarge image 1' }).length, 0)
     assert.deepEqual(removedMedia, [uploadedImage.id])
+    await t.test('an image inserted between paragraphs previews, survives removal and restoration, and saves once', async () => {
+      const id = '522a2c59-e94b-4bd5-bc62-dcd840e0c7a9'
+      globalThis.__detail.uploadedImage = { id, kind: 'image' }
+      const text = 'First paragraph.\n\nLast paragraph.'
+      const imageText = 'First paragraph.\n\n![Map overview](/forum/media/' + id + ')\n\nLast paragraph.'
+      const imageMedia = [{ id, kind: 'image', placement: 'body' }]
+      await act(async () => edit().props.onClick())
+      const chooseMode = label => act(async () => renderer.root.findAllByType('button')
+        .find(button => button.children.some(child => typeof child === 'string' && child.trim() === label)).props.onClick())
+      await chooseMode('Markdown')
+      const changeText = value => act(async () => renderer.root.findByProps({ id: 'post-content' }).props.onChange({ target: { value } }))
+      await changeText(text)
+      bodyInput.selectionEnd = text.indexOf('\n')
+      await act(async () => renderer.root.findByProps({ 'aria-label': 'Body image file' }).props.onChange({
+        target: { files: [new File(['image'], 'Map-overview.png', { type: 'image/png' })], value: '' },
+      }))
+      assert.equal(bodyEditor().props.value, imageText)
+      assert.deepEqual(bodyEditor().props.media, imageMedia)
+      assert.equal(renderer.root.findByProps({ className: 'post-attachment-editor' }).findAllByType('img').length, 0)
+      await chooseMode('Preview')
+      const preview = renderer.root.findByProps({ 'aria-label': 'Post preview' })
+      assert.match(preview.findByType('img').props.src, /^blob:/)
+      await chooseMode('Markdown')
+      await changeText(text)
+      assert.deepEqual(bodyEditor().props.media, [])
+      await changeText(imageText)
+      assert.deepEqual(bodyEditor().props.media, imageMedia)
+      await submitPost()
+      assert.deepEqual(globalThis.__detail.updates.at(-1).body, { content: imageText, media: imageMedia })
+      assert.deepEqual(removedMedia, [uploadedImage.id])
+      const images = renderer.root.findByProps({ className: 'post-detail-box' }).findAllByType('img')
+      assert.equal(images.length, 1)
+      assert.ok(images[0].props.src.endsWith('/forum/media/' + id))
+      delete globalThis.__detail.uploadedImage
+    })
     const deletePost = () => renderer.root.findAllByType('button').find(button => button.children.some(child => typeof child === 'string' && child.trim() === 'Delete'))
     await act(async () => deletePost().props.onClick())
     assert.equal(renderer.root.findByProps({ 'data-confirmation': 'Delete this post?' }).type, 'div')
@@ -243,22 +302,30 @@ test('post detail renders compact discussion, permissions and navigation', async
     assert.equal(globalThis.__detail.deletes, 2)
     await act(async () => { resolveDelete(); await globalThis.__detail.deletePending; await tick() })
     assert.equal(renderer.root.findAllByProps({ 'data-confirmation': 'Delete this post?' }).length, 0)
-    assert.equal(globalThis.__detail.invalidations, reactionInvalidations + 3)
+    assert.equal(globalThis.__detail.invalidations, reactionInvalidations + 4)
     await act(async () => renderer.root.findByProps({ 'aria-label': 'Back to Forum' }).props.onClick())
     assert.equal(globalThis.__detail.navigation.at(-1), '/forum')
     await act(async () => renderer.unmount())
-    assert.equal(disconnected, 1)
     globalThis.__detail.owner = false
     globalThis.__detail.locationState = {fromForum:'/forum/channel/valorant?sort=new'}
     globalThis.__detail.content = 'Long content '.repeat(1000)
-    globalThis.__detail.comments = [{ id:'c1', content:'A reply', author:{ id:'a', username:'Reader' } }, { id:'c2', content:'Another reply', author:{ id:'b', username:'Other' } }, { id:'c3', parentReplyId:'c1', content:'Nested', author:{ id:'c', username:'Nested Reader' } }]
+    globalThis.__detail.comments = [
+      { id: 'c1', content: 'A reply', author: { id: 'a', username: 'Reader' }, createdAt: '2026-01-01T12:00:00Z', likeCount: 2 },
+      { id: 'c2', content: 'Another reply', author: { id: 'b', username: 'Other' }, createdAt: '2026-01-02T12:00:00Z', likeCount: 6 },
+      { id: 'c3', parentReplyId: 'c1', content: 'Nested', author: { id: 'c', username: 'Nested Reader' } },
+      { id: 'c4', content: 'Latest reply', author: { id: 'd', username: 'Player' }, createdAt: '2026-01-03T12:00:00Z', likeCount: 0 },
+    ]
     await act(async () => { renderer = TestRenderer.create(React.createElement(PostDetail), rendererOptions); await tick(); await tick() })
-    await act(async () => notifyBackVisibility([{ isIntersecting: false, boundingClientRect: { bottom: -1 } }]))
-    await act(async () => renderer.root.findByProps({ 'aria-label': 'Back to Forum from replies' }).props.onClick())
+    await act(async () => renderer.root.findByProps({ 'aria-label': 'Back to Forum' }).props.onClick())
     assert.equal(globalThis.__detail.navigation.at(-1), '/forum/channel/valorant?sort=new')
     assert.equal(renderer.root.findByProps({ className: 'post-detail-box' }).findByType('p').children[0], globalThis.__detail.content)
     assert.equal(renderer.root.findAllByProps({ className: 'post-replies-empty' }).length, 0)
-    assert.equal(renderer.root.findAllByType('article').some(article => article.children.includes('A reply')), true)
+    const rootReplyTexts = () => renderer.root.findByProps({ className: 'reply-list' }).findAllByType('article').map(article => article.children[0])
+    assert.deepEqual(rootReplyTexts(), ['A reply', 'Another reply', 'Latest reply'])
+    await act(async () => replySort().props.onValueChange('popular'))
+    assert.deepEqual(rootReplyTexts(), ['Another reply', 'A reply', 'Latest reply'])
+    await act(async () => replySort().props.onValueChange('newest'))
+    assert.deepEqual(rootReplyTexts(), ['Latest reply', 'Another reply', 'A reply'])
     const firstReply = renderer.root.findAllByType('article').find(article => article.children.includes('A reply'))
     delete globalThis.__detail.notification
     await act(async () => renderer.root.findByProps({ 'aria-label': 'Unlike post' }).props.onClick())
@@ -270,6 +337,31 @@ test('post detail renders compact discussion, permissions and navigation', async
     assert.equal(threadReply().props.value, '')
     assert.notEqual(threadReply().props.id, postReply().props.id)
     await changeReply(threadReply(), 'Reply text')
+    await t.test('switching post layouts preserves open replies, drafts and sorting', async () => {
+      const initialThread = threadReply()
+      const initialPostReply = postReply()
+      const initialOrder = rootReplyTexts()
+      const initialLocation = [...globalThis.__detail.navigation]
+      for (const [label, layout] of [['Split view', 'split'], ['Classic', 'classic'], ['Split view', 'split']]) {
+        await act(async () => layoutButton(label).props.onClick())
+        assertLayout(layout)
+        assert.equal(threadReply(), initialThread)
+        assert.equal(postReply(), initialPostReply)
+        assert.equal(threadReply().props.value, 'Reply text')
+        assert.equal(postReply().props.value, 'My top-level draft')
+        assert.equal(replySort().props.value, 'newest')
+        assert.deepEqual(rootReplyTexts(), initialOrder)
+        assert.deepEqual(globalThis.__detail.navigation, initialLocation)
+      }
+    })
+    await act(async () => discussion.scrollTo({ top: 480 }))
+    assert.equal(scrollButtons().length, 1)
+    assert.equal(story.scrollTop, 0)
+    await act(async () => story.scrollTo({ top: 300 }))
+    await act(async () => scrollButtons()[0].props.onClick())
+    assert.equal(discussion.scrollTop, 0)
+    assert.equal(story.scrollTop, 0)
+    assert.equal(scrollButtons().length, 0)
     await act(async () => threadReply().props.onKeyDown({key:'Enter',preventDefault(){}}))
     assert.equal(globalThis.__detail.calls.at(-1).parent, 'c1')
     assert.equal(postReply().props.value, 'My top-level draft')
@@ -308,7 +400,6 @@ test('post detail renders compact discussion, permissions and navigation', async
     assert.doesNotMatch(JSON.stringify(renderer.toJSON()), /Similar Recommendations|Another post/)
     await act(async () => renderer.unmount())
     renderer = null
-    assert.equal(disconnected, 2)
     globalThis.__detail.guest = true
     const mountDetail = () => act(async () => {
       renderer = TestRenderer.create(React.createElement(PostDetail), rendererOptions)
@@ -317,6 +408,11 @@ test('post detail renders compact discussion, permissions and navigation', async
     const clickLabel = label => act(async () => renderer.root.findByProps({ 'aria-label': label }).props.onClick())
     const clickText = text => act(async () => renderer.root.findAllByType('button').find(button => button.children.includes(text)).props.onClick())
     await mountDetail()
+    await t.test('a new detail view restores the selected layout in this tab', async () => {
+      assertLayout('split')
+      await act(async () => layoutButton('Classic').props.onClick())
+      assertLayout('classic')
+    })
     assert.equal(postReply().props.value, '')
     for (const action of ['Like post', 'Dislike post']) {
       await clickLabel(action)
@@ -360,7 +456,15 @@ test('post detail renders compact discussion, permissions and navigation', async
     await act(async () => renderer.unmount())
     globalThis.__detail.guest = false
     globalThis.__detail.locationState = destination.state
+    Object.defineProperty(globalThis.window, 'sessionStorage', {
+      get() { throw new DOMException('Storage is disabled', 'SecurityError') },
+    })
     await mountDetail()
+    await t.test('layout switching works when tab storage is unavailable', async () => {
+      assertLayout('classic')
+      await act(async () => layoutButton('Split view').props.onClick())
+      assertLayout('split')
+    })
     assert.equal(renderer.root.findAllByType('textarea').length, 2)
     assert.equal(postReply().props.value, guestDraft)
     assert.equal(globalThis.__detail.lastOptions.state.resumePostReply, undefined)
@@ -375,7 +479,6 @@ test('post detail renders compact discussion, permissions and navigation', async
     globalThis.document = oldDocument
     globalThis.window = oldWindow
     globalThis.fetch = oldFetch
-    globalThis.IntersectionObserver = oldObserver
     delete globalThis.__detail
     await server.close()
   }
@@ -391,8 +494,7 @@ test('post body uses natural height and actions sit beneath it', async () => {
   assert.doesNotMatch(css.match(/\.reply-list\s*\{([^}]*)\}/)?.[1] || '', /overflow|max-height|height\s*:/)
   assert.match(css, /\.reply-heading\s*\{[^}]*position:\s*sticky;[^}]*top:\s*var\(--connection-sidebar-top/)
   assert.match(css, /background-image:\s*var\(--app-page-background\)/)
-  assert.match(css, /\.reply-heading-back\s*\{[^}]*position:\s*absolute/)
-  assert.match(css, /\.reply-heading-back\[aria-hidden='true'\]\s*\{[^}]*visibility:\s*hidden/)
+  assert.match(css, /\.post-scroll-top\s*\{[^}]*position:\s*fixed/)
   const appCss = await readFile(new URL('../src/App.css', import.meta.url), 'utf8')
   assert.match(appCss, /\.app-shell\s*\{[^}]*overflow:\s*clip/)
 })

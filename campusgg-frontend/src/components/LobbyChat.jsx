@@ -8,7 +8,7 @@ import { loadLobbyMessages, loadLobbyReadState, markLobbyMessageRead, sendLobbyM
 import { useLobbyTyping } from '../hooks/useLobbyTyping.js'
 import { observeUnreadDivider, isGroupedMessage, isNearBottom, newMessageIds, shouldSendOnKey, uniqueMessages } from '../utils/lobbyChatView.js'
 
-export default function LobbyChat({ lobbyId, token, isMember, userId }) {
+export default function LobbyChat({ lobbyId, token, socketToken, isMember, userId }) {
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
   const [refreshError, setRefreshError] = useState('')
@@ -20,7 +20,7 @@ export default function LobbyChat({ lobbyId, token, isMember, userId }) {
   const [jumped, setJumped] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const [enteringIds, setEnteringIds] = useState(() => new Set())
-  const { names: typingNames, publish: typingSignal } = useLobbyTyping(lobbyId, isMember ? token : null, userId)
+  const { names: typingNames, publish: typingSignal } = useLobbyTyping(lobbyId, isMember ? socketToken : null, userId)
   const typingLabel = typingNames.length > 2 ? `${typingNames.length} players are typing`
     : typingNames.length === 2 ? `${typingNames.join(' and ')} are typing`
       : typingNames.length === 1 ? `${typingNames[0]} is typing` : ''
