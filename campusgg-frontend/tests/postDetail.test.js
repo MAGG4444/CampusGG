@@ -72,13 +72,18 @@ test('post detail renders compact discussion, permissions and navigation', async
   try {
     let source = (await server.transformRequest('/src/pages/PostDetail.jsx')).code
     const replace = (from, to) => { source = source.replace(JSON.stringify(from), JSON.stringify(to)) }
-    for (const name of ['PostBody', 'PostBodyEditor', 'PostTags', 'PostAttachments']) {
+    for (const name of ['PostTags', 'PostAttachments']) {
       const path = `/src/components/${name}.jsx`
       globalThis.__detail[name] = await server.ssrLoadModule(path)
       replace(path, moduleUrl(name === 'PostAttachments'
         ? 'export const { PublishedAttachments, AttachmentEditor } = globalThis.__detail.PostAttachments'
         : `export default globalThis.__detail.${name}.default`))
     }
+    const bodyEditorPath = '/src/components/PostBodyEditor.jsx'
+    globalThis.__detail.PostBodyEditor = await server.ssrLoadModule(bodyEditorPath)
+    const lazyBodyEditor = `import(${JSON.stringify(bodyEditorPath)})`
+    assert.ok(source.includes(lazyBodyEditor), 'Expected Vite to expose the lazy editor import')
+    source = source.replace(lazyBodyEditor, 'Promise.resolve(globalThis.__detail.PostBodyEditor)')
     replace('/src/utils/friendsPress.js', new URL('../src/utils/friendsPress.js', import.meta.url).href)
     replace('/src/utils/postComposition.js', new URL('../src/utils/postComposition.js', import.meta.url).href)
     replace('/src/api/forumMedia.js', new URL('../src/api/forumMedia.js', import.meta.url).href)
@@ -195,8 +200,10 @@ test('post detail renders compact discussion, permissions and navigation', async
     const edit = () => renderer.root.findAllByType('button').find(button => button.children.some(child => typeof child === 'string' && child.trim() === 'Edit'))
     await act(async () => edit().props.onClick())
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Post title' }).props.value, 'A title')
-    assert.equal(renderer.root.findAllByType('button').find(button => button.children.includes('Rich text')).props['aria-pressed'], true)
     const bodyEditor = () => renderer.root.findByType(globalThis.__detail.PostBodyEditor.default)
+    const richMode = bodyEditor().findAllByType('button').find(button => button.children.includes('Rich text'))
+    assert.ok(richMode, 'Expected the rich text editor mode')
+    assert.equal(richMode.props['aria-pressed'], true)
     assert.equal(bodyEditor().props.value, 'Short post\nSecond line')
     assert.equal(renderer.root.findAllByProps({ id: 'edit-post-game' }).length, 0)
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Attached link' }).props.value, originalLink)
