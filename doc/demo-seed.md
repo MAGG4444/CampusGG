@@ -168,6 +168,26 @@ profile produces different scores.
 Recommendations show at most three lobbies per game. The fourth CS2 and
 Valorant options remain available in Browse.
 
+## Recommendation receipt
+
+`npm run receipt` prints the full score breakdown behind the cards — every
+candidate lobby, its five sub-scores, the weighted total, the fit label, which
+card slot it landed in, and the reason shown to the viewer. It is read-only.
+
+```powershell
+cd campusgg-backend
+npm run receipt -- --viewer=you@purdue.edu --game=CS2
+npm run receipt -- --viewer=you@purdue.edu --game=CS2 --json
+```
+
+`--now=<ISO timestamp>` pins the scoring clock so a captured receipt stays
+reproducible; without it the freshness term decays against the real clock.
+`--limit=<n>` widens the returned set.
+
+Generate the receipt immediately after the final seed. Freshness has a
+48-hour half-life, so the scores above are only accurate while the seeded
+lobbies are new.
+
 ## Idempotency and invite refresh
 
 - Default runs use deterministic IDs and `ON CONFLICT DO NOTHING`. Re-running
