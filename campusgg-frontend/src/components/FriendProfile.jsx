@@ -94,6 +94,7 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose, findFr
       {error && (dialog !== 'remove' || !person) && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {person ? <PlayerProfileLayout person={person} online={presence?.get(id)} loading={!feedback && !feedbackError} serviceToken={token}
+        variant="dashboard"
         contact={<button className="friend-message" type="button" onClick={sidebar ? onClose : () => openConversation(person)}>
           <MessageCircle size={16} aria-hidden="true" /> Message
         </button>}
@@ -115,11 +116,12 @@ export default function FriendProfile({ id, listPerson, sidebar, onClose, findFr
             <button type="button" aria-label="Report User" title="Report User" onClick={event => setDialog({ userId: id, username: person.username, focus: event.currentTarget })}><Flag size={17} /></button>
           </div>
         }
-        headerFeedback={feedbackError && <small className="profile-feedback-error" role="alert">Good Player unavailable. {feedbackError}</small>}>
-        <footer className="connection-actions">
-          <button className="remove-friend" type="button" disabled={busy} onClick={() => { setError(''); setDialog('remove') }}>Remove Friend</button>
-        </footer>
-      </PlayerProfileLayout> : feedbackError ? <p role="alert">{feedbackError}</p> : <p role="status">Loading friend profile...</p>}
+        headerFeedback={feedbackError && <small className="profile-feedback-error" role="alert">Good Player unavailable. {feedbackError}</small>}
+        footer={
+          <footer className="connection-actions">
+            <button className="remove-friend" type="button" disabled={busy} onClick={() => { setError(''); setDialog('remove') }}>Remove Friend</button>
+          </footer>
+        } /> : feedbackError ? <p role="alert">{feedbackError}</p> : <p role="status">Loading friend profile...</p>}
     </div>
     {dialog === 'remove' && person && <ConfirmationModal title="Remove Friend" destructive confirmLabel="Remove Friend" busy={busy} error={error}
       message={`Remove @${person.username} from your friends? Your chat history with this user will be permanently deleted and cannot be recovered.`}
