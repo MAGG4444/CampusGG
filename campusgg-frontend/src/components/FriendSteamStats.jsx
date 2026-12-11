@@ -1,9 +1,22 @@
 import { useEffect, useState } from 'react'
+import { Clock3, Library } from 'lucide-react'
 import { getFriendSteamStats } from '../api/steam.js'
+import { formatPlaytime } from '../utils/steam.js'
 import SteamActivity from './SteamActivity.jsx'
 import { SteamLibraryCount, SteamProfileLink } from './SteamAccountInfo.jsx'
 
-export default function FriendSteamStats({ token, userId, top = 5 }) {
+function recentPlaytimeMinutes(stats) {
+  const seen = new Set()
+  let total = 0
+  for (const game of [...(stats.topGames ?? []), stats.cs2, stats.dota2]) {
+    if (!game || seen.has(game.appId)) continue
+    seen.add(game.appId)
+    if (Number.isFinite(game.playtime2WeeksMinutes)) total += game.playtime2WeeksMinutes
+  }
+  return total
+}
+
+export default function FriendSteamStats({ token, userId, top = 5, autoSelectGame = false }) {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -45,11 +58,21 @@ export default function FriendSteamStats({ token, userId, top = 5 }) {
 
   return (
     <div className="friend-steam">
-      <SteamActivity key={userId} userId={userId} token={token} stats={stats} />
       <div className="friend-steam-footer">
-        <SteamLibraryCount stats={stats} />
-        <SteamProfileLink href={stats.profileUrl} />
+        <div className="steam-summary-stats">
+          <span className="steam-summary-stat">
+            <Library size={15} aria-hidden="true" />
+            <SteamLibraryCount stats={stats} />
+          </span>
+          <span className="steam-summary-stat" title="Playtime in the last two weeks">
+            <Clock3 size={15} aria-hidden="true" />
+            <strong>{formatPlaytime(recentPlaytimeMinutes(stats))}</strong>
+            <small>last 2 weeks</small>
+          </span>
+        </div>
+        <SteamProfileLink href={stats.profileUrl} label="Steam profile" />
       </div>
+      <SteamActivity key={userId} userId={userId} token={token} stats={stats} autoSelect={autoSelectGame} />
     </div>
   )
 }

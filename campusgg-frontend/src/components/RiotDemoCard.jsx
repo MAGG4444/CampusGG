@@ -1,23 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Gamepad2, RefreshCw } from 'lucide-react'
 import { request } from '../api/request.js'
+import useRiotDemoAccess from '../utils/useRiotDemoAccess.js'
 
 const queueLabel = (queue) => ({ RANKED_SOLO_5x5: 'Ranked Solo/Duo', RANKED_FLEX_SR: 'Ranked Flex' }[queue] || queue)
 
-export default function RiotDemoCard({ token, compact = false }) {
-  const [enabled, setEnabled] = useState(false)
+export default function RiotDemoCard({ token, compact = false, embedded = false, access }) {
   const [stats, setStats] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-
-  useEffect(() => {
-    if (!token) return
-    const controller = new AbortController()
-    request('/api/riot-demo/access', { token, signal: controller.signal })
-      .then(result => { if (!controller.signal.aborted) setEnabled(result.enabled === true) })
-      .catch(() => { if (!controller.signal.aborted) setEnabled(false) })
-    return () => controller.abort()
-  }, [token])
+  const detectedAccess = useRiotDemoAccess(token, access === undefined)
+  const enabled = access ?? detectedAccess
 
   async function loadStats() {
     setLoading(true)
@@ -63,7 +56,7 @@ export default function RiotDemoCard({ token, compact = false }) {
           </ol>
           {!stats.matchHistoryAvailable && <p className="steam-copy">Some recent matches are currently unavailable.</p>}
           {stats.matchHistoryAvailable && !stats.matches.length && <p className="steam-copy">No recent League matches found.</p>}
-          <p className="steam-meta">Fetched {new Date(stats.fetchedAt).toLocaleString()}</p>
+          <p className="steam-meta">Fetched {new Date(stats.fetchedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</p>
         </>
       )}
       <button className="steam-action steam-action-primary" type="button" onClick={loadStats} disabled={loading}>
@@ -71,6 +64,7 @@ export default function RiotDemoCard({ token, compact = false }) {
       </button>
     </>
   )
+  if (embedded) return <div className="riot-demo-panel">{content}</div>
   if (compact) return (
     <details className="friend-service">
       <summary>League of Legends <small>Demo account</small></summary>

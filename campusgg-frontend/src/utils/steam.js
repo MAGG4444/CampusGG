@@ -62,7 +62,7 @@ export function steamSyncedLabel(fetchedAt) {
 
   if (Number.isNaN(date.getTime())) return 'Synced with Steam.'
 
-  return `Last synced ${date.toLocaleString(undefined, {
+  return `Last synced ${date.toLocaleString('en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
   })}`

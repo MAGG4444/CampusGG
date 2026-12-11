@@ -47,6 +47,73 @@
   font-size: .8rem;
   font-variant-numeric: tabular-nums;
 }
-.friend-steam-footer { justify-content: space-between; }
-.friend-steam { min-width: 0; }
+.friend-steam-footer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+.steam-summary-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-width: 0;
+}
+.steam-summary-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-soft);
+  font-size: .8rem;
+  white-space: nowrap;
+}
+.steam-summary-stat > svg {
+  flex: none;
+  color: var(--gold);
+}
+.steam-summary-stat strong {
+  color: var(--text);
+  font-weight: 750;
+}
+.steam-summary-stat small {
+  color: var(--muted);
+  font-size: .72rem;
+}
+.steam-summary-stat .steam-library-count {
+  color: var(--text);
+  font-size: .8rem;
+  font-weight: 750;
+}
+.steam-profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, .03);
+  color: var(--gold-bright);
+  font-size: .76rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.steam-profile-link:hover {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 9%, transparent);
+}
+.steam-profile-link:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+.friend-steam {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 .friend-steam-loading { margin: 0; color: var(--muted); font-size: .85rem; }
