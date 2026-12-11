@@ -18,12 +18,10 @@
 .profile-summary-card,
 .friend-services-dashboard {
   min-width: 0;
-  border: 1px solid rgba(255, 255, 255, .1);
+  border: 1px solid var(--border);
   border-radius: 18px;
-  background:
-    linear-gradient(145deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .012)),
-    rgba(9, 20, 37, .6);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, .14);
+  background: var(--gradient-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .profile-summary-card {
@@ -126,7 +124,7 @@
   padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: rgba(255, 255, 255, .03);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 
 .friend-profile-dashboard .profile-action-row .profile-tools button:first-child,
@@ -136,7 +134,7 @@
 
 .friend-profile-dashboard .profile-action-row .profile-tools button:enabled:hover {
   border-color: var(--border-strong);
-  background: rgba(255, 255, 255, .06);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 
 .friend-profile-dashboard .profile-feedback-error {
@@ -149,7 +147,7 @@
 .friend-profile-dashboard .profile-games-block {
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, .08);
+  border-top: 1px solid var(--border);
 }
 
 .friend-profile-dashboard .profile-summary-card h3 {
@@ -194,12 +192,12 @@
 }
 
 .friend-profile-dashboard .friend-game-list summary:hover {
-  background: rgba(255, 255, 255, .045);
+  background: var(--surface-soft);
 }
 
 .friend-profile-dashboard .friend-game-list details[open] {
   border-radius: 10px;
-  background: rgba(255, 255, 255, .025);
+  background: var(--surface-soft);
 }
 
 .friend-profile-dashboard .friend-game-name {
@@ -237,7 +235,7 @@
   justify-content: flex-start;
   margin: 16px 0 0;
   padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, .08);
+  border-top: 1px solid var(--border);
 }
 
 .friend-profile-dashboard .profile-summary-card footer.connection-actions button {
@@ -257,7 +255,7 @@
   gap: 6px;
   overflow-x: auto;
   padding: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  border-bottom: 1px solid var(--border);
   scrollbar-width: none;
 }
 
@@ -283,7 +281,7 @@
 
 .friend-service-tab:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, .04);
+  background: var(--surface-soft);
 }
 
 .friend-service-tab[aria-selected="true"] {
