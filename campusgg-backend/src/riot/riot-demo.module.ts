@@ -1,5 +1,10 @@
 import {
+  BadRequestException,
+  Body,
   Controller,
+  HttpException,
+  HttpStatus,
+  Post,
   Get,
   Header,
   Injectable,
@@ -50,13 +55,18 @@ type Stats = {
 
 @Injectable()
 class RiotDemoService {
-  private cached?: { expires: number; stats: Stats };
-  private pending?: Promise<Stats>;
+  private readonly cache = new Map<string, { expires: number; stats: Stats }>();
+  private readonly pending = new Map<string, Promise<Stats>>();
+  private readonly attempts = new Map<string, number>();
+  private readonly reservations: number[] = [];
   private retryAfter = 0;
   constructor(private readonly config: ConfigService) {}
 
   canAccess(id?: string): boolean {
-    return this.config.get<string>('RIOT_ENABLED') === 'true' && Boolean(id);
+    if (this.config.get<string>('RIOT_ENABLED') !== 'true' || !id) return false;
+    const allowed = (this.config.get<string>('RIOT_DEMO_USER_IDS') ?? '')
+      .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+    return allowed.includes(id.toLowerCase());
   }
 
   private async get<T>(host: 'americas' | 'na1', path: string): Promise<T> {
@@ -93,19 +103,17 @@ class RiotDemoService {
             : response.status === 429
               ? 'Riot rate limit reached. Try again later.'
               : 'Riot is temporarily unavailable.';
+      if (response.status === 429) {
+        throw new HttpException(message, HttpStatus.TOO_MANY_REQUESTS);
+      }
+      if (response.status === 404) throw new NotFoundException(message);
       throw new ServiceUnavailableException(message);
     }
     return (await response.json()) as T;
   }
 
-  private async load(): Promise<Stats> {
-    const riotId = this.config.get<string>('RIOT_DEMO_ID')?.trim() ?? '';
+  private async load(riotId: string): Promise<Stats> {
     const delimiter = riotId.lastIndexOf('#');
-    if (delimiter <= 0 || delimiter === riotId.length - 1) {
-      throw new ServiceUnavailableException(
-        'Riot demo account is not configured.',
-      );
-    }
     const name = encodeURIComponent(riotId.slice(0, delimiter));
     const tag = encodeURIComponent(riotId.slice(delimiter + 1));
     const account = await this.get<Account>(
@@ -113,10 +121,15 @@ class RiotDemoService {
       `/riot/account/v1/accounts/by-riot-id/${name}/${tag}`,
     );
     const puuid = encodeURIComponent(account.puuid);
-    const ranks = await this.get<Rank[]>(
-      'na1',
-      `/lol/league/v4/entries/by-puuid/${puuid}`,
-    );
+    let ranks: Rank[] = [];
+    try {
+      ranks = await this.get<Rank[]>(
+        'na1',
+        `/lol/league/v4/entries/by-puuid/${puuid}`,
+      );
+    } catch (error: unknown) {
+      if (!(error instanceof NotFoundException)) throw error;
+    }
     const matches: Stats['matches'] = [];
     let matchHistoryAvailable = true;
     try {
@@ -143,7 +156,9 @@ class RiotDemoService {
             mode: match.info.gameMode,
           });
       }
-    } catch {
+    } catch (error: unknown) {
+      if (error instanceof HttpException && error.getStatus() === 429) throw error;
+      if (error instanceof ServiceUnavailableException) throw error;
       matchHistoryAvailable = false;
     }
     return {
@@ -162,27 +177,50 @@ class RiotDemoService {
     };
   }
 
-  async stats(): Promise<Stats> {
-    if (this.cached && this.cached.expires > Date.now())
-      return this.cached.stats;
-    if (this.pending) return this.pending;
-    if (Date.now() < this.retryAfter)
-      throw new ServiceUnavailableException(
-        'Riot rate limit reached. Try again later.',
-      );
-    this.pending = this.load()
-      .then((stats) => {
-        this.cached = { expires: Date.now() + 120000, stats };
+  async stats(raw: unknown, userId: string): Promise<Stats> {
+    if (typeof raw !== 'string') throw new BadRequestException('Enter a Riot ID in Name#TAG format.');
+    const parts = raw.trim().split('#');
+    const name = parts[0]?.trim() ?? '';
+    const tag = parts[1]?.trim() ?? '';
+    if (parts.length !== 2 || name.length < 3 || name.length > 16 ||
+        !/^[\p{L}\p{N}\p{M} _.-]+$/u.test(name) || !/^[a-zA-Z0-9]{3,5}$/.test(tag)) {
+      throw new BadRequestException('Enter a valid Riot ID (Name#TAG).');
+    }
+    const riotId = `${name}#${tag}`;
+    const cacheKey = riotId.toLowerCase();
+    const now = Date.now();
+    for (const [key, entry] of this.cache) if (entry.expires <= now) this.cache.delete(key);
+    for (const [key, expiry] of this.attempts) if (expiry <= now) this.attempts.delete(key);
+    const cached = this.cache.get(cacheKey);
+    if (cached) return cached.stats;
+    const pending = this.pending.get(cacheKey);
+    if (pending) return pending;
+    if (now < this.retryAfter) {
+      throw new HttpException('Riot rate limit reached. Try again later.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (this.attempts.has(userId)) {
+      throw new HttpException('Please wait 10 seconds before another lookup.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    // A full lookup uses at most eight calls. Reserve all eight conservatively.
+    // Nine lookups per rolling two minutes leave headroom on a development key.
+    while (this.reservations.length && this.reservations[0] <= now - 120_000) this.reservations.shift();
+    if (this.pending.size >= 1 || this.reservations.length >= 9) {
+      throw new HttpException('Demo lookup is busy. Try again shortly.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    this.reservations.push(now);
+    this.attempts.set(userId, now + 10_000);
+    const job = this.load(riotId)
+      .then(stats => {
+        if (this.cache.size >= 128) {
+          const oldest = this.cache.keys().next().value;
+          if (oldest !== undefined) this.cache.delete(oldest);
+        }
+        this.cache.set(cacheKey, { expires: Date.now() + (stats.matchHistoryAvailable ? 300_000 : 30_000), stats });
         return stats;
       })
-      .catch((error: unknown) => {
-        this.retryAfter = Math.max(this.retryAfter, Date.now() + 15000);
-        throw error;
-      })
-      .finally(() => {
-        this.pending = undefined;
-      });
-    return this.pending;
+      .finally(() => { this.pending.delete(cacheKey); });
+    this.pending.set(cacheKey, job);
+    return job;
   }
 }
 
@@ -197,11 +235,12 @@ class RiotDemoController {
     return { enabled: this.riot.canAccess(request.user?.id) };
   }
 
-  @Get('stats')
+  @Post('stats')
   @Header('Cache-Control', 'private, no-store')
-  stats(@Req() request: AuthenticatedRequest) {
-    if (!this.riot.canAccess(request.user?.id)) throw new NotFoundException();
-    return this.riot.stats();
+  stats(@Req() request: AuthenticatedRequest, @Body('riotId') riotId: unknown) {
+    const userId = request.user?.id;
+    if (!userId || !this.riot.canAccess(userId)) throw new NotFoundException();
+    return this.riot.stats(riotId, userId);
   }
 }
 

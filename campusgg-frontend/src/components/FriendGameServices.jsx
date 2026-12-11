@@ -49,7 +49,7 @@ export default function FriendGameServices({ userId, token, steamLinked, loading
   if (riotEnabled) {
     tabs.push({
       id: 'riot',
-      label: <><Gamepad2 size={19} aria-hidden="true" /> League of Legends <span className="friend-service-demo-tag">Demo account</span></>,
+      label: <><Gamepad2 size={19} aria-hidden="true" /> League of Legends <span className="friend-service-demo-tag">Riot ID lookup</span></>,
     })
   }
   const activeTab = active === 'riot' && !riotEnabled ? 'steam' : active

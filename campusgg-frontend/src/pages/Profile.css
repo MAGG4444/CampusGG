@@ -342,3 +342,9 @@ body:has(.notice-dialog[open]) { overflow: hidden; }
 @container (max-width: 36rem) {
   .profile-form-grid { gap: 18px 12px; }
 }
+
+/* Riot ID presentation lookup */
+.riot-lookup-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin: 14px 0 18px; }
+.riot-lookup-form label { display: grid; gap: 6px; flex: 1 1 220px; font-size: .85rem; font-weight: 700; }
+.riot-lookup-form input { width: 100%; min-height: 42px; border: 1px solid var(--border-strong); border-radius: 11px; padding: 10px 12px; background: var(--surface-soft); color: var(--text); font: inherit; }
+.riot-lookup-form input:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
