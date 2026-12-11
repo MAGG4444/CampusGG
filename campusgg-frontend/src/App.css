@@ -1,0 +1,131 @@
+.app-shell {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: clip;
+  --app-page-background:
+    radial-gradient(circle at 12% 4%, rgba(213, 178, 82, 0.12), transparent 30rem),
+    radial-gradient(circle at 88% 18%, rgba(50, 100, 160, 0.16), transparent 34rem),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-deep) 100%);
+  background: var(--app-page-background);
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell::before {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  opacity: 0.2;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(to bottom, black, transparent 75%);
+}
+
+.app-main { position: relative; flex: 1; }
+
+.lobby-toolbar,
+.forum-sticky-header {
+  position: sticky;
+  top: var(--connection-sidebar-top, 0px);
+  background-color: var(--bg);
+  background-image: var(--app-page-background);
+  background-size: var(--sticky-background-size, auto);
+  background-position: var(--sticky-background-position, 0 0);
+  background-repeat: no-repeat;
+}
+
+:is(.lobby-card-joined .lobby-card-action, .connection-actions .friend-message, .profile-preview-message):enabled {
+  background: var(--action-gold);
+  border-color: var(--action-gold-border);
+  color: var(--ink);
+  box-shadow: none;
+
+  &:hover { background: var(--action-gold-hover); }
+}
+
+:is(.friends-search-row .connection-icon-button, .friend-profile-discovery,
+    .connection-actions .add-friend, .profile-preview-action.add-friend):enabled {
+  color: light-dark(var(--gold-bright), var(--gold));
+  background: light-dark(transparent, var(--surface));
+  border-color: light-dark(var(--gold), var(--gold-deep));
+  box-shadow: none;
+
+  &:hover {
+    background: light-dark(var(--accent-tint, var(--bg)), var(--surface-strong));
+    border-color: var(--gold-soft);
+  }
+}
+
+.app-footer {
+  width: min(100%, var(--page-width));
+  margin: 0 auto;
+  padding: 18px var(--page-gutter) 24px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.page-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.page-kicker::before,
+.page-kicker .reveal-mask:nth-child(2) > span::before {
+  width: 24px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-gold);
+  box-shadow: 0 0 14px rgba(213, 178, 82, 0.55);
+  content: "";
+}
+
+.page-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+
+.page-heading h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+
+.page-heading p:not(.page-kicker) {
+  max-width: 650px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter { animation: page-enter 420ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .post-detail-from-feed { animation: page-enter 200ms ease-out; }
+}
+
+@keyframes page-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 700px) {
+  .page-heading { align-items: flex-start; flex-direction: column; margin-bottom: 22px; }
+}

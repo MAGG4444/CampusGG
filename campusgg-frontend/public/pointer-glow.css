@@ -1,0 +1,24 @@
+.pointer-glow {
+  --glow-gold: light-dark(#b98b31, #f0cf72);
+  position: fixed;
+  z-index: 1001;
+  top: 0;
+  left: 0;
+  width: 400px;
+  height: 400px;
+  translate: -50% -50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle closest-side,
+    color-mix(in srgb, var(--glow-gold) 30%, transparent),
+    color-mix(in srgb, var(--glow-gold) 14%, transparent) 16%,
+    color-mix(in srgb, var(--glow-gold) 6%, transparent) 50%,
+    transparent 96%);
+  transition: opacity 150ms ease-out;
+}
+
+.pointer-glow[data-active] { opacity: .55; }
+
+@media print {
+  .pointer-glow { display: none; }
+}

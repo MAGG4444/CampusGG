@@ -1,0 +1,155 @@
+﻿require('reflect-metadata');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { DataSource } = require('typeorm');
+const { User } = require('../dist/users/user.entity');
+const { ForumPost } = require('../dist/forum/forum-post.entity');
+const { ForumPostLike } = require('../dist/forum/forum-post-like.entity');
+const { ForumComment } = require('../dist/forum/forum-comment.entity');
+const { ForumCommentLike } = require('../dist/forum/forum-comment-like.entity');
+const { ForumCommentsService } = require('../dist/forum/forum-comments.service');
+const { ForumService } = require('../dist/forum/forum.service');
+const { ForumPostFollow } = require('../dist/forum/forum-post-follow.entity');
+const { ForumPostFollowsService } = require('../dist/forum/forum-post-follows.service');
+const { ForumNotification } = require('../dist/forum/forum-notification.entity');
+const { ForumNotificationsService } = require('../dist/forum/forum-notifications.service');
+const { DirectMessageEvents } = require('../dist/direct-messages/direct-message-events');
+const { AddCommentDislikes1792368021000 } = require('../dist/database/migrations/add-comment-dislikes');
+const { AddForumCommentThreads1792368010000 } = require('../dist/database/migrations/add-forum-comment-threads');
+const { AddForumCommentTombstones1792368012000 } = require('../dist/database/migrations/add-forum-comment-tombstones');
+const { AddForumNotifications1792368022000 } = require('../dist/database/migrations/add-forum-notifications');
+
+test('comment threads preserve parents, isolate posts, and enforce likes and ownership', async t => {
+  assert.ok(process.env.DATABASE_URL, 'DATABASE_URL is required');
+  const schema = `test_comment_${randomUUID().replaceAll('-', '')}`;
+  const db = new DataSource({ type: 'postgres', url: process.env.DATABASE_URL, schema, entities: [User, ForumPost, ForumPostLike, ForumPostFollow, ForumComment, ForumCommentLike, ForumNotification] });
+  await db.initialize();
+  t.after(async () => { await db.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await db.destroy(); });
+  await db.query(`CREATE SCHEMA "${schema}"`);
+  await db.synchronize();
+  await db.query(`DROP TABLE "${schema}"."forum_notifications"`);
+  await db.query(`DROP TABLE "${schema}"."forum_comment_likes"`);
+  await db.query(`ALTER TABLE "${schema}"."forum_comments" DROP COLUMN "parent_reply_id"`);
+  await db.query(`ALTER TABLE "${schema}"."forum_comments" DROP COLUMN "deleted_at"`);
+  await db.query(`ALTER TABLE "${schema}"."forum_comments" ALTER COLUMN "author_id" SET NOT NULL`);
+  const runner = db.createQueryRunner();
+  await new AddForumCommentThreads1792368010000().up(runner);
+  await new AddForumCommentTombstones1792368012000().up(runner);
+  await new AddCommentDislikes1792368021000().up(runner);
+  await new AddForumNotifications1792368022000().up(runner);
+  await runner.release();
+  const users = db.getRepository(User), posts = db.getRepository(ForumPost), comments = db.getRepository(ForumComment), likes = db.getRepository(ForumCommentLike);
+  const a = await users.save({ email: 'a@example.edu', username: 'usera', displayName: 'Player A', eduVerified: true });
+  const b = await users.save({ email: 'b@example.edu', username: 'userb', displayName: 'Player B', eduVerified: true });
+  const p = await posts.save({ title: 'Test post', content: 'Text', author: a });
+  const other = await posts.save({ title: 'Other post', content: 'Text', author: a });
+  const inbox = new ForumNotificationsService(db.getRepository(ForumNotification), new DirectMessageEvents());
+  const service = new ForumCommentsService(comments, posts, users, likes, inbox);
+  const forum = new ForumService(posts, users, db.getRepository(ForumPostLike), null, inbox);
+  const follows = new ForumPostFollowsService(db.getRepository(ForumPostFollow), posts, inbox);
+  const root = await service.create(p.id, { content: 'Main' }, a.id);
+  const child = await service.create(p.id, { content: 'Child', parentReplyId: root.id }, b.id);
+  const grandchild = await service.create(p.id, { content: 'Grandchild', parentReplyId: child.id }, a.id);
+  assert.equal(grandchild.parentReplyId, child.id);
+  await assert.rejects(service.create(other.id, { content: 'Wrong post', parentReplyId: root.id }, b.id));
+  await assert.rejects(service.setLike(p.id, child.id, a.id, true));
+  assert.equal((await service.setLike(p.id, root.id, b.id, true)).likeCount, 1);
+  assert.equal((await service.setLike(p.id, root.id, b.id, true)).likeCount, 1);
+  assert.deepEqual((await service.likedIds(p.id, b.id)).ids, [root.id]);
+  assert.deepEqual((await service.likedIds(p.id, a.id)).ids, []);
+  const dislike = () => service.setLike(p.id, root.id, b.id, true, true);
+  assert.deepEqual(await dislike(), { liked: false, disliked: true, likeCount: 0, dislikeCount: 1 });
+  assert.equal((await dislike()).dislikeCount, 1);
+  assert.deepEqual(await service.likedIds(p.id, b.id), { ids: [], dislikedIds: [root.id] });
+  assert.equal((await service.setLike(p.id, child.id, a.id, true, true)).dislikeCount, 1);
+  await assert.rejects(service.setLike(other.id, child.id, a.id, true, true));
+  assert.equal((await service.setLike(p.id, root.id, b.id, false, true)).dislikeCount, 0);
+  await dislike();
+  assert.equal((await service.setLike(p.id, root.id, b.id, true)).dislikeCount, 0);
+  await t.test('records distinct activities in their categories and scopes read status to the recipient', async () => {
+    const reply = await service.create(p.id, { content: 'Reply to the post' }, b.id);
+    await forum.likePost(p.id, a.id);
+    await forum.likePost(p.id, b.id, true);
+    await Promise.all([forum.likePost(p.id, b.id), forum.likePost(p.id, b.id)]);
+    await forum.unlikePost(p.id, b.id);
+    await forum.likePost(p.id, b.id);
+    await follows.set(a.id, p.id, true);
+    await Promise.all([follows.set(b.id, p.id, true), follows.set(b.id, p.id, true)]);
+    await follows.set(b.id, p.id, false);
+    assert.equal((await follows.set(b.id, p.id, true)).following, true);
+
+    const received = await inbox.list(a.id);
+    const expected = [
+      ['post_follow', null],
+      ['post_like', null],
+      ['post_reply', reply.id],
+      ['reply_like', root.id],
+      ['reply_reply', child.id],
+    ];
+    assert.deepEqual(received.items.map(item => [item.kind, item.replyId]).sort(), expected);
+    assert.ok(received.items.every(item => item.actorName === 'Player B' && item.postTitle === p.title));
+    assert.equal(received.unreadCount, 5);
+    assert.deepEqual(received.unreadByCategory, { likes: 2, replies: 2, follows: 1 });
+    const followPage = await inbox.list(a.id, undefined, 'follows');
+    assert.deepEqual(followPage.items.map(item => item.kind), ['post_follow']);
+    assert.equal(followPage.unreadCount, 5);
+    const likePage = await inbox.list(a.id, undefined, 'likes');
+    assert.deepEqual(likePage.items.map(item => item.kind).sort(), ['post_like', 'reply_like']);
+    assert.equal(likePage.items.find(item => item.kind === 'reply_like').replyPreview, 'Main');
+    const otherInbox = await inbox.list(b.id);
+    assert.deepEqual(otherInbox.items.map(item => item.replyId), [grandchild.id]);
+    assert.equal(otherInbox.unreadCount, 1);
+
+    await inbox.markRead(b.id, received.items[0].id);
+    assert.equal((await inbox.list(a.id)).unreadCount, 5);
+    await inbox.markRead(a.id, received.items[0].id);
+    assert.equal((await inbox.list(a.id)).unreadCount, 4);
+    await inbox.markRead(a.id);
+    assert.equal((await inbox.list(a.id)).unreadCount, 0);
+    assert.equal((await inbox.list(b.id)).unreadCount, 1);
+    assert.deepEqual((await inbox.list(b.id, received.items[0].id)).items, []);
+
+    for (let i = 0; i < 20; i++) {
+      await service.create(p.id, { content: `Reply ${i}` }, b.id);
+    }
+    const first = await inbox.list(a.id, undefined, 'replies');
+    assert.equal(first.items.length, 20);
+    assert.ok(first.nextCursor);
+    assert.equal(first.unreadCount, 20);
+    const second = await inbox.list(a.id, first.nextCursor, 'replies');
+    assert.equal(second.items.length, 2);
+    assert.equal(second.nextCursor, null);
+    assert.equal(new Set([...first.items, ...second.items].map(item => item.id)).size, 22);
+  });
+  const listed = await service.findAll(p.id, 1, 50);
+  assert.equal(listed.comments.find(c => c.id === root.id).likeCount, 1);
+  assert.equal(listed.comments.find(c => c.id === child.id).dislikeCount, 1);
+  assert.equal(listed.comments.find(c => c.id === child.id).parentReplyId, root.id);
+  await assert.rejects(service.update(p.id, root.id, { content: 'No' }, b.id));
+  await assert.rejects(service.remove(p.id, root.id, b.id));
+  assert.equal((await service.remove(p.id, root.id, a.id)).tombstone, true);
+  let after = await service.findAll(p.id, 1, 50);
+  const tombstone = after.comments.find(c => c.id === root.id);
+  assert.equal(tombstone.content, '');
+  assert.equal(tombstone.author, null);
+  assert.ok(tombstone.deletedAt);
+  const afterDelete = await inbox.list(a.id);
+  const older = await inbox.list(a.id, afterDelete.nextCursor);
+  assert.equal([...afterDelete.items, ...older.items].some(item => item.replyId === root.id), false);
+  assert.equal(after.comments.find(c => c.id === child.id).parentReplyId, root.id);
+  assert.equal(after.comments.find(c => c.id === grandchild.id).parentReplyId, child.id);
+  assert.equal((await comments.findOneBy({id:root.id})).content, '');
+  assert.deepEqual((await service.likedIds(p.id, b.id)).ids, []);
+  await assert.rejects(service.setLike(p.id, root.id, b.id, true));
+  await assert.rejects(service.update(p.id, root.id, {content:'restore'}, a.id));
+  await assert.rejects(service.create(p.id, {content:'new', parentReplyId:root.id}, a.id));
+  assert.equal((await service.remove(p.id, child.id, b.id)).tombstone, true);
+  after = await service.findAll(p.id, 1, 50);
+  assert.equal(after.comments.find(c => c.id === child.id).author, null);
+  assert.equal(after.comments.find(c => c.id === grandchild.id).parentReplyId, child.id);
+  assert.equal((await service.remove(p.id, grandchild.id, a.id)).tombstone, false);
+  assert.equal(await comments.countBy({id:grandchild.id}), 0);
+  assert.equal(await comments.countBy({id:child.id}), 0);
+  assert.equal(await comments.countBy({id:root.id}), 0);
+});

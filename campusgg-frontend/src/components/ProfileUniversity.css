@@ -1,0 +1,13 @@
+.profile-university {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--text-soft);
+  font-size: .9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.profile-university svg { flex: none; margin-top: .18em; color: var(--gold-bright); }

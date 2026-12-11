@@ -7,6 +7,12 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "migration:show": "node --env-file-if-exists=.env -r ts-node/register node_modules/typeorm/cli.js migration:show -d src/database/data-source.ts",
+    "migration:run": "node --env-file-if-exists=.env -r ts-node/register node_modules/typeorm/cli.js migration:run -d src/database/data-source.ts",
+    "migration:revert": "node --env-file-if-exists=.env -r ts-node/register node_modules/typeorm/cli.js migration:revert -d src/database/data-source.ts",
+    "seed:demo": "node --env-file-if-exists=.env scripts/demo-seed.cjs",
+    "receipt": "node --env-file-if-exists=.env -r ts-node/register/transpile-only scripts/recommendation-receipt.ts",
+    "admin:role": "node --env-file-if-exists=.env scripts/admin-role.cjs",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
@@ -17,19 +23,27 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:my-content:integration": "npm run build && node --env-file-if-exists=.env --test test/my-content.integration.cjs",
+    "test:profile:integration": "npm run build && node --env-file-if-exists=.env --test test/profile.integration.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^12.0.1",
     "@nestjs/core": "^11.0.1",
+    "@nestjs/jwt": "^12.0.3",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/platform-socket.io": "^11.2.6",
     "@nestjs/typeorm": "^12.0.1",
     "@nestjs/websockets": "^11.2.6",
+    "bcryptjs": "^3.0.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "nodemailer": "^10.0.11",
     "pg": "^8.23.0",
     "redis": "^6.2.1",
     "reflect-metadata": "^0.2.2",
+    "resend": "^6.34.1",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3",
@@ -41,9 +55,11 @@
     "@nestjs/cli": "^11.0.0",
     "@nestjs/schematics": "^11.0.0",
     "@nestjs/testing": "^11.0.1",
+    "@types/bcryptjs": "^2.4.6",
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^7.0.0",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
@@ -70,6 +86,10 @@
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
+    },
+    "moduleNameMapper": {
+      "^@nestjs/typeorm$": "<rootDir>/../test/__mocks__/@nestjs/typeorm.ts",
+      "^@nestjs/config$": "<rootDir>/../test/__mocks__/@nestjs/config.ts"
     },
     "collectCoverageFrom": [
       "**/*.(t|j)s"

@@ -1,0 +1,14 @@
+.community-logo {
+  display: inline-grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .045);
+  color: var(--text-soft);
+}
+.community-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.community-logo-small { flex-basis: 24px; width: 24px; height: 24px; border-radius: 5px; }
+.community-logo-header { flex-basis: 56px; width: 56px; height: 56px; }

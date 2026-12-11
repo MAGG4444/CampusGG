@@ -1,0 +1,62 @@
+.create-post-page {
+  --post-editor-width: 900px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(100%, var(--post-editor-width));
+  margin: 0 auto;
+}
+.create-post-wrapper { padding-top: clamp(12px, 2vw, 22px); padding-bottom: 24px; }
+.create-post-header { width: 100%; display: flex; align-items: center; gap: 14px; }
+.create-post-back-button { flex: none; }
+.create-post-title-main { min-width: 0; flex: 1; }
+.create-post-page .create-title-input { min-width: 0; padding: 8px 0; border: 0; border-radius: 0; background: transparent; color: var(--gold-bright); font-size: clamp(1.05rem, 2vw, 1.5rem); }
+.create-post-page .create-title-input::placeholder { color: var(--gold); opacity: .8; }
+.create-post-page .create-title-input:focus { background: transparent; color: var(--gold-bright); box-shadow: none; }
+.create-post-page .create-title-input:focus-visible { outline: none; box-shadow: none; }
+.create-post-page .create-title-input:-webkit-autofill { -webkit-text-fill-color: var(--gold-bright); transition: background-color 99999s ease-in-out 0s; }
+.create-post-page .create-title-input[aria-invalid='true'] { box-shadow: none; }
+.create-post-header .editor-drafts-link, .create-post-header .editor-drafts-link:visited { flex: none; min-height: 42px; padding: 0 15px; border-color: var(--border-strong); background: rgba(10, 24, 42, .55); }
+.create-post-header .editor-drafts-link:hover { border-color: var(--gold); background: rgba(213, 178, 82, .1); }
+
+.create-post-channel-control { flex: 0 1 190px; min-width: 0; }
+.create-post-fixed-channel { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text-soft); font-size: .85rem; font-weight: 650; overflow-wrap: anywhere; }
+.create-post-channel-status { color: var(--muted); font-size: .85rem; }
+.create-post-channel-status p { margin: 0; }
+
+.create-post-content-group {
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.create-post-page .create-post-content-input {
+  min-height: clamp(180px, 27vh, 260px);
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  resize: vertical;
+  font-size: 0.97rem;
+  line-height: 1.7;
+}
+.create-post-page .create-post-content-input:focus { background: transparent; box-shadow: none; }
+.create-post-page .create-post-content-input:focus-visible { outline: none; box-shadow: none; }
+.create-post-page .create-post-content-input[aria-invalid='true'] { box-shadow: none; }
+
+.create-post-actions { margin-top: 0; }
+.create-post-page > .create-status { margin-top: 0; }
+
+@media (max-width: 560px) {
+  .create-post-page .create-post-content-input { min-height: 180px; }
+  .create-post-header { gap: 8px; }
+  .create-post-header .editor-drafts-link { padding-inline: 10px; }
+}
+@container (max-width: 620px) {
+  .create-post-header { flex-wrap: wrap; }
+  .create-post-title-main { flex: 1 1 calc(100% - 60px); }
+  .create-post-channel-control { margin-left: auto; flex: 0 1 190px; }
+  .forum-post-editor .create-post-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .forum-post-editor .create-post-title-main { grid-column: 2 / -1; }
+  .forum-post-editor .create-post-channel-control { grid-column: 1 / 3; width: min(100%, 190px); margin-left: 0; }
+}

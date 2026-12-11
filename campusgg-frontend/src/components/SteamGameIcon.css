@@ -1,0 +1,45 @@
+.steam-artwork {
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.steam-artwork.steam-game-icon {
+  inline-size: var(--steam-icon-size);
+  block-size: var(--steam-icon-size);
+  flex: 0 0 var(--steam-icon-size);
+}
+
+.steam-artwork-cover {
+  inline-size: 100%;
+  aspect-ratio: 460 / 215;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 15%, var(--surface)), var(--surface-soft));
+}
+
+.steam-artwork > .steam-artwork-capsule,
+.steam-artwork > .steam-artwork-icon,
+.steam-artwork > .community-logo {
+  grid-area: 1 / 1;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.steam-artwork > .steam-artwork-capsule { display: block; object-fit: cover; }
+.steam-artwork > .steam-artwork-icon { display: block; object-fit: contain; }
+.steam-artwork .community-logo > img { width: 100%; height: 100%; object-fit: contain; }
+.steam-artwork-cover > :is(.steam-artwork-icon, .community-logo) { width: 66%; height: 66%; }
+
+.steam-artwork-initials {
+  color: var(--text-soft);
+  font-size: .8em;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.steam-artwork-cover > .steam-artwork-initials { font-size: clamp(1rem, 2.5vw, 2rem); }

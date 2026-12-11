@@ -1,0 +1,256 @@
+:root[data-theme="light"] {
+  color-scheme: light;
+  /* Radix Gold for interaction states, Open Color Gray for the page and type. */
+  --accent-fill: #e1dccf;
+  --accent-hover: #d8d0bf;
+  --accent-tint: #f2f0e7;
+  --bg-deep: #f1f3f5;
+  --bg: #f8f9fa;
+  --bg-raised: #fff;
+  --surface: #fff;
+  --surface-strong: #fafbfc;
+  --surface-soft: #f1f3f5;
+  --surface-glass: #fff;
+  --ink: #191b1d;
+  --text: #212529;
+  --text-soft: #343a40;
+  --muted: #586067;
+  --gold: #978365;
+  --gold-bright: #71624b;
+  --gold-soft: #71624b;
+  --gold-deep: #3b352b;
+  --action-gold: #fff0c9;
+  --action-gold-hover: #ffe4a1;
+  --action-gold-border: #b18a3e;
+  --info: var(--gold-bright);
+  --danger: #a33440;
+  --success: #25663c;
+  --border: #dee2e6;
+  --border-strong: #b9a88d;
+  --gradient-gold: linear-gradient(135deg, #f2ede1, var(--accent-fill) 60%, var(--accent-hover));
+  --gradient-gold-card: linear-gradient(145deg, var(--surface), var(--accent-tint));
+  --shadow-gold: 0 3px 10px rgb(59 53 43 / .12);
+  --gradient-card: linear-gradient(145deg, var(--surface), var(--bg));
+  --shadow-sm: 0 4px 16px rgb(33 37 41 / .07);
+  --shadow-md: 0 12px 32px rgb(33 37 41 / .12);
+}
+[data-theme="light"] .app-shell { --app-page-background: linear-gradient(165deg, var(--surface), var(--bg) 32rem, var(--bg-deep)); }
+[data-theme="light"] :is(.profile-edit-field input, .profile-edit-field select, .profile-edit-field textarea, .profile-leave-dialog, .steam-highlight, .steam-games li, .game-select, .connection-sidebar-header, .active-chat-header, .chat-search, .chat-composer textarea) { background: var(--surface); color: var(--text); color-scheme: light; }
+[data-theme="light"] :is(.profile-error, .profile-signout, .profile-danger-button) { color: var(--danger); }
+[data-theme="light"] .profile-success { color: var(--success); }
+[data-theme="light"] .community-logo img[src*="dota2-dark"] { content: url('./assets/game-icons/dota2-light.png'); }
+[data-theme="light"] .community-logo img[src*="overwatch-2-icon-light"] { content: url('./assets/game-icons/overwatch-2-icon.webp'); }
+[data-theme="light"] .community-logo img[src*="apex-legends-icon-light"] { content: url('./assets/game-icons/apex-legends-icon.webp'); }
+
+
+[data-theme="light"] .lobby-page {
+  --lobby-card-normal: var(--surface);
+  --lobby-card-joined: var(--accent-tint);
+  --lobby-current: var(--action-gold);
+}
+
+[data-theme="light"] .my-lobby-shortcut {
+  border-color: var(--action-gold-border);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+[data-theme="light"] .my-lobby-shortcut:hover {
+  background: var(--action-gold-hover);
+  box-shadow: var(--shadow-md);
+}
+
+[data-theme="light"] .lobby-page .lobby-card-title,
+[data-theme="light"] .recommended-cta-copy strong { color: var(--text); }
+
+[data-theme="light"] .lobby-page .lobby-card-joined .lobby-card-title,
+[data-theme="light"] .lobby-card-reasons li { color: var(--gold-bright); }
+
+[data-theme="light"] .lobby-card-secondary > .lobby-card-host { color: var(--muted); }
+[data-theme="light"] .lobby-game-badge { background: var(--surface-soft); color: var(--text-soft); }
+
+[data-theme="light"] :is(.signin-card, .recommended-lobbies) {
+  background: var(--gradient-card);
+}
+
+[data-theme="light"] :is(.community-card, .recommended-empty, .recommended-cta,
+  .create-lobby-more-options, .connection-conversation-header, .chat-composer) {
+  background: var(--surface);
+}
+
+[data-theme="light"] :is(.signin-field input,
+  .reply-form textarea,
+  .recommended-game-select) {
+  background: var(--surface-strong);
+}
+
+[data-theme="light"] .create-post-header :is(.editor-drafts-link:any-link, .back-button) {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-soft);
+}
+[data-theme="light"] .create-post-header :is(.editor-drafts-link:any-link, .back-button):hover {
+  background: var(--accent-tint);
+  border-color: var(--border-strong);
+  color: var(--gold-bright);
+}
+[data-theme="light"] .create-post-page .create-title-input::placeholder {
+  color: var(--gold-bright);
+  opacity: 1;
+}
+
+[data-theme="light"] .create-lobby-editor-page .create-post-channel-control .game-select {
+  background-color: var(--surface-strong);
+}
+
+[data-theme="light"] :is(.signin-field input,
+  .reply-form textarea, .chat-composer textarea):focus {
+  background: var(--surface);
+}
+
+[data-theme="light"] :is(.recommended-cta:hover, .recommended-cta:focus-visible,
+  .join-button:hover, .chat-avatar) {
+  background: var(--accent-tint);
+  color: var(--gold-bright);
+}
+
+[data-theme="light"] :is(.join-button, .forum-create-button, .request-count, .connection-toggle-badge, .skip-link),
+[data-theme="light"] .login-button:hover,
+[data-theme="light"] .steam-action-primary:not(:disabled):hover {
+  background: var(--accent-fill);
+  color: var(--ink);
+}
+
+[data-theme="light"] .lobby-page .lobby-card-action:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+[data-theme="light"] .connection-actions .accept-request:enabled {
+  background: var(--accent-fill);
+  color: var(--ink);
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+[data-theme="light"] .connection-actions .accept-request:enabled:hover {
+  background: var(--accent-hover);
+}
+[data-theme="light"] .connection-actions button:disabled {
+  background: var(--surface-soft);
+  box-shadow: none;
+}
+
+[data-theme="light"] :is(.signin-error, .field-error, .footer-delete, .lobby-delete-button,
+  .confirmation-modal .confirmation-modal-error, .profile-game-editor-heading button) { color: var(--danger); }
+[data-theme="light"] .signup-success { color: var(--success); }
+
+[data-theme="light"] .lobby-leave-toggle {
+  background: #fff1e6;
+  color: #783913;
+}
+[data-theme="light"] .lobby-leave-toggle:hover:not(:disabled) { background: #ffdfc7; }
+[data-theme="light"] .lobby-leave-toggle:disabled {
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+[data-theme="light"] :is(.profile-save-button, .steam-action-primary,
+  .confirmation-modal-confirm:not(.confirmation-modal-danger),
+  .lobby-chat-composer button:not(:disabled)) {
+  background: var(--gradient-gold);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+[data-theme="light"] .chat-empty-icon { background: var(--accent-tint); }
+[data-theme="light"] .search-bar {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+[data-theme="light"] .search-bar:focus-within {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+[data-theme="light"] .search-input::placeholder,
+[data-theme="light"] .search-icon { color: var(--muted); }
+
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    :root[data-theme="light"] {
+      --surface-glass: rgb(255 255 255 / .86);
+      --glass-filter: blur(16px) saturate(110%);
+    }
+  }
+}
+
+[data-theme="light"] :is(.topbar, .connection-sidebar, .forum-sort-options,
+  .my-content-create-menu, .notification-toast, dialog[open]:where(:not(.post-image-viewer))) {
+  background: var(--surface-glass);
+  backdrop-filter: var(--glass-filter, none);
+  box-shadow: var(--shadow-md);
+}
+[data-theme="light"] .nav-forum-menu { box-shadow: var(--shadow-md); }
+[data-theme="light"] .nav-forum-menu a:hover { background: var(--surface-soft); }
+[data-theme="light"] .topbar { box-shadow: var(--shadow-sm); }
+[data-theme="light"] dialog:where(:not(.post-image-viewer))::backdrop { background: rgb(27 25 21 / .32); }
+
+
+[data-theme="light"] :is(.friends-search, .find-friends-search input, .find-player-game) {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+[data-theme="light"] .friends-search svg { color: var(--gold-bright); }
+[data-theme="light"] :is(.friends-search:focus-within, .find-friends-search input:focus-visible) {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+[data-theme="light"] :is(.post-back-button, .lobby-detail-back-button,
+  .chat-mobile-back, .connection-icon-button, .discovery-link, .lobby-member-more),
+[data-theme="light"] .connection-actions button:where(:enabled:not(.remove-friend, .friend-message, .add-friend, .accept-request)) {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--gold-bright);
+}
+[data-theme="light"] :is(.post-back-button, .lobby-detail-back-button,
+  .chat-mobile-back, .connection-icon-button, .discovery-link, .lobby-member-more):hover,
+[data-theme="light"] .connection-actions button:where(:enabled:not(.remove-friend, .friend-message, .add-friend, .accept-request)):hover {
+  background: var(--accent-tint);
+  border-color: var(--gold);
+}
+[data-theme="light"] .find-friends-tools .connection-icon-button[aria-expanded="true"] {
+  background: var(--accent-fill);
+  color: var(--ink);
+}
+[data-theme="light"] .find-friends-tools .connection-icon-button[aria-expanded="true"]:hover {
+  background: var(--accent-hover);
+}
+[data-theme="light"] .find-friends p button {
+  border: 0;
+  background: transparent;
+  color: var(--gold-bright);
+  text-decoration: underline;
+}
+
+
+[data-theme="light"] :is(.home-primary-action, .create-lobby-button, .create-post-button,
+  .forum-create-button, .my-content-create, .footer-publish, .signin-submit) {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+[data-theme="light"] :is(.home-primary-action, .create-lobby-button, .create-post-button,
+  .forum-create-button, .my-content-create, .footer-publish, .signin-submit):hover:not(:disabled) {
+  background: var(--gold-deep);
+  color: var(--surface);
+  border-color: var(--gold);
+  box-shadow: var(--shadow-gold);
+}
+
+[data-theme="light"] :is(.lobby-filter-option.is-selected, .forum-nav-item.is-active,
+  .forum-sort-options button[aria-pressed='true']) {
+  background: var(--accent-tint);
+  color: var(--gold-deep);
+}
+[data-theme="light"] .lobby-page .lobby-card-title::before { background: var(--gold); }

@@ -1,0 +1,369 @@
+/* Friend profile dashboard */
+/* Doubled class beats the legacy .selected-friend-profile flex rules in Chat.css. */
+.selected-friend-profile.friend-profile-dashboard {
+  width: min(100%, 1120px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+/* Give the full-page profile view room for the Steam grid. The messages drawer stays narrow. */
+.chat-page:has(.friend-profile-dashboard) {
+  width: min(100%, 1440px);
+}
+
+.profile-summary-card,
+.friend-services-dashboard {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--gradient-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.profile-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 18px;
+}
+
+.profile-main-stage {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.friend-profile-dashboard .friend-services-dashboard,
+.friend-profile-dashboard .profile-main-stage > section {
+  margin: 0;
+}
+
+/* Identity */
+.friend-profile-dashboard .friend-identity {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.friend-profile-dashboard .chat-avatar-profile {
+  width: 66px;
+  height: 66px;
+  border-radius: 19px;
+}
+
+.friend-profile-dashboard .friend-identity-name {
+  display: grid;
+  gap: 1px;
+  align-self: center;
+}
+
+.friend-profile-dashboard .friend-identity-name h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.28rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.friend-profile-dashboard .friend-identity-name p {
+  margin: 0;
+  color: var(--muted);
+  font-size: .82rem;
+  line-height: 1.3;
+}
+
+.friend-profile-dashboard .friend-identity-name .profile-university {
+  margin-top: 2px;
+  color: var(--text-soft);
+  font-size: .78rem;
+  line-height: 1.35;
+}
+
+.friend-profile-dashboard .friend-identity-name .profile-university svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Message / like / report action row */
+.friend-profile-dashboard .profile-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.friend-profile-dashboard .profile-action-row .friend-contact {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.friend-profile-dashboard .profile-action-row .friend-contact .friend-message {
+  width: 100%;
+  min-height: 40px;
+  padding-inline: 12px;
+  border-radius: 10px;
+}
+
+.friend-profile-dashboard .profile-action-row .profile-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  align-self: stretch;
+  margin: 0;
+}
+
+.friend-profile-dashboard .profile-action-row .profile-tools button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.friend-profile-dashboard .profile-action-row .profile-tools button:first-child,
+.friend-profile-dashboard .profile-action-row .profile-tools button:last-child {
+  padding-block: 0;
+}
+
+.friend-profile-dashboard .profile-action-row .profile-tools button:enabled:hover {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.friend-profile-dashboard .profile-feedback-error {
+  margin-top: 8px;
+  text-align: start;
+}
+
+/* Compact bio */
+.friend-profile-dashboard .profile-bio-block,
+.friend-profile-dashboard .profile-games-block {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.friend-profile-dashboard .profile-summary-card h3 {
+  margin: 0 0 7px;
+  color: var(--gold-bright);
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.friend-profile-dashboard .profile-summary-card p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: .84rem;
+  line-height: 1.45;
+}
+
+.friend-profile-dashboard .profile-bio-empty {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Main games: compact vertical list */
+.friend-profile-dashboard .friend-game-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.friend-profile-dashboard .friend-game-list li {
+  min-width: 0;
+  border-radius: 10px;
+}
+
+.friend-profile-dashboard .friend-game-list summary {
+  padding: 0 8px;
+  border-radius: 10px;
+}
+
+.friend-profile-dashboard .friend-game-list summary:hover {
+  background: var(--surface-soft);
+}
+
+.friend-profile-dashboard .friend-game-list details[open] {
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.friend-profile-dashboard .friend-game-name {
+  min-height: 38px;
+  gap: 8px;
+  font-size: .85rem;
+}
+
+.friend-profile-dashboard .friend-game-name > span svg,
+.friend-profile-dashboard .friend-game-name > span img {
+  width: 20px;
+  height: 20px;
+}
+
+.friend-profile-dashboard .friend-game-facts {
+  margin: 0 0 8px 36px;
+  gap: 3px;
+}
+
+.friend-profile-dashboard .friend-game-facts dt {
+  font-size: .72rem;
+}
+
+.friend-profile-dashboard .friend-game-facts dd {
+  font-size: .8rem;
+}
+
+.friend-profile-dashboard .profile-games-block > p {
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+/* Remove-friend footer */
+.friend-profile-dashboard .profile-summary-card footer.connection-actions {
+  justify-content: flex-start;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.friend-profile-dashboard .profile-summary-card footer.connection-actions button {
+  min-height: 38px;
+  padding-inline: 12px;
+  font-size: .8rem;
+}
+
+/* Service tabs */
+.friend-services-dashboard {
+  overflow: hidden;
+}
+
+.friend-service-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
+}
+
+.friend-service-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.friend-service-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: .84rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.friend-service-tab:hover {
+  color: var(--text);
+  background: var(--surface-soft);
+}
+
+.friend-service-tab[aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--gold) 38%, transparent);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  color: var(--gold-bright);
+}
+
+.friend-service-tab:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.friend-service-demo-tag {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(213, 178, 82, .13);
+  color: var(--gold-soft);
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.friend-service-panel {
+  min-width: 0;
+  padding: 16px;
+}
+
+.friend-service-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 74px;
+  padding: 8px 2px;
+  color: var(--muted);
+}
+
+.friend-service-empty svg {
+  flex: none;
+  color: var(--text);
+}
+
+.friend-service-empty p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: .85rem;
+}
+
+.friend-service-empty small {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: .72rem;
+}
+
+.riot-demo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 1024px) {
+  .selected-friend-profile.friend-profile-dashboard {
+    grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+/* The messages drawer is always narrow, even on desktop. */
+.connection-chat .friend-profile-dashboard {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 420px) {
+  .friend-profile-dashboard .profile-action-row .profile-tools {
+    gap: 2px;
+  }
+
+  .friend-profile-dashboard .profile-action-row .profile-tools button {
+    padding-inline: 7px;
+  }
+
+  .friend-service-panel {
+    padding: 13px;
+  }
+}
