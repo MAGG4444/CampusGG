@@ -15,6 +15,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { User } from '../users/user.entity';
 import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
@@ -60,13 +63,21 @@ class RiotDemoService {
   private readonly attempts = new Map<string, number>();
   private readonly reservations: number[] = [];
   private retryAfter = 0;
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+  ) {}
 
-  canAccess(id?: string): boolean {
-    if (this.config.get<string>('RIOT_ENABLED') !== 'true' || !id) return false;
-    const allowed = (this.config.get<string>('RIOT_DEMO_USER_IDS') ?? '')
-      .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
-    return allowed.includes(id.toLowerCase());
+  async canAccess(id?: string): Promise<boolean> {
+    if (this.config.get<string>('RIOT_ENABLED') !== 'true' || !id) {
+      return false;
+    }
+
+    return this.users.existsBy({
+      id,
+      eduVerified: true,
+    });
   }
 
   private async get<T>(host: 'americas' | 'na1', path: string): Promise<T> {
@@ -231,15 +242,15 @@ class RiotDemoController {
 
   @Get('access')
   @Header('Cache-Control', 'private, no-store')
-  access(@Req() request: AuthenticatedRequest) {
-    return { enabled: this.riot.canAccess(request.user?.id) };
+  async access(@Req() request: AuthenticatedRequest) {
+    return { enabled: await this.riot.canAccess(request.user?.id) };
   }
 
   @Post('stats')
   @Header('Cache-Control', 'private, no-store')
-  stats(@Req() request: AuthenticatedRequest, @Body('riotId') riotId: unknown) {
+  async stats(@Req() request: AuthenticatedRequest, @Body('riotId') riotId: unknown) {
     const userId = request.user?.id;
-    if (!userId || !this.riot.canAccess(userId)) throw new NotFoundException();
+    if (!userId || !(await this.riot.canAccess(userId))) throw new NotFoundException();
     return this.riot.stats(riotId, userId);
   }
 }
